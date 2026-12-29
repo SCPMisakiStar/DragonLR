@@ -33,6 +33,14 @@
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern int Port_AspectMilli(void);
 
+#if defined(__ANDROID__)
+extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass);
+extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
+#else
+#define SDL_BT3_BeginGPUOcclusionQuery(pass) (false)
+#define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
+#endif
+
 /* CPU scratch for pass merging; released by Android transient-memory trim. */
 static GsDraw *sPassMergeTmp;
 static signed char *sPassMergeReads;
@@ -3900,10 +3908,19 @@ static void vk_frame_end(void) {
         if (d->vu) {
             stat[7]++;
             if (!lab_nodraw()) {
-                if (((sPipes[d->pipeline].key >> 13) & 3u) == 2u) {
+                const uint32_t occKey = sPipes[d->pipeline].key;
+                const int occEligible = d->vu == 2 && d->strip && !d->object_unsafe && d->count >= 3 &&
+                    d->native == 0 && !d->wall && ((occKey >> 13) & 3u) == 2u &&
+                    ((occKey >> 10) & 3u) >= 2u && (occKey & (1u << 12)) != 0 &&
+                    (occKey & (1u << 24)) == 0;
+                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass);
+                if (((occKey >> 13) & 3u) == 2u) {
                     BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, sVuStorageOn ? d->uniform : 0));
                 } else {
                     BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0));
+                }
+                if (occStarted) {
+                    SDL_BT3_EndGPUOcclusionQuery(pass);
                 }
             }
         } else if (split) {

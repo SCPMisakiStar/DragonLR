@@ -1,3 +1,131 @@
+BT3 Vulkan occlusion-query measurement probe for SDL 3.4.12.
+Applied after sdl-3.4.12-bt3-vulkan.patch. This only measures; it never suppresses draws.
+Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
+
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -941,1 +941,2 @@
++#define BT3_OCCLUSION_QUERIES 64
+ typedef struct VulkanCommandBuffer
+@@ -1084,2 +1084,5 @@
+     bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
++    VkQueryPool bt3OccPool;
++    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
++    bool bt3OccActive;
+ } VulkanCommandBuffer;
+@@ -1152,1 +1152,4 @@
+     VkQueue unifiedQueue;
++    bool bt3OccOn;
++    Uint64 bt3OccVisible, bt3OccOccluded;
++    Uint32 bt3OccReports;
+@@ -3187,2 +3187,6 @@
+         commandBuffer = commandPool->inactiveCommandBuffers[i];
++        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
++            renderer->vkDestroyQueryPool(renderer->logicalDevice, commandBuffer->bt3OccPool, NULL);
++            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
++        }
+         SDL_free(commandBuffer->presentDatas);
+@@ -8202,1 +8202,41 @@
++bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass)
++{
++    RenderPass *renderPass = (RenderPass *)pass;
++    VulkanCommandBuffer *commandBuffer;
++    VulkanRenderer *renderer;
++
++    if (renderPass == NULL || !renderPass->in_progress || renderPass->command_buffer == NULL) {
++        return false;
++    }
++    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
++    renderer = commandBuffer->renderer;
++    if (!renderer->bt3OccOn || commandBuffer->bt3OccPool == VK_NULL_HANDLE || commandBuffer->bt3OccActive ||
++        commandBuffer->bt3OccNext >= BT3_OCCLUSION_QUERIES || renderer->vkCmdBeginQuery == NULL) {
++        return false;
++    }
++    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
++    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
++    commandBuffer->bt3OccActive = true;
++    return true;
++}
++
++void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass)
++{
++    RenderPass *renderPass = (RenderPass *)pass;
++    VulkanCommandBuffer *commandBuffer;
++    VulkanRenderer *renderer;
++
++    if (renderPass == NULL || !renderPass->in_progress || renderPass->command_buffer == NULL) {
++        return;
++    }
++    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
++    renderer = commandBuffer->renderer;
++    if (!commandBuffer->bt3OccActive || commandBuffer->bt3OccPool == VK_NULL_HANDLE || renderer->vkCmdEndQuery == NULL) {
++        return;
++    }
++    renderer->vkCmdEndQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent);
++    commandBuffer->bt3OccActive = false;
++    commandBuffer->bt3OccCount += 1;
++}
++
+ static void VULKAN_EndRenderPass(
+@@ -9471,2 +9471,16 @@
+     commandBuffer->bt3Frame = false;
++    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
++    commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
++    commandBuffer->bt3OccActive = false;
++    if (renderer->bt3OccOn && renderer->vkCreateQueryPool != NULL) {
++        VkQueryPoolCreateInfo queryInfo;
++        SDL_zero(queryInfo);
++        queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
++        queryInfo.queryType = VK_QUERY_TYPE_OCCLUSION;
++        queryInfo.queryCount = BT3_OCCLUSION_QUERIES;
++        if (renderer->vkCreateQueryPool(renderer->logicalDevice, &queryInfo, NULL, &commandBuffer->bt3OccPool) != VK_SUCCESS) {
++            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
++            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
++        }
++    }
+     if (renderer->bt3.pool != VK_NULL_HANDLE && renderer->bt3.nextQuery + 2 <= BT3_QUERIES) {
+@@ -9765,6 +9765,11 @@
+     if (commandBuffer->bt3Query != SDL_MAX_UINT32) {
+         renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, renderer->bt3.pool, commandBuffer->bt3Query, 2);
+         renderer->vkCmdWriteTimestamp(commandBuffer->commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                                       renderer->bt3.pool, commandBuffer->bt3Query);
+     }
++    if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
++        renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, 0, BT3_OCCLUSION_QUERIES);
++        commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
++        commandBuffer->bt3OccActive = false;
++    }
+     return (SDL_GPUCommandBuffer *)commandBuffer;
+@@ -10660,2 +10660,24 @@
+     commandBuffer->bt3Frame = false;
++    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
++        renderer->vkGetQueryPoolResults != NULL) {
++        Uint64 samples[BT3_OCCLUSION_QUERIES];
++        if (renderer->vkGetQueryPoolResults(renderer->logicalDevice, commandBuffer->bt3OccPool, 0,
++                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
++                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
++            Uint64 visible = 0, occluded = 0;
++            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
++                if (samples[i] != 0) { visible += 1; } else { occluded += 1; }
++            }
++            renderer->bt3OccVisible += visible;
++            renderer->bt3OccOccluded += occluded;
++            if (++renderer->bt3OccReports >= 120) {
++                fprintf(stderr, "bt3-vk-occlusion: last 120 completed command buffers: %llu visible, %llu zero-sample queries\n",
++                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
++                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
++                renderer->bt3OccReports = 0;
++            }
++        }
++    }
++    commandBuffer->bt3OccActive = false;
++    commandBuffer->bt3OccCount = 0;
+     if (commandBuffer->autoReleaseFence) {
+@@ -13074,1 +13074,4 @@
+     BT3_LogInit(renderer); // BT3
++    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
++    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
++    renderer->bt3OccReports = 0;
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 @@ -166,6 +166,8 @@
