@@ -53,10 +53,25 @@ void psp_call(Ctx& c, uint32_t dir) {
     if (interp) { interp_enter(c, dir); return; }
     if (!f) {
         psp_unresolved++;
-        static int n = 0;
-        if (n++ < 20)
+        // se registra cada sitio de llamada distinto (hasta 24, 2 veces cada uno): con el mismo ra repetido cientos de veces
+        // los primeros 20 avisos eran siempre los mismos y no decian que puntero faltaba
+        static uint32_t seen[24]; static uint8_t times[24]; static int nseen = 0;
+        int slot = -1;
+        for (int i = 0; i < nseen; i++) if (seen[i] == c.r[31]) { slot = i; break; }
+        if (slot < 0 && nseen < 24) { slot = nseen++; seen[slot] = c.r[31]; }
+        if (slot >= 0 && times[slot] < 2) {
+            times[slot]++;
             fprintf(stderr, "llamada no resuelta 0x%08X desde el hilo %d (ra 0x%08X, a0 0x%08X, a1 0x%08X)\n",
                     dir, psp_thread_current(), c.r[31], c.r[4], c.r[5]);
+            const uint32_t ra = c.r[31];
+            if (ra >= 0x08804020u && ra < 0x0A000000u) {
+                const uint32_t w = psp_l32(ra - 8);   // el jalr/jr que llamo
+                const bool jalr = (w >> 26) == 0 && ((w & 0x3F) == 9 || (w & 0x3F) == 8);
+                fprintf(stderr, "  sitio 0x%08X: %08X (%s, rs=r%u) | previas:", ra - 8, w, jalr ? "jalr/jr" : "no es jalr", (w >> 21) & 31);
+                for (uint32_t a = ra - 8 - 24; a < ra - 8; a += 4) fprintf(stderr, " %08X", psp_l32(a));
+                fprintf(stderr, " | a2 %08X a3 %08X s0 %08X s1 %08X s2 %08X s3 %08X sp %08X\n", c.r[6], c.r[7], c.r[16], c.r[17], c.r[18], c.r[19], c.r[29]);
+            }
+        }
         c.r[2] = 0;
         return;
     }
