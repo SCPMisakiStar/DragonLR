@@ -561,7 +561,7 @@ struct Painter {
         const float ux = u * (width > 0.0f ? width : 1.0f), uy = u * (height > 0.0f ? height : 1.0f);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
         /* The Modern HUD timer is text-only: no panel, outline, shadow or blue underline. */
-        const float cx = cxPx;
+        const float cx = cxPx, h = 62 * uy, top = oy + dyPx + 6 * uy;
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
             const float rx = 34 * ux, ry = 34 * uy;
