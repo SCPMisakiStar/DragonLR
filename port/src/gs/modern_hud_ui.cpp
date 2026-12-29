@@ -961,7 +961,7 @@ static void victory_draw(void) {
     const float beamStartY = beamY + beamRise * 0.5f;
     const float beamFullEndY = beamY - beamRise * 0.5f;
     /* Draw the energy streak from left to right like a fast electrical discharge. */
-    const float beamProgress = fminf(1.0f, fmaxf(0.0f, (float)elapsed / 0.62f));
+    const float beamProgress = fminf(1.0f, fmaxf(0.0f, (float)elapsed / 1.0f));
     const float beamEndX = beamStartX + (beamFullEndX - beamStartX) * beamProgress;
     const float beamEndY = beamStartY + (beamFullEndY - beamStartY) * beamProgress;
     const float beamDx = beamEndY - beamStartY;
