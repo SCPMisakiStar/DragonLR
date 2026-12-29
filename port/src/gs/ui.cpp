@@ -1001,6 +1001,21 @@ static void video_tab(PortVideo &v) {
     ImGui::SetItemTooltip("Optional anti-aliasing on the game image before the interface is drawn. Off by default. "
                           "If a renderer cannot create the FXAA pass, it falls back to the original presentation.");
     {
+        bool enabled = Port_Setting("fsr_enabled", 0) != 0;
+        if (ImGui::Checkbox("AMD FSR 1 upscaler", &enabled)) {
+            Port_SettingSave("fsr_enabled", enabled ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("AMD FidelityFX Super Resolution 1. Uses the official EASU upscale followed by RCAS sharpening. "
+                              "Set Internal resolution between 0.5x and below 1x. At 1x or above, FSR upscaling is bypassed.");
+        static int fsrSharpness = -1;
+        if (fsrSharpness < 0) fsrSharpness = Port_Setting("fsr_sharpness", 50);
+        if (ImGui::SliderInt("FSR 1 sharpness", &fsrSharpness, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp))
+            Port_SettingSave("fsr_sharpness", fsrSharpness);
+        if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
+        else if (!ImGui::IsItemActive()) fsrSharpness = Port_Setting("fsr_sharpness", 50);
+    }
+    {
         bool enabled = Port_Setting("cas_enabled", 0) != 0;
         if (ImGui::Checkbox("CAS sharpening", &enabled)) {
             Port_SettingSave("cas_enabled", enabled ? 1 : 0);

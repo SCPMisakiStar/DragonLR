@@ -4297,6 +4297,9 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Antialiasing", "post_filter", 0,
                     new int[] {0, 1}, new String[] {"Desactivado", "FXAA"});
             addSettingNote(content, "FXAA suaviza los bordes del juego antes de dibujar el HUD y los menús. Es opcional y permanece desactivado por defecto.");
+            addEngineToggle(content, "AMD FSR 1 (EASU + RCAS)", "fsr_enabled", 0);
+            addEngineSlider(content, "Nitidez FSR 1", "fsr_sharpness", 50, 0, 100, "%");
+            addSettingNote(content, "FSR 1 usa el escalado EASU y la nitidez RCAS oficiales. Para activarlo, configura la resolución interna entre 0.5x y menos de 1x; a 1x o más se omite el escalado.");
             addEngineToggle(content, "Nitidez CAS independiente", "cas_enabled", 0);
             addEngineSlider(content, "Intensidad CAS", "cas_strength", 50, 0, 100, "%");
             addSettingNote(content, "CAS es independiente de FXAA. Ajusta la nitidez adaptativa sin activar el antialiasing.");
