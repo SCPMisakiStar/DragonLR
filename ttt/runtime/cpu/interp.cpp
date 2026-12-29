@@ -287,8 +287,9 @@ enum : uint8_t {
     K_CVTR, K_CVTT, K_CVTC, K_CVTF, K_CVTN, K_CVTSW,
     K_EXT, K_INS, K_WSBH, K_WSBW, K_SEB, K_BITREV, K_SEH,
     K_LB, K_LH, K_LWL, K_LW, K_LBU, K_LHU, K_LWR, K_SB, K_SH, K_SWL, K_SW, K_SWR, K_LWC1, K_SWC1,
+    K_VFPU,  // delega en psp_vfpu (imm = palabra de la instruccion)
     K_BEQ,   // desde aqui: saltos (imm = destino; st = "likely"; sa = sentido de BC1)
-    K_BNE, K_BLEZ, K_BGTZ, K_BLTZ, K_BGEZ, K_BC1, K_J, K_JAL, K_JALR,
+    K_BNE, K_BLEZ, K_BGTZ, K_BLTZ, K_BGEZ, K_BC1, K_J, K_JAL, K_JALR, K_JRRA,
 };
 struct Ins { uint8_t k, rs, rt, rd, sa, st; uint16_t pad; uint32_t imm, pc; };   // st: la escritura pasa por PSP_ST
 static const uint32_t FAST_PAGE_INS = 1024;
@@ -322,6 +323,7 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
             case 0x07: if (sa == 0) alu(K_SRAV); break;
             case 0x0A: alu(K_MOVZ); break;
             case 0x0B: alu(K_MOVN); break;
+            case 0x08: if (rs == 31) k = K_JRRA; break;
             case 0x09: k = K_JALR; break;
             case 0x0F: k = K_NOP; break;
             case 0x10: alu(K_MFHI); break;
@@ -413,6 +415,8 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
         case 0x2B: k = K_SW; o.st = pc < PSP_BANK_VA && rs != 29; break;
         case 0x2E: k = K_SWR; break;
         case 0x2F: k = K_NOP; break;
+        case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x32: case 0x34: case 0x35: case 0x36: case 0x37:
+        case 0x3A: case 0x3C: case 0x3D: case 0x3E: case 0x3F: k = K_VFPU; o.imm = w; break;
         case 0x31: k = K_LWC1; break;
         case 0x39: k = K_SWC1; o.st = pc < PSP_BANK_VA && rs != 29; break;
         }
@@ -507,6 +511,7 @@ static inline bool run_ins(Ctx& c, const Ins* i) {
         case K_SWR: psp_swr(S + i->imm, T); break;
         case K_LWC1: c.f[i->rt].u = psp_l32(S + i->imm); break;
         case K_SWC1: { uint32_t a = S + i->imm; uint32_t v = c.f[i->rt].u; psp_s32(a, i->st ? PSP_ST(4, i->pc, a, v) : v); break; }
+        case K_VFPU: psp_vfpu(c, i->pc, i->imm); break;
         default: return false;
     }
     return true;
@@ -522,7 +527,7 @@ static inline Ins* ins_at(uint32_t pc) {   // pc dentro de CODE_LO..CODE_HI
 }
 
 // Ejecuta instrucciones simples desde pc; devuelve la direccion de la primera que no lo es (o fuera de rango).
-static uint32_t fast_run(Ctx& c, uint32_t pc) {
+static uint32_t fast_run(Ctx& c, uint32_t pc, int nlinks, bool* ret) {
     uint64_t n = 0;
     c.r[0] = 0;
     for (;;) {
@@ -551,11 +556,13 @@ static uint32_t fast_run(Ctx& c, uint32_t pc) {
                 case K_BGEZ: cond = (int32_t)S >= 0; break;
                 case K_BC1: cond = i->sa ? c.fcc : !c.fcc; break;
                 case K_J: case K_JAL: case K_JALR: break;
+                case K_JRRA: if (nlinks) goto out; break;   // con enlaces internos decide la ruta general
                 }
                 if (i->k == K_JAL) c.r[31] = pc + 8;
                 else if (i->k == K_JALR && i->rd) c.r[i->rd] = pc + 8;
                 if (!i->st || cond) { run_ins(c, d); n++; }
                 n++;
+                if (i->k == K_JRRA) { *ret = true; pc += 8; goto out; }
                 if (i->k == K_JAL || i->k == K_JALR) {
                     const uint32_t tgt = i->k == K_JAL ? i->imm : S;
                     psp_call(c, tgt);
@@ -578,7 +585,11 @@ void interp_exec(Ctx& c, uint32_t pc) {
     int nlinks = 0;
     if (g_fast < 0) { const char* e = getenv("TTT_INTERP_FAST"); g_fast = !(e && *e == '0'); }
     for (;;) {
-        if (g_fast) pc = fast_run(c, pc);
+        if (g_fast) {
+            bool done = false;
+            pc = fast_run(c, pc, nlinks, &done);
+            if (done) return;
+        }
         uint32_t w = psp_l32(pc);
         interp_instr_count++;
         if (pc >= CODE_LO && pc < CODE_HI) {
