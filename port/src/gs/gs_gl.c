@@ -613,21 +613,24 @@ static GsTex target_depth(int i) { return (GsTex)sTgDep[i]; }
 static GsTex feedback_tex(void) { return (GsTex)sFeedbackCopy; }
 
 /* Check the actual GLES extension before choosing a compressed replacement. */
+static int sTexFormatSupport[4] = {-1, -1, -1, -1};
 static int tex_format_supported(int format) {
+    int supported;
     if (format == GS_TEXFMT_RGBA8) return 1;
+    if (format < GS_TEXFMT_BC1 || format > GS_TEXFMT_BC3) return 0;
+    if (sTexFormatSupport[format] >= 0) return sTexFormatSupport[format];
     if (format == GS_TEXFMT_BC1) {
-        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
-               SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1");
+        supported = SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+                    SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1");
+    } else if (format == GS_TEXFMT_BC2) {
+        supported = SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+                    SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3");
+    } else {
+        supported = SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+                    SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5");
     }
-    if (format == GS_TEXFMT_BC2) {
-        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
-               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3");
-    }
-    if (format == GS_TEXFMT_BC3) {
-        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
-               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5");
-    }
-    return 0;
+    sTexFormatSupport[format] = supported;
+    return supported;
 }
 
 /* DXT is optional in GLES. Decode unsupported S3TC levels on CPU so texture packs
@@ -656,7 +659,8 @@ static uint8_t *dxt_decode_rgba(const void *source, uint32_t w, uint32_t h, int 
     uint64_t outBytes = (uint64_t)w * h * 4u;
     uint8_t *out;
     uint32_t by, bx;
-    if (source == NULL || w == 0 || h == 0 || need > bytes || outBytes > SIZE_MAX) return NULL;
+    if (source == NULL || w == 0 || h == 0 || w > 8192 || h > 8192 ||
+        need > bytes || outBytes > SIZE_MAX) return NULL;
     out = (uint8_t *)malloc((size_t)outBytes);
     if (out == NULL) return NULL;
     for (by = 0; by < h; by += 4) {
