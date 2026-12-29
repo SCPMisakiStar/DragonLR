@@ -1835,7 +1835,12 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     if (!gs_on()) {
         return;
     }
-    if (!sThreaded) {
+    tChain = now_ns();
+    if (sThreaded) {
+        extern void GsGpu_InterpHurry(int on); /* gs_draw.c: the next list is here: the tick's real picture at once */
+        GsGpu_InterpHurry(1);
+        render_wait(); /* wait even after GPU fallback: the renderer may still be finishing recovery */
+    } else {
         /* In single-thread mode this thread owns the backend and is already at a
            list boundary; this also catches errors reported asynchronously. */
         gs_gpu_recover_if_needed();
@@ -1844,12 +1849,7 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
         run_chain(tadr, tte);
         return;
     }
-    tChain = now_ns();
-    if (sThreaded) {
-        extern void GsGpu_InterpHurry(int on); /* gs_draw.c: the next list is here: the tick's real picture at once */
-        GsGpu_InterpHurry(1);
-        render_wait(); /* the previous list must be finished before this one starts (the PS2's sceGsSyncPath) */
-    } else {
+    if (!sThreaded) {
         run_chain(tadr, tte);
         /* Synchronous submit/wait failures are now outside the completed list. */
         gs_gpu_recover_if_needed();
@@ -2118,17 +2118,10 @@ void Gs_StoreImage(unsigned bp, unsigned w, unsigned h, unsigned char *rgb) {
     if (getenv("BT3_GS_VERBOSE") != NULL || getenv("BT3_STORE_LOG") != NULL) {
         fprintf(stderr, "gs: frame %u: the game reads %ux%u back from buffer %#x, row %u\n", sFrame, w, h, fbp, y0);
     }
+    /* Recovery can switch to software before the renderer releases sJob.
+       Always cross the barrier before either backend readback or software VRAM access. */
+    Gs_RenderIdle();
     if (sGpu) {
-        /* A backend recovery may finish while the game is between lists. Wait before
-           inspecting or calling the backend, then re-check sGpu: recovery may have
-           fallen back to the software GS. */
-        Gs_RenderIdle();
-        if (!sGpu) {
-            if (gs_mode() != NULL) {
-                gs_store_software_image(fbp, y0, w, h, rgb);
-            }
-            return;
-        }
         if (Gs_RenderThreaded() && GsGpu_BackendIsGl()) {
             return; /* (OpenGL on the render thread: its context is that thread's; the game gets black, as before) */
         }
