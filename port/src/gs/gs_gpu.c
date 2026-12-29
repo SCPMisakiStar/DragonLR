@@ -4015,6 +4015,8 @@ static void vk_frame_end(void) {
             sFxaaHeight == (Uint32)(448.0f * SCALE)) {
             SDL_GPUColorTargetInfo ft;
             SDL_GPUTextureSamplerBinding binding;
+            SDL_GPUViewport viewport;
+            SDL_Rect scissor;
             float params[4] = {
                 1.0f / (GS_W * SCALE), 1.0f / (GS_H * SCALE),
                 512.0f / GS_W, 448.0f / GS_H
@@ -4025,6 +4027,20 @@ static void vk_frame_end(void) {
             ft.store_op = SDL_GPU_STOREOP_STORE;
             pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
             if (pass != NULL) {
+                /* A previous game draw may have left a narrow scissor active. FXAA is a
+                   full-screen pass, so explicitly restore the entire output extent. */
+                viewport.x = 0.0f;
+                viewport.y = 0.0f;
+                viewport.w = (float)sFxaaWidth;
+                viewport.h = (float)sFxaaHeight;
+                viewport.min_depth = 0.0f;
+                viewport.max_depth = 1.0f;
+                scissor.x = 0;
+                scissor.y = 0;
+                scissor.w = (int)sFxaaWidth;
+                scissor.h = (int)sFxaaHeight;
+                SDL_SetGPUViewport(pass, &viewport);
+                SDL_SetGPUScissor(pass, &scissor);
                 SDL_BindGPUGraphicsPipeline(pass, sFxaaPipe);
                 binding.texture = sTgCol[best];
                 binding.sampler = sSamplers[7];
