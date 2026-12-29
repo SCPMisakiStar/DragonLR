@@ -13,12 +13,12 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1176,1 +1180,4 @@
+@@ -1176,1 +1181,4 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
-@@ -3221,3 +3228,7 @@
+@@ -3221,3 +3229,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
  
 +        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
