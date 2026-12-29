@@ -3336,10 +3336,64 @@ static int outline_min_v = -1;
 static bool outline_min() { if (outline_min_v < 0) { const char* e = getenv("TTT_OUTLINE_MIN"); outline_min_v = !(e && *e == '0'); } return outline_min_v > 0; }
 void psp_window_target(int* w, int* h);
 
+// ---- 2D census (TTT log): where the screen sprites of each scene land, to see HUD / results / menu layouts that pile up ----
+// One line per scene change (at most one per 90 frames, 240 lines in all). The "pista" text is a hint from the numbers, not a verified cause.
+struct Census2D {
+    std::mutex mx;
+    int n = 0, tex = 0, flat = 0, out = 0, bad = 0, tl = 0, big = 0, col[3] = {0, 0, 0}, row[3] = {0, 0, 0};
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    int lastsig = -1, lastline = -1000, lines = 0, shown_patches = 0;
+};
+static Census2D g_c2d;
+static void census2d_sprite(const Vert& a, const Vert& b, bool texture, uint32_t fbdir) {
+    if (!is_disp(fbdir)) return;
+    Census2D& c = g_c2d;
+    std::lock_guard<std::mutex> g(c.mx);
+    c.n++; texture ? c.tex++ : c.flat++;
+    float lx = std::min(a.x, b.x), hx = std::max(a.x, b.x), ly = std::min(a.y, b.y), hy = std::max(a.y, b.y);
+    if (!(lx == lx) || !(hx == hx) || !(ly == ly) || !(hy == hy) || std::fabs(lx) > 1e5f || std::fabs(hx) > 1e5f || std::fabs(ly) > 1e5f || std::fabs(hy) > 1e5f) { c.bad++; return; }
+    if (hx < 0 || hy < 0 || lx > 480 || ly > 272) { c.out++; return; }
+    if (hx - lx >= 470 && hy - ly >= 262) { c.big++; return; }   // full-screen fades and clears say nothing about the layout
+    c.x0 = std::min(c.x0, lx); c.y0 = std::min(c.y0, ly); c.x1 = std::max(c.x1, hx); c.y1 = std::max(c.y1, hy);
+    float cx = (lx + hx) * 0.5f, cy = (ly + hy) * 0.5f;
+    c.col[cx < 160 ? 0 : cx < 320 ? 1 : 2]++; c.row[cy < 91 ? 0 : cy < 182 ? 1 : 2]++;
+    if (cx < 96 && cy < 64) c.tl++;
+}
+static void census2d_frame() {
+    Census2D& c = g_c2d;
+    std::lock_guard<std::mutex> g(c.mx);
+    int placed = c.col[0] + c.col[1] + c.col[2];
+    if (c.n >= 4) {
+        int sig = (std::min(c.n, 400) / 40) * 4 + (placed ? (c.col[0] * 3 / placed) : 0) * 100 + (placed ? c.row[0] * 3 / placed : 0) * 1000;
+        bool pile = placed >= 6 && c.tl * 100 >= placed * 55;
+        if (c.lines < 240 && (c.lastsig != sig || pile) && (int)alt_frame - c.lastline >= 90) {
+            c.lastsig = sig; c.lastline = (int)alt_frame; c.lines++;
+            if (!c.shown_patches) {
+                c.shown_patches = 1;
+                std::string on;
+                for (Patch* p : patch_all()) if (p->val) { on += p->id; on += ' '; }
+                printf("censo 2D: parches activos: %s\n", on.c_str());
+            }
+            int ww = 0, wh = 0; psp_window_target(&ww, &wh);
+            uint32_t md = psp_l32(0x08B48A28u);
+            printf("censo 2D: cuadro %llu modo 0x%X | %d sprites en pantalla (%d con textura, %d planos, %d fuera, %d invalidos, %d a pantalla completa) | caja (%.0f,%.0f)-(%.0f,%.0f) | columnas %d/%d/%d filas %d/%d/%d | esquina sup-izq %d | ventana %dx%d asp_x %.3f asp_y %.3f\n",
+                   (unsigned long long)alt_frame, md, c.n, c.tex, c.flat, c.out, c.bad, c.big, placed ? c.x0 : 0.f, placed ? c.y0 : 0.f, placed ? c.x1 : 0.f, placed ? c.y1 : 0.f,
+                   c.col[0], c.col[1], c.col[2], c.row[0], c.row[1], c.row[2], c.tl, ww, wh, asp_x, asp_y);
+            if (pile) printf("censo 2D: pista: %d de %d sprites caen en la esquina superior izquierda (x<96, y<64): las posiciones 2D salen casi en (0,0); revisar que el calculo de coordenadas del juego (flotantes/VFPU) o un parche de HUD no este dejando la posicion en cero\n", c.tl, placed);
+            else if (placed >= 6 && c.x1 < 300 && c.y1 < 120) printf("censo 2D: pista: toda la escena ocupa solo (%.0f,%.0f)-(%.0f,%.0f) de la pantalla 480x272: escala o anclaje 2D demasiado chicos\n", c.x0, c.y0, c.x1, c.y1);
+            else if (c.bad || c.out * 3 > c.n) printf("censo 2D: pista: %d sprites con coordenadas invalidas y %d fuera de pantalla: posiciones calculadas mal (NaN o fuera de rango)\n", c.bad, c.out);
+            else if ((asp_x < 0.98f || asp_y < 0.98f) && placed >= 6 && c.x1 < 480 * asp_x + 8) printf("censo 2D: pista: la escena cabe en el %.0f %% de la pantalla y la ventana es mas ancha que 16:9 (asp_x %.3f): el 2D se esta estrechando con la vista ensanchada\n", c.x1 * 100 / 480, asp_x);
+        }
+    }
+    c.n = c.tex = c.flat = c.out = c.bad = c.tl = c.big = 0;
+    for (int i = 0; i < 3; i++) c.col[i] = c.row[i] = 0;
+    c.x0 = c.y0 = 1e9f; c.x1 = c.y1 = -1e9f;
+}
 static void prepare_tex_state_sp(TexState& e, bool texture, bool cleared);
 static void sprite(const Vert& a, const Vert& b, bool texture, bool cleared) {
     struct C2 { uint64_t t0; C2(bool on) : t0(on ? perf_clock() : 0) { if (t0) cp_2d[7]++; } ~C2() { if (t0) cp_2d[6] += perf_clock() - t0; } } c2_(cp_on());
     FB f = fb();
+    census2d_sprite(a, b, texture, f.dir);
     Tex t = tex();
 #if TTT_DIAG
     if (texture && t.dir >= 0x04000000u && t.dir < 0x04200000u && vram_ok(t.dir)) { trace_vram++; trace_vram_on(a, b, t); }
@@ -8374,6 +8428,7 @@ bool psp_gpu_to_window(uint32_t dir, int width, int fmt) {
     if (split_first) { split_first = 0; split_report(); }
     else ge_report();
     gv_report();
+    census2d_frame();
     alt_frame++; alt_drew = 0;
     double asp = psp_window_aspect(), nat = 480.0 / 272.0;
     asp_x = asp > nat ? (float)(nat / asp) : 1.0f;
