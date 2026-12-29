@@ -1008,8 +1008,8 @@ static void victory_draw(void) {
         font = ImGui::GetFont();
     }
     const char *word = "Win";
-    const float fontSize = 126.0f * u;
-    const float letterGap = 8.0f * u;
+    const float fontSize = 135.0f * u;
+    const float letterGap = 12.0f * u;
     float glyphWidths[3] = { 0.0f, 0.0f, 0.0f };
     float wordWidth = letterGap * 2.0f;
     for (int i = 0; i < 3; ++i) {
