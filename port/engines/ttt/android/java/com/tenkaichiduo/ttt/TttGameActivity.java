@@ -69,7 +69,7 @@ public class TttGameActivity extends SDLActivity {
         String[] paths = resolvePaths(this, error);
         if (paths == null) return new String[0];
         String[] ui = TttSettings.engineArgs(this);
-        return new String[] {paths[1], paths[2], paths[3], paths[4], logPath(), ui[0], ui[1], ui[2], ui[3]};
+        return new String[] {paths[1], paths[2], paths[3], paths[4], logPath(), ui[0], ui[1], ui[2], ui[3], ui[4]};
     }
 
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {

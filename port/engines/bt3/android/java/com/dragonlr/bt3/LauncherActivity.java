@@ -781,7 +781,8 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, TttSettings.alphaLabel(this), true);
         addMenuOption(currentMenuColumn, TttSettings.sizeLabel(this), true);
         addMenuOption(currentMenuColumn, TttSettings.musicLabel(this), true);
-        addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.");
+        addMenuOption(currentMenuColumn, TttSettings.jitLabel(this), true);
+        addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan. El compilador JIT acelera la emulación del código del juego; es experimental y nunca se ha probado en un dispositivo real: si el juego falla o se comporta raro, déjalo en NO.");
         currentMenuRoot = root;
         menuScreen = 12;
         displayMenuRoot(root);
@@ -3946,6 +3947,8 @@ public class LauncherActivity extends Activity {
             TttSettings.cycleAlpha(this); showTttSettingsMenu();
         } else if (menuScreen == 12 && option.getText().toString().startsWith("Tamaño de los controles:")) {
             TttSettings.cycleSize(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Compilador JIT")) {
+            TttSettings.toggleJit(this); showTttSettingsMenu();
         } else if (menuScreen == 12 && option.getText().toString().startsWith("Volumen de la música:")) {
             TttSettings.cycleMusic(this); showTttSettingsMenu();
         } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
