@@ -1030,9 +1030,11 @@ static void victory_draw(void) {
             }
         }
 
-        /* Keep the lettering fill a uniform light cyan. */
-        dl->AddText(font, fontSize, glyphAt,
-                    IM_COL32(105, 195, 245, (int)(238.0f * alpha)), glyph);
+        /* Slight horizontal overdraw thickens the glyphs without changing the font or height. */
+        const ImU32 fill = IM_COL32(105, 195, 245, (int)(238.0f * alpha));
+        dl->AddText(font, fontSize, ImVec2(glyphAt.x - 0.65f * u, glyphAt.y), fill, glyph);
+        dl->AddText(font, fontSize, glyphAt, fill, glyph);
+        dl->AddText(font, fontSize, ImVec2(glyphAt.x + 0.65f * u, glyphAt.y), fill, glyph);
         glyphX += glyphWidths[i] + letterGap;
     }
     dl->PopClipRect();
