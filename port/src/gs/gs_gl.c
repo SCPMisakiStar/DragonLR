@@ -500,7 +500,7 @@ static int gso_init(void) {
         }
     }
     sGsoState = 1;
-    fprintf(stderr, "gpu-gl: occlusion probe on (measurement only, max %d queries/frame)\n", GSO_PER_FRAME);
+    fprintf(stderr, "gpu-gl: cell occlusion probe on (measurement only, 1/32 cells; max %d queries/frame)\n", GSO_PER_FRAME);
     return 1;
 }
 
@@ -518,7 +518,7 @@ static void gso_poll(void) {
         if (samples != 0) sGsoVisible++;
     }
     if (gGsFrame != 0 && gGsFrame % 120 == 0) {
-        fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled VU4 batches passed depth; draws were not skipped\n",
+        fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled octree-cell strips passed depth; draws were not skipped\n",
                 sGsoVisible, sGsoCompleted);
         sGsoCompleted = sGsoVisible = 0;
     }
@@ -527,7 +527,8 @@ static void gso_poll(void) {
 static int gso_begin(const GsDraw *d) {
     const Pipe *p;
     unsigned k, slot;
-    if (!gso_init() || d == NULL || d->vu != 2 || !d->strip ||
+    if (!gso_init() || d == NULL || d->vu != 2 || !d->strip || d->cell_token == 0 ||
+        (d->cell_token & 31u) != (gGsFrame & 31u) ||
         d->object_unsafe || d->count < 3 || d->pipeline < 0 || d->pipeline >= sPipeCount) return -1;
     p = &sPipes[d->pipeline];
     /* VU4 opaque depth-tested strips only; effects, shadows and depthless draws are excluded. */

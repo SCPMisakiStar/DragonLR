@@ -11,7 +11,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
-+    Uint32 bt3OccObjectIds[BT3_OCCLUSION_QUERIES];
++    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
 @@ -1172,1 +1177,4 @@
@@ -28,7 +28,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
          SDL_free(commandBuffer->presentDatas);
 @@ -8273,1 +8285,42 @@
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 objectId)
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
 +    VulkanCommandBuffer *commandBuffer;
@@ -44,7 +44,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        return false;
 +    }
 +    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
-+    commandBuffer->bt3OccObjectIds[commandBuffer->bt3OccCurrent] = objectId;
++    commandBuffer->bt3OccCellTokens[commandBuffer->bt3OccCurrent] = cellToken;
 +    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
 +    commandBuffer->bt3OccActive = true;
 +    return true;
@@ -113,23 +113,23 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        if (renderer->vkGetQueryPoolResults(renderer->logicalDevice, commandBuffer->bt3OccPool, 0,
 +                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-+            Uint32 visibleObjects = 0, occludedObjects = 0;
++            Uint32 visibleCells = 0, zeroSampleCells = 0;
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+                Uint32 objectId = commandBuffer->bt3OccObjectIds[i];
-+                bool seen = false, objectVisible = false;
++                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
++                bool seenCell = false, cellHasSamples = false;
 +                for (Uint32 j = 0; j < i; j += 1) {
-+                    if (commandBuffer->bt3OccObjectIds[j] == objectId) { seen = true; break; }
++                    if (commandBuffer->bt3OccCellTokens[j] == cellToken) { seenCell = true; break; }
 +                }
-+                if (seen) { continue; }
++                if (seenCell) { continue; }
 +                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
-+                    if (commandBuffer->bt3OccObjectIds[j] == objectId && samples[j] != 0) { objectVisible = true; break; }
++                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && samples[j] != 0) { cellHasSamples = true; break; }
 +                }
-+                if (objectVisible) { visibleObjects += 1; } else { occludedObjects += 1; }
++                if (cellHasSamples) { visibleCells += 1; } else { zeroSampleCells += 1; }
 +            }
-+            renderer->bt3OccVisible += visibleObjects;
-+            renderer->bt3OccOccluded += occludedObjects;
++            renderer->bt3OccVisible += visibleCells;
++            renderer->bt3OccOccluded += zeroSampleCells;
 +            if (++renderer->bt3OccReports >= 120) {
-+                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu visible objects, %llu fully hidden objects\n",
++                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu cell groups with samples, %llu with zero samples (per command buffer)\n",
 +                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
 +                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +                renderer->bt3OccReports = 0;
@@ -172,7 +172,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +++ b/src/gpu/SDL_sysgpu.h
 @@ -81,3 +81,5 @@
  } RenderPass;
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 objectId);
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
  
  typedef struct CommandBufferCommonHeader

@@ -3910,15 +3910,14 @@ static void vk_frame_end(void) {
             stat[7]++;
             if (!lab_nodraw()) {
                 const uint32_t occKey = sPipes[d->pipeline].key;
-                /* Rotate a 1/32 object sample each frame. This avoids spending all 64
-                   queries on the first objects in a scene and spreads coverage over frames. */
-                const int occSampled = (d->object_id & 31u) == (gGsFrame & 31u);
-                const int occEligible = occSampled && d->vu == 2 && d->strip && d->object_id != 0 &&
+                /* Sample one octree cell in 32 per frame; all tagged strips in that cell share the sample phase. */
+                const int occSampled = d->cell_token != 0 && (d->cell_token & 31u) == (gGsFrame & 31u);
+                const int occEligible = occSampled && d->vu == 2 && d->strip &&
                     !d->object_unsafe && d->count >= 3 && d->native == 0 && !d->wall &&
                     (occKey & 0x3ffu) == 0 && ((occKey >> 10) & 3u) >= 2u &&
                     (occKey & (1u << 12)) != 0 && ((occKey >> 13) & 3u) == 2u &&
                     (occKey & ((1u << 22) | (1u << 23) | (1u << 24) | (1u << 25))) == 0;
-                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass, d->object_id);
+                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass, d->cell_token);
                 if (((occKey >> 13) & 3u) == 2u) {
                     BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, sVuStorageOn ? d->uniform : 0));
                 } else {
