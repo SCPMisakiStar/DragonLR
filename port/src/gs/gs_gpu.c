@@ -192,7 +192,7 @@ static void pipelines_save_pending(void) {
     f = fopen(pipeline_file(), "r");
     if (f != NULL) {
         while (fscanf(f, "%x", &key) == 1) {
-            if ((key & ~0x7FF7FFFu) == 0) {
+            if ((key & ~0x0FFF7FFFu) == 0) {
                 pipeline_key_remember(keys, &count, PIPE_PRELOAD_LIMIT, key);
             }
         }
@@ -1325,7 +1325,8 @@ static void blend_from_key(uint32_t bkey, SDL_GPUColorTargetBlendState *b) {
 /* Creates the pipeline of a key (everything a pipeline depends on is in the key):
    bits 0..9 blend, 10..11 depth test, 12 depth write, 13..14 topology, 16..19 colour write mask,
    20..21 vertices: 0 GS vertices, 1 program 0, 2 program 4, 3 program 6, 23 gs.frag without its depth output,
-   24 the flat-shadow stencil test, 25 gswb.frag, 26 the alpha byte left alone (aux_plan). */
+   24 the flat-shadow stencil test, 25 gswb.frag, 26 the alpha byte left alone (aux_plan),
+   27 opt-in back-face culling for opaque VU4 stage geometry. */
 static int sNoDepthClamp; /* 1: the device was made without depth clamping (Android fallback only) */
 
 static SDL_GPUGraphicsPipeline *sPipeStandIn; /* the first pipeline that was made: used where another was refused */
@@ -1417,7 +1418,8 @@ static int pipeline_create(uint32_t key, int remember) {
     ci.primitive_type = topo == 0 ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : topo == 1 ? SDL_GPU_PRIMITIVETYPE_LINELIST :
                         topo == 2 ? SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP : SDL_GPU_PRIMITIVETYPE_POINTLIST;
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    ci.rasterizer_state.cull_mode = (key & (1u << 27)) ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
+    ci.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     ci.rasterizer_state.enable_depth_clip = sNoDepthClamp; /* false: clamp (as always); true only without the GPU feature */
     ci.depth_stencil_state.enable_depth_test = !(skip_always_depth_on() && ztst == 1 && !zwrite && !(key & (1u << 24)));
     ci.depth_stencil_state.enable_depth_write = zwrite;
@@ -1526,7 +1528,7 @@ static void pipelines_preload(void) {
     if (f == NULL) return;
     while (fscanf(f, "%x", &key) == 1) {
         records++;
-        if ((key & ~0x7FF7FFFu) == 0) {
+        if ((key & ~0x0FFF7FFFu) == 0) {
             if (!sShadowStencil) key &= ~(1u << 24);
             pipeline_key_remember(keys, &count, PIPE_PRELOAD_LIMIT, key);
         }
