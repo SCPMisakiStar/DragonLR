@@ -26,7 +26,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
          SDL_free(commandBuffer->presentDatas);
 @@ -8202,1 +8202,41 @@
-+bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass)
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
 +    VulkanCommandBuffer *commandBuffer;
@@ -47,7 +47,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    return true;
 +}
 +
-+void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass)
++SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
 +    VulkanCommandBuffer *commandBuffer;
@@ -111,7 +111,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            renderer->bt3OccVisible += visible;
 +            renderer->bt3OccOccluded += occluded;
 +            if (++renderer->bt3OccReports >= 120) {
-+                fprintf(stderr, "bt3-vk-occlusion: last 120 completed command buffers: %llu visible, %llu zero-sample queries\n",
++                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu visible, %llu zero-sample queries\n",
 +                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
 +                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +                renderer->bt3OccReports = 0;
@@ -137,3 +137,18 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
  
  // VK_KHR_swapchain
  VULKAN_DEVICE_FUNCTION(vkAcquireNextImageKHR)
+--- a/src/gpu/SDL_sysgpu.h
++++ b/src/gpu/SDL_sysgpu.h
+@@ -84,1 +84,4 @@
+ } RenderPass;
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass);
++SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
+ 
+ typedef struct CommandBufferCommonHeader
+--- a/src/dynapi/SDL_dynapi.sym
++++ b/src/dynapi/SDL_dynapi.sym
+@@ -1274,2 +1274,4 @@
+     # extra symbols go here (don't modify this line)
++    SDL_BT3_BeginGPUOcclusionQuery;
++    SDL_BT3_EndGPUOcclusionQuery;
+   local: *;
