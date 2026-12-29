@@ -940,17 +940,51 @@ static void victory_draw(void) {
         }
     }
 
-    /* The light streak is part of the same group and travels from the left edge into the word. */
+    /* Slanted energy streak: layered translucent halos, a saturated blue body and a narrow bright core. */
     const float beamY = top + height * 0.59f;
-    dl->AddRectFilled(ImVec2(left - 4.0f * u, beamY - 17.0f * u), ImVec2(right, beamY + 17.0f * u),
-                      IM_COL32(24, 113, 221, (int)(35.0f * alpha)));
-    dl->AddRectFilledMultiColor(ImVec2(left, beamY - 5.0f * u), ImVec2(right, beamY + 5.0f * u),
-                                IM_COL32(22, 105, 220, 0), IM_COL32(49, 172, 255, (int)(220.0f * alpha)),
-                                IM_COL32(7, 83, 192, (int)(170.0f * alpha)), IM_COL32(18, 116, 239, 0));
-    dl->AddLine(ImVec2(left + 12.0f * u, beamY), ImVec2(right - 8.0f * u, beamY),
-                IM_COL32(143, 220, 255, (int)(235.0f * alpha)), 1.6f * u);
-    dl->AddCircleFilled(ImVec2(right - 82.0f * u, beamY), 8.0f * u,
-                        IM_COL32(105, 205, 255, (int)(125.0f * alpha)), 16);
+    const float beamRise = slant * 0.45f;
+    const float beamStartX = left + 4.0f * u;
+    const float beamEndX = right - 9.0f * u;
+    const float beamStartY = beamY + beamRise * 0.5f;
+    const float beamEndY = beamY - beamRise * 0.5f;
+    const float beamDx = beamEndY - beamStartY;
+    const ImVec2 halo[4] = {
+        ImVec2(beamStartX, beamStartY - 25.0f * u),
+        ImVec2(beamEndX, beamEndY - 25.0f * u),
+        ImVec2(beamEndX, beamEndY + 25.0f * u),
+        ImVec2(beamStartX, beamStartY + 25.0f * u)
+    };
+    dl->AddConvexPolyFilled(halo, 4, IM_COL32(15, 105, 224, (int)(23.0f * alpha)));
+    const ImVec2 outerGlow[4] = {
+        ImVec2(beamStartX, beamStartY - 14.0f * u),
+        ImVec2(beamEndX, beamEndY - 14.0f * u),
+        ImVec2(beamEndX, beamEndY + 14.0f * u),
+        ImVec2(beamStartX, beamStartY + 14.0f * u)
+    };
+    dl->AddConvexPolyFilled(outerGlow, 4, IM_COL32(20, 125, 242, (int)(47.0f * alpha)));
+    const ImVec2 beamBody[4] = {
+        ImVec2(beamStartX, beamStartY - 6.0f * u),
+        ImVec2(beamEndX, beamEndY - 6.0f * u),
+        ImVec2(beamEndX, beamEndY + 6.0f * u),
+        ImVec2(beamStartX, beamStartY + 6.0f * u)
+    };
+    dl->AddConvexPolyFilled(beamBody, 4, IM_COL32(34, 139, 250, (int)(112.0f * alpha)));
+    const ImVec2 beamCore[4] = {
+        ImVec2(beamStartX + 5.0f * u, beamStartY - 1.25f * u),
+        ImVec2(beamEndX - 7.0f * u, beamEndY - 1.25f * u),
+        ImVec2(beamEndX - 7.0f * u, beamEndY + 1.25f * u),
+        ImVec2(beamStartX + 5.0f * u, beamStartY + 1.25f * u)
+    };
+    dl->AddConvexPolyFilled(beamCore, 4, IM_COL32(139, 220, 255, (int)(226.0f * alpha)));
+
+    /* A soft hotspot and a few short rays keep the beam from looking like a flat stripe. */
+    const ImVec2 hotspot((beamStartX + beamEndX) * 0.53f, (beamStartY + beamEndY) * 0.53f);
+    dl->AddCircleFilled(hotspot, 17.0f * u, IM_COL32(42, 151, 255, (int)(27.0f * alpha)), 20);
+    dl->AddCircleFilled(hotspot, 6.0f * u, IM_COL32(118, 211, 255, (int)(65.0f * alpha)), 16);
+    dl->AddLine(ImVec2(beamStartX + 18.0f * u, beamStartY - 3.0f * u),
+                ImVec2(beamEndX - 12.0f * u, beamEndY - 3.0f * u),
+                IM_COL32(183, 232, 255, (int)(95.0f * alpha)), 0.7f * u);
+    (void)beamDx;
 
     ImFont *font = game_font();
     if (font == NULL) {
