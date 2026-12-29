@@ -72,10 +72,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
  static void VULKAN_EndRenderPass(
 @@ -9545,2 +9598,16 @@
      commandBuffer->bt3Frame = false;
-+    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +    commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
 +    commandBuffer->bt3OccActive = false;
-+    if (renderer->bt3OccOn && renderer->vkCreateQueryPool != NULL) {
++    /* Command buffers are recycled. Keep their query pool instead of leaking a
++       newly-created pool on every acquisition. */
++    if (renderer->bt3OccOn && commandBuffer->bt3OccPool == VK_NULL_HANDLE && renderer->vkCreateQueryPool != NULL) {
 +        VkQueryPoolCreateInfo queryInfo;
 +        SDL_zero(queryInfo);
 +        queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
