@@ -141,7 +141,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +    renderer->bt3OccReports = 0;
 +    fprintf(stderr, "bt3-vk-occlusion: probe %s; occlusionQuery %s\\n",
-+            renderer->bt3OccOn ? "enabled" : "disabled", renderer->bt3OccSupported ? "supported" : "unsupported");;
++            renderer->bt3OccOn ? "enabled" : "disabled", renderer->bt3OccSupported ? "supported" : "unsupported");
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 @@ -168,6 +168,8 @@
