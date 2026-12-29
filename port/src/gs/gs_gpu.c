@@ -36,6 +36,7 @@ extern int Port_AspectMilli(void);
 /* SDL wait/submit failures carry Vulkan's VkResult name in SDL_GetError(). */
 static SDL_AtomicInt sGpuDeviceLostLogged;
 static SDL_AtomicInt sGpuDeviceLostPending;
+static SDL_GPUDevice *sDev;
 
 /* Consumed only at a renderer-safe frame boundary by gs_core.c. */
 int GsGpu_TakeDeviceLost(void) {
@@ -83,7 +84,6 @@ static uint8_t *sPassMergeDone;
 static uint32_t sPassMergeCapacity;
 
 static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
-static SDL_GPUDevice *sDev;
 static int sWindowClaimed;
 /* The present thread submits a command buffer while the render thread acquires and begins others from the same pools;
    the Vulkan spec wants a pool externally synchronised there. Mali tolerates it; the Adreno driver crashed in it
