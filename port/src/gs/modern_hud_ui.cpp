@@ -1011,7 +1011,7 @@ static void victory_draw(void) {
         glyphWidths[i] = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, glyph).x;
         wordWidth += glyphWidths[i];
     }
-    const ImVec2 at(right - 28.0f * u - wordWidth, top + 9.0f * u);
+    const ImVec2 at(right - 28.0f * u - wordWidth, top - 18.0f * u);
     float glyphX = at.x;
     for (int i = 0; i < 3; ++i) {
         char glyph[2] = { word[i], '\0' };
