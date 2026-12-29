@@ -883,10 +883,16 @@ static void victory_draw(void) {
     const float viewRight = (float)(gUiPresentX + gUiPresentW);
     const float cloudTop = top - 54.0f * u;
     const float cloudBottom = bottom + 96.0f * u;
+    const float topFeather = 76.0f * u;
+    const float solidTop = cloudTop + topFeather;
+    /* Keep the sides and bottom solid; feather only the upper edge into the stage. */
+    dl->AddRectFilled(ImVec2(viewLeft, solidTop), ImVec2(viewRight, cloudBottom),
+                      IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)));
     dl->AddRectFilledMultiColor(
-        ImVec2(viewLeft, cloudTop), ImVec2(viewRight, cloudBottom),
-        IM_COL32(4, 18, 48, 0), IM_COL32(8, 30, 76, 0),
-        IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)), IM_COL32(5, 20, 58, (int)(222.0f * backdropAlpha)));
+        ImVec2(viewLeft, cloudTop), ImVec2(viewRight, solidTop),
+        IM_COL32(5, 18, 48, 0), IM_COL32(5, 20, 58, 0),
+        IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)),
+        IM_COL32(5, 20, 58, (int)(222.0f * backdropAlpha)));
 
     /* Broad overlapping blue and indigo haze gives the lower screen a nebula-like texture. */
     const float cloudY = top + height * 0.72f;
@@ -905,8 +911,9 @@ static void victory_draw(void) {
         const float x = viewLeft + (float)(h % 997u) / 997.0f * (float)gUiPresentW;
         const float y0 = cloudTop + (float)((h >> 9) % 701u) / 701.0f * (cloudBottom - cloudTop);
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
+        const float topBlend = fminf(1.0f, fmaxf(0.0f, (y0 - cloudTop) / topFeather));
         dl->AddLine(ImVec2(x, y0), ImVec2(x - length * 0.48f, y0 + length),
-                    IM_COL32(62, 133, 184, (int)((18.0f + (float)(h % 28u)) * backdropAlpha)), 0.55f * u);
+                    IM_COL32(62, 133, 184, (int)((18.0f + (float)(h % 28u)) * backdropAlpha * topBlend)), 0.55f * u);
     }
 
     /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
@@ -924,7 +931,8 @@ static void victory_draw(void) {
         const float y = top + height * (0.43f + v * 0.72f) + (band - 0.5f) * 26.0f * u;
         const float cluster = 0.34f + 0.66f * band;
         const float radius = (0.42f + (float)(hv & 7u) * 0.18f) * u;
-        const int strength = (int)((38.0f + (float)((hv >> 5) & 95u)) * cluster * backdropAlpha);
+        const float topBlend = fminf(1.0f, fmaxf(0.0f, (y - cloudTop) / topFeather));
+        const int strength = (int)((38.0f + (float)((hv >> 5) & 95u)) * cluster * backdropAlpha * topBlend);
         if ((hv & 3u) == 0u) {
             dl->AddCircleFilled(ImVec2(x, y), radius * 3.0f, IM_COL32(35, 139, 220, strength / 6), 8);
         }
