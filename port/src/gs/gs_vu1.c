@@ -584,6 +584,7 @@ static int hle_program1(void) {
    +2 the primitive tag (NLOOP = vertices, PRIM in the tag, registers ST, RGBAQ, XYZ2), +3 the vertices, three
    quadwords each (position, colour as floats, texture coordinates). One batch is one strip. */
 static int sP4Batches; /* MSCNTs since the last MSCALF */
+static uint32_t sP4ObjectId; /* stable identity shared by every batch after one MSCALF */
 
 static int hle_program4(void) {
     uint64_t tag[2];
@@ -596,7 +597,7 @@ static int hle_program4(void) {
     }
     Gs_Gif(&vu.mem[top * 16], 2);
     Gs_RegWrite(0, (tag[0] >> 47) & 0x7FF);
-    GsGpu_DrawVu4((int)((tag[0] >> 56) & 1), (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
+    GsGpu_DrawVu4((int)((tag[0] >> 56) & 1), sP4ObjectId, (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
     sStatKicks++;
     return 1;
 }
@@ -752,6 +753,8 @@ static void vu1_call_inner(int addr) {
     if (sProgSize == 399 && GsGpu_Enabled() && !vu_env_interp()) {
         if (addr >= 0) {          /* MSCALF 0: constants only */
             sP4Batches = 0;
+            sP4ObjectId++;
+            if (sP4ObjectId == 0) { sP4ObjectId = 1; }
             sHle++;
             return;
         }
