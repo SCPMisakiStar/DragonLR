@@ -859,10 +859,16 @@ static void victory_draw(void) {
         shownAt = now;
         wasVisible = true;
     }
+    /* HudNotice_UpdateTrail runs for about 3.03 s: 0.93 s entrance, then its holds and 0.3 s fade. */
+    const double elapsed = now - shownAt;
+    if (elapsed >= 3.03) {
+        return;
+    }
     const float u = (float)gUiPresentH / kRefH;
-    const float fade = (float)fmin(1.0, (now - shownAt) / 0.42);
-    const float pulse = 0.88f + 0.12f * (float)(0.5 + 0.5 * sin((now - shownAt) * 3.2));
-    const float alpha = fade * pulse;
+    const float fadeIn = (float)fmin(1.0, elapsed / 0.93);
+    const float fadeOut = elapsed > 2.73 ? (float)fmax(0.0, (3.03 - elapsed) / 0.30) : 1.0f;
+    const float pulse = 0.94f + 0.06f * (float)(0.5 + 0.5 * sin(elapsed * 3.2));
+    const float alpha = fadeIn * fadeOut * pulse;
     const float right = (float)(gUiPresentX + gUiPresentW) - 24.0f * u;
     const float bottom = (float)(gUiPresentY + gUiPresentH) - 28.0f * u;
     const float width = 500.0f * u;
