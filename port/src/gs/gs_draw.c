@@ -2479,7 +2479,7 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    bits 0..9 blend, 10..11 depth test, 12 depth write, 13..14 topology, 16..19 colour write mask,
    20..21 vertices: 0 GS vertices, 1 program 0, 2 program 4, 3 program 6, 22 full-screen table pass,
    23 the fragment shader without its own depth output, 24 flat-shadow stencil mask, 25 that shader with the GS's
-   1x sampling of a work buffer (gswb.frag). */
+   1x sampling of a work buffer (gswb.frag), 27 opt-in back-face culling for opaque VU4 stage geometry. */
 extern uint64_t gPipeCacheHits, gPipeCacheMisses;
 
 static int backface_culling_on(void) {
