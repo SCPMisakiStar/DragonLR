@@ -996,14 +996,14 @@ static void victory_draw(void) {
     float glyphWidths[3] = { 0.0f, 0.0f, 0.0f };
     float wordWidth = letterGap * 2.0f;
     for (int i = 0; i < 3; ++i) {
-        char glyph[2] = { word[i], '\\0' };
+        char glyph[2] = { word[i], '\0' };
         glyphWidths[i] = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, glyph).x;
         wordWidth += glyphWidths[i];
     }
     const ImVec2 at(right - 28.0f * u - wordWidth, top + 17.0f * u);
     float glyphX = at.x;
     for (int i = 0; i < 3; ++i) {
-        char glyph[2] = { word[i], '\\0' };
+        char glyph[2] = { word[i], '\0' };
         const ImVec2 glyphAt(glyphX, at.y);
         /* Deep blue outline and a restrained cyan outer glow, rendered per glyph. */
         for (int ring = 0; ring < 2; ++ring) {
