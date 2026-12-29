@@ -906,10 +906,6 @@ static void victory_draw(void) {
         IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)),
         IM_COL32(5, 20, 58, (int)(222.0f * backdropAlpha)));
 
-    /* Broad overlapping blue and indigo haze gives the lower screen a nebula-like texture. */
-    const float cloudY = top + height * 0.72f;
-    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.72f, cloudY + 28.0f * u), 155.0f * u,
-                        IM_COL32(43, 48, 145, (int)(52.0f * backdropAlpha)), 40);
 
     /* Broken diagonal grain is scattered across the atmosphere, not contained in a panel. */
     for (int i = 0; i < 104; ++i) {
@@ -996,8 +992,6 @@ static void victory_draw(void) {
 
     /* A soft hotspot and a few short rays keep the beam from looking like a flat stripe. */
     const ImVec2 hotspot((beamStartX + beamEndX) * 0.53f, (beamStartY + beamEndY) * 0.53f);
-    dl->AddCircleFilled(hotspot, 17.0f * u, IM_COL32(42, 151, 255, (int)(27.0f * alpha)), 20);
-    dl->AddCircleFilled(hotspot, 6.0f * u, IM_COL32(118, 211, 255, (int)(65.0f * alpha)), 16);
     dl->AddLine(ImVec2(beamStartX + 18.0f * u, beamStartY - 3.0f * u),
                 ImVec2(beamEndX - 12.0f * u, beamEndY - 3.0f * u),
                 IM_COL32(183, 232, 255, (int)(95.0f * alpha)), 0.7f * u);
