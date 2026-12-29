@@ -560,17 +560,8 @@ struct Painter {
         u = baseU * (scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha); set_tint(color);
         const float ux = u * (width > 0.0f ? width : 1.0f), uy = u * (height > 0.0f ? height : 1.0f);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
-        const float cx = cxPx, w = 132 * ux, h = 62 * uy, sl = 14 * ux, top = oy + dyPx + 6 * uy;
-        const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
-        const float dn = 4 * uy;
-        const float sa[2] = {a[0], a[1] + dn}, sb[2] = {b[0], b[1] + dn}, sc2[2] = {c[0], c[1] + dn}, sd[2] = {d[0], d[1] + dn};
-        const Rgba sh = rgba(0, 0, 0, 0.35f);
-        plate(sa, sb, sc2, sd, sh, sh, sh, sh);
-        plate(a, b, c, d, rgba(30, 60, 118, 0.95f), rgba(30, 60, 118, 0.95f), rgba(7, 16, 38, 0.95f), rgba(7, 16, 38, 0.95f));
-        const float quad[8] = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
-        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * fmin2(ux, uy), true);
-        const float ln[4] = {cx - w / 2 + sl + 6 * ux, top + h + 5 * uy, cx + w / 2 - sl - 6 * ux, top + h + 5 * uy};
-        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * fmin2(ux, uy), false);
+        /* The Modern HUD timer is text-only: no panel, outline, shadow or blue underline. */
+        const float cx = cxPx;
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
             const float rx = 34 * ux, ry = 34 * uy;
