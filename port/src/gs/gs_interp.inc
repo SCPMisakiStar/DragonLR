@@ -2759,8 +2759,13 @@ void GsGpu_InterpRun(void) {
 }
 
 void GsGpu_InterpPump(int ahead_ms, int all) {
-    if (sInterpNext == 0 || sBackend == NULL || (Gs_RenderThreaded() && !Gs_OnRenderThread())) {
+    /* In threaded mode the game thread must return before inspecting interpolation
+       or backend state: the render thread may be replacing both after device loss. */
+    if (Gs_RenderThreaded() && !Gs_OnRenderThread()) {
         return; /* (with the render thread the pictures are its: GsGpu_InterpRun) */
+    }
+    if (sInterpNext == 0 || sBackend == NULL) {
+        return;
     }
     if (gsDrawCount != 0 || gsVertCount != 0 || gsVuUniCount != 0) {
         /* the game drew before the tick's pictures were shown: its new draws would be mixed into the kept list */
