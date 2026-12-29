@@ -74,6 +74,8 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glGetError, GLenum, (void), ()) \
     X(glEnable, void, (GLenum), (GLenum)) \
     X(glDisable, void, (GLenum), (GLenum)) \
+    X(glFrontFace, void, (GLenum), (GLenum)) \
+    X(glCullFace, void, (GLenum), (GLenum)) \
     X(glEnablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
     X(glDisablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
     X(glViewport, void, (GLint, GLint, GLsizei, GLsizei), (GLint, GLint, GLsizei, GLsizei)) \
