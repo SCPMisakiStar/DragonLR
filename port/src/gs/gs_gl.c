@@ -218,6 +218,7 @@ GL_FUNCS(GL_DECL)
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_CULL_FACE 0x0B44
 #define GL_BACK 0x0405
+#define GL_CW 0x0900
 #define GL_CCW 0x0901
 #define GL_DEPTH_CLAMP 0x864F
 #define GL_LOWER_LEFT 0x8CA1
@@ -676,7 +677,9 @@ static void set_pipe(int pipe) {
     if (pipe == sCurPipe) { return; }
     sCurPipe = pipe;
     p = &sPipes[pipe];
-    glFrontFace(GL_CCW);
+    /* translate() negates gl_Position.y to match Vulkan's framebuffer orientation.
+       That reflection reverses winding, so GL's front face is CW when culling is enabled. */
+    glFrontFace(p->cull ? GL_CW : GL_CCW);
     glCullFace(GL_BACK);
     if (p->cull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
     {
