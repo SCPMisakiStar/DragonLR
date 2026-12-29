@@ -1365,6 +1365,7 @@ static void frame_end(void) {
             glViewport(dx, dy, w, h);
             glDisable(GL_SCISSOR_TEST);
             glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
             glDisable(GL_BLEND);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             sCurBlendKey = -1;
