@@ -1084,14 +1084,14 @@ static int fxaa_texture_resize(void) {
     ci.num_levels = 1;
     next = SDL_CreateGPUTexture(sDev, &ci);
     if (next == NULL) {
-        fprintf(stderr, "FXAA_VK texture create failed: %s\\n", SDL_GetError());
+        fprintf(stderr, "FXAA_VK texture create failed: %s\n", SDL_GetError());
         return 0;
     }
     if (sFxaaTexture != NULL) SDL_ReleaseGPUTexture(sDev, sFxaaTexture);
     sFxaaTexture = next;
     sFxaaWidth = w;
     sFxaaHeight = h;
-    fprintf(stderr, "FXAA_VK texture ready: RGBA8 %ux%u, sampler+color-target\\n", w, h);
+    fprintf(stderr, "FXAA_VK texture ready: RGBA8 %ux%u, sampler+color-target\n", w, h);
     return 1;
 }
 
@@ -1840,7 +1840,7 @@ static int vk_init(void) {
         sPending[sPendingCount].px = malloc(4);
         sPending[sPendingCount].owns = 1;
         if (sPending[sPendingCount].px == NULL) {
-            fprintf(stderr, "bt3: white texture upload allocation failed\\n");
+            fprintf(stderr, "bt3: white texture upload allocation failed\n");
             return 0;
         }
         memcpy(sPending[sPendingCount].px, &white, 4);
@@ -1967,11 +1967,11 @@ static int vk_init(void) {
         sFxaaPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
         if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
         if (sFxaaPipe == NULL) {
-            fprintf(stderr, "FXAA_VK pipeline creation FAILED: %s\\n", SDL_GetError());
+            fprintf(stderr, "FXAA_VK pipeline creation FAILED: %s\n", SDL_GetError());
         } else {
-            fprintf(stderr, "FXAA_VK pipeline ready: vertex=%s fragment=%s\\n", sFxVs ? "ready" : "missing", fs ? "ready" : "missing");
+            fprintf(stderr, "FXAA_VK pipeline ready: vertex=%s fragment=%s\n", sFxVs ? "ready" : "missing", fs ? "ready" : "missing");
             if (!fxaa_texture_resize()) {
-                fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\\n", SDL_GetError());
+                fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
         }
     }
@@ -3101,7 +3101,7 @@ static void vk_frame_end(void) {
     /* Prepare any larger texture staging allocation before acquiring this frame's command buffer. */
     texUploadReady = tex_upload_xfer_ensure();
     if (!texUploadReady && sPendingCount != 0) {
-        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads remain queued\\n");
+        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads remain queued\n");
     }
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
     sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
@@ -3117,7 +3117,7 @@ static void vk_frame_end(void) {
         geomRequired += MAX_VU_UNIFORMS * (uint32_t)sizeof(uint32_t);
     }
     if (geomRequired != 0 && !geom_xfer_resize(geomRequired)) {
-        fprintf(stderr, "bt3: geometry staging buffer growth failed (%u bytes); this frame's geometry upload is skipped\\n", geomRequired);
+        fprintf(stderr, "bt3: geometry staging buffer growth failed (%u bytes); this frame's geometry upload is skipped\n", geomRequired);
     }
     uploadMark = upload_now(uploadTiming);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
@@ -4035,16 +4035,16 @@ static void vk_frame_end(void) {
                 pass = NULL;
                 presentSource = sFxaaTexture;
                 if (!sFxaaVkPassLogged) {
-                    fprintf(stderr, "FXAA_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\\n",
+                    fprintf(stderr, "FXAA_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\n",
                             (unsigned)(512 * SCALE), (unsigned)(448 * SCALE), sFxaaWidth, sFxaaHeight);
                     sFxaaVkPassLogged = 1;
                 }
             } else if (!sFxaaVkPassFailLogged) {
-                fprintf(stderr, "FXAA_VK render pass begin FAILED; using original blit (%s)\\n", SDL_GetError());
+                fprintf(stderr, "FXAA_VK render pass begin FAILED; using original blit (%s)\n", SDL_GetError());
                 sFxaaVkPassFailLogged = 1;
             }
         } else if (Port_Setting("post_filter", 0) == 1 && !sFxaaVkPassFailLogged) {
-            fprintf(stderr, "FXAA_VK requested but pipeline/target unavailable; using original blit (pipeline=%s texture=%s size=%ux%u scale=%u)\\n",
+            fprintf(stderr, "FXAA_VK requested but pipeline/target unavailable; using original blit (pipeline=%s texture=%s size=%ux%u scale=%u)\n",
                     sFxaaPipe ? "ready" : "missing", sFxaaTexture ? "ready" : "missing",
                     sFxaaWidth, sFxaaHeight, (unsigned)SCALE);
             sFxaaVkPassFailLogged = 1;
