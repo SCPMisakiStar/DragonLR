@@ -215,6 +215,8 @@ GL_FUNCS(GL_DECL)
 #define GL_STENCIL_TEST 0x0B90
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_CULL_FACE 0x0B44
+#define GL_BACK 0x0405
+#define GL_CCW 0x0901
 #define GL_DEPTH_CLAMP 0x864F
 #define GL_LOWER_LEFT 0x8CA1
 #define GL_ZERO_TO_ONE 0x935F
@@ -426,7 +428,7 @@ static const char *sGsSamplers[2] = {"tex", "dateTex"};
 static const char *sOneSampler[1] = {"aux"};
 static const char *sDclutSamplers[3] = {"depthTex", "auxTex", "clutTex"};
 
-typedef struct Pipe { uint32_t key, bkey, wmask; int ztst, zwrite, topo, vu, fx, nz, wb, shadow; } Pipe;
+typedef struct Pipe { uint32_t key, bkey, wmask; int ztst, zwrite, topo, vu, fx, nz, wb, shadow, cull; } Pipe;
 static Pipe sPipes[1024];
 static int sPipeCount;
 #define PIPE_HASH_SIZE 2048u
@@ -585,6 +587,7 @@ static void pipe_decode(Pipe *p, uint32_t key) {
     p->nz = (int)((key >> 23) & 1);
     p->wb = (int)((key >> 25) & 1);
     p->shadow = (int)((key >> 24) & 1);
+    p->cull = (int)((key >> 27) & 1);
     p->fx = (int)((key >> 22) & 1);
     p->wmask = (key >> 16) & 15;
 }
@@ -671,6 +674,9 @@ static void set_pipe(int pipe) {
     if (pipe == sCurPipe) { return; }
     sCurPipe = pipe;
     p = &sPipes[pipe];
+    glFrontFace(GL_CCW);
+    glCullFace(GL_BACK);
+    if (p->cull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
     {
         GLuint prog = p->fx ? sDclutProg : p->wb ? sMainProg[8] : sMainProg[p->vu + (p->nz ? 4 : 0)];
         if (sCurProgram != prog) { sCurProgram = prog; glUseProgram(prog); }
@@ -704,6 +710,7 @@ static void set_pipe(int pipe) {
 
 static void set_native(int effect) {
     sCurPipe = -1;
+    glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
     glDepthMask(GL_FALSE);
