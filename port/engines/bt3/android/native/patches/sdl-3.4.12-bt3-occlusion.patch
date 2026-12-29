@@ -70,6 +70,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +}
 +
  static void VULKAN_EndRenderPass(
+@@ -9471,1 +9480,2 @@
+     commandBuffer->inFlightFence = VK_NULL_HANDLE;
++    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 @@ -9545,2 +9598,16 @@
      commandBuffer->bt3Frame = false;
 +    commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
