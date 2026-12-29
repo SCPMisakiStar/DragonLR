@@ -17,6 +17,7 @@
 #include "sys/vu1_packet.h"
 #include "battle/stgm_a.h"
 #include <stdlib.h>
+#include <stdint.h>
 
 /* Offset table of the stage file (StgOfsTable in battle/stg_a.h). */
 typedef struct StgMOfsTable StgMOfsTable;
@@ -316,6 +317,9 @@ static void stgm_occ_registry_build(void) {
         }
         count += mats[i].count;
     }
+    if (count > SIZE_MAX / 2) {
+        return;
+    }
     while (capacity < count * 2 && capacity <= SIZE_MAX / 2) {
         capacity <<= 1;
     }
@@ -328,6 +332,9 @@ static void stgm_occ_registry_build(void) {
     }
     sStgOccCapacity = capacity;
     for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
+        if (mats[i].meshes == NULL) {
+            continue;
+        }
         for (j = 0; j < mats[i].count; j++) {
             StgMMesh *mesh = &mats[i].meshes[j];
             StgMOccEntry *entry;
