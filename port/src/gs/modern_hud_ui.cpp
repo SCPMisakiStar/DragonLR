@@ -865,6 +865,9 @@ static void victory_draw(void) {
     const float fadeIn = (float)fmin(1.0, elapsed / 0.93);
     const float pulse = 0.94f + 0.06f * (float)(0.5 + 0.5 * sin(elapsed * 3.2));
     const float alpha = fadeIn * pulse;
+    /* The atmospheric backdrop starts pronounced, then clears to reveal the stage. */
+    const float backdropFade = 1.0f - (float)fmin(1.0, fmax(0.0, (elapsed - 0.93) / 3.2));
+    const float backdropAlpha = alpha * backdropFade;
     const float right = (float)(gUiPresentX + gUiPresentW) - 24.0f * u;
     const float bottom = (float)(gUiPresentY + gUiPresentH) - 28.0f * u;
     const float width = 500.0f * u;
@@ -883,18 +886,18 @@ static void victory_draw(void) {
     dl->AddRectFilledMultiColor(
         ImVec2(viewLeft, cloudTop), ImVec2(viewRight, cloudBottom),
         IM_COL32(4, 18, 48, 0), IM_COL32(8, 30, 76, 0),
-        IM_COL32(3, 9, 28, (int)(164.0f * alpha)), IM_COL32(3, 12, 38, (int)(148.0f * alpha)));
+        IM_COL32(3, 9, 28, (int)(218.0f * backdropAlpha)), IM_COL32(3, 12, 38, (int)(202.0f * backdropAlpha)));
 
     /* Broad overlapping blue and indigo haze gives the lower screen a nebula-like texture. */
     const float cloudY = top + height * 0.72f;
     dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.30f, cloudY), 245.0f * u,
-                        IM_COL32(18, 72, 150, (int)(17.0f * alpha)), 48);
+                        IM_COL32(18, 72, 150, (int)(40.0f * backdropAlpha)), 48);
     dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.58f, cloudY + 12.0f * u), 285.0f * u,
-                        IM_COL32(20, 56, 137, (int)(22.0f * alpha)), 48);
+                        IM_COL32(20, 56, 137, (int)(48.0f * backdropAlpha)), 48);
     dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.84f, cloudY - 8.0f * u), 225.0f * u,
-                        IM_COL32(10, 83, 171, (int)(23.0f * alpha)), 48);
+                        IM_COL32(10, 83, 171, (int)(52.0f * backdropAlpha)), 48);
     dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.72f, cloudY + 28.0f * u), 155.0f * u,
-                        IM_COL32(34, 35, 112, (int)(15.0f * alpha)), 40);
+                        IM_COL32(34, 35, 112, (int)(34.0f * backdropAlpha)), 40);
 
     /* Broken diagonal grain is scattered across the atmosphere, not contained in a panel. */
     for (int i = 0; i < 104; ++i) {
@@ -903,7 +906,7 @@ static void victory_draw(void) {
         const float y0 = cloudTop + (float)((h >> 9) % 701u) / 701.0f * (cloudBottom - cloudTop);
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
         dl->AddLine(ImVec2(x, y0), ImVec2(x - length * 0.48f, y0 + length),
-                    IM_COL32(62, 133, 184, (int)((8.0f + (float)(h % 17u)) * alpha)), 0.55f * u);
+                    IM_COL32(62, 133, 184, (int)((13.0f + (float)(h % 23u)) * backdropAlpha)), 0.55f * u);
     }
 
     /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
@@ -921,7 +924,7 @@ static void victory_draw(void) {
         const float y = top + height * (0.43f + v * 0.72f) + (band - 0.5f) * 26.0f * u;
         const float cluster = 0.34f + 0.66f * band;
         const float radius = (0.42f + (float)(hv & 7u) * 0.18f) * u;
-        const int strength = (int)((18.0f + (float)((hv >> 5) & 67u)) * cluster * alpha);
+        const int strength = (int)((28.0f + (float)((hv >> 5) & 83u)) * cluster * backdropAlpha);
         if ((hv & 3u) == 0u) {
             dl->AddCircleFilled(ImVec2(x, y), radius * 3.0f, IM_COL32(35, 139, 220, strength / 6), 8);
         }
