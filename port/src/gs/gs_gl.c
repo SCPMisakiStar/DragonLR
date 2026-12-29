@@ -1235,6 +1235,30 @@ static void glt_poll(void) {
     }
 }
 
+static int fsr_gl_pass(GLuint input, int output, const GsFsr1Params *params) {
+    if (sFsrProg == 0 || sFsrTex[output] == 0 || sFsrFbo[output] == 0 || sUboFsr == 0) return 0;
+    glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[output]);
+    glViewport(0, 0, 512, 448);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(sFsrProg);
+    glBindVertexArray(sVaoGs);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, input);
+    glBindSampler(0, sSamplers[7]);
+    glBindBuffer(GL_UNIFORM_BUFFER, sUboFsr);
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(*params), params);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboFsr);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboParams);
+    return 1;
+}
+
+
 static void frame_end(void) {
     /* The GL context is current here; retry before this frame's UI draw and swap. */
     (void)Ui_RetryInit();
@@ -1475,29 +1499,6 @@ static void frame_end(void) {
             glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
         }
     }
-
-static int fsr_gl_pass(GLuint input, int output, const GsFsr1Params *params) {
-    if (sFsrProg == 0 || sFsrTex[output] == 0 || sFsrFbo[output] == 0 || sUboFsr == 0) return 0;
-    glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[output]);
-    glViewport(0, 0, 512, 448);
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_BLEND);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glUseProgram(sFsrProg);
-    glBindVertexArray(sVaoGs);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, input);
-    glBindSampler(0, sSamplers[7]);
-    glBindBuffer(GL_UNIFORM_BUFFER, sUboFsr);
-    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(*params), params);
-    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboFsr);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboParams);
-    return 1;
-}
 
     /* the shown buffer: the one sceGsSwapDBuff set up for this frame, else the first target */
     best = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;
