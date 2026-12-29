@@ -1017,6 +1017,15 @@ static void video_tab(PortVideo &v) {
                                   "cannot keep up it may stutter where the original order would not.");
         }
         {
+            bool backface = Port_Setting("gpu_backface_culling", 0) != 0;
+            if (ImGui::Checkbox("Back-face culling (experimental)", &backface)) {
+                Port_SettingSave("gpu_backface_culling", backface ? 1 : 0);
+                Port_SettingsWrite();
+                sRestartNeeded = true;
+            }
+            ImGui::SetItemTooltip("Rejects back-facing triangles only in opaque, depth-writing VU4 stage geometry. It does not affect fighters, HUD, particles or blended effects. Some two-sided stage surfaces may disappear; turn it off if that happens. Applies after restarting the game.");
+        }
+        {
             bool thr = Port_Setting("render_thread", 1) != 0;
             if (ImGui::Checkbox("Render on a second processor core (experimental)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
