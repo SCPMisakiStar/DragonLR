@@ -129,7 +129,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            renderer->bt3OccVisible += visibleCells;
 +            renderer->bt3OccOccluded += zeroSampleCells;
 +            if (++renderer->bt3OccReports >= 120) {
-+                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu cell groups with samples, %llu with zero samples (per command buffer)\n",
++                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu cell groups with samples, %llu with none among recorded queries (per command buffer)\n",
 +                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
 +                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +                renderer->bt3OccReports = 0;

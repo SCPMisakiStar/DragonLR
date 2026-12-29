@@ -34,7 +34,7 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c: the save
 extern int Port_AspectMilli(void);
 
 #if defined(__ANDROID__)
-extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t objectId);
+extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t cellToken);
 extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
 #else
 #define SDL_BT3_BeginGPUOcclusionQuery(pass, objectId) (false)
