@@ -1074,9 +1074,15 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 static int fxaa_texture_resize(void) {
     SDL_GPUTextureCreateInfo ci;
     SDL_GPUTexture *next;
-    /* Post-processing is evaluated at the native PS2 output size. This also lets
-       the same target receive the optional FSR-upscaled image. */
-    Uint32 w = 512, h = 448;
+    /* Preserve the original FXAA target size unless a real FSR1 path is ready.
+       FSR EASU/RCAS writes a native 512x448 image; the regular post pass stays at
+       the selected internal scale so enabling other filters does not alter FXAA. */
+    int fsrTarget = Port_Setting("fsr_enabled", 0) != 0 &&
+                    SCALE >= 0.5f && SCALE < 1.0f &&
+                    sFsrPipe != NULL && sFsrTexture[0] != NULL && sFsrTexture[1] != NULL;
+    Uint32 w = fsrTarget ? 512u : (Uint32)(512.0f * SCALE);
+    Uint32 h = fsrTarget ? 448u : (Uint32)(448.0f * SCALE);
+    if (w == 0 || h == 0) return 0;
     if (sFxaaTexture != NULL && sFxaaWidth == w && sFxaaHeight == h) return 1;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -1091,7 +1097,13 @@ static int fxaa_texture_resize(void) {
         fprintf(stderr, "FXAA_VK texture create failed: %s\n", SDL_GetError());
         return 0;
     }
-    if (sFxaaTexture != NULL) SDL_ReleaseGPUTexture(sDev, sFxaaTexture);
+    if (sFxaaTexture != NULL) {
+        /* This can also run when the FSR toggle changes. Retire the previous target
+           only after all earlier frames that sampled it have completed. */
+        present_flush();
+        SDL_WaitForGPUIdle(sDev);
+        SDL_ReleaseGPUTexture(sDev, sFxaaTexture);
+    }
     sFxaaTexture = next;
     sFxaaWidth = w;
     sFxaaHeight = h;
@@ -2044,6 +2056,8 @@ static int vk_init(void) {
             SDL_ReleaseGPUGraphicsPipeline(sDev, sFsrPipe);
             sFsrPipe = NULL;
         }
+        /* FSR may have become available after the initial post target was made. */
+        (void)fxaa_texture_resize();
     }
     copies_create();
 #if SDL_VERSION_ATLEAST(3, 4, 0)
@@ -4080,6 +4094,9 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
+        /* React to an FSR toggle without changing the legacy FXAA target dimensions
+           when FSR is off. Reallocation happens only when the target size changes. */
+        (void)fxaa_texture_resize();
         int postEnabled = Port_Setting("post_filter", 0) == 1 ||
                           Port_Setting("cas_enabled", 0) != 0 ||
                           Port_Setting("color_enabled", 0) != 0;
@@ -4117,7 +4134,8 @@ static void vk_frame_end(void) {
             }
         }
         if (postEnabled && sFxaaPipe != NULL && sFxaaTexture != NULL &&
-            sFxaaWidth == 512 && sFxaaHeight == 448) {
+            sFxaaWidth == (nativeSource ? 512u : (Uint32)(512.0f * SCALE)) &&
+            sFxaaHeight == (nativeSource ? 448u : (Uint32)(448.0f * SCALE))) {
             SDL_GPUColorTargetInfo ft;
             SDL_GPUTextureSamplerBinding binding;
             SDL_GPUViewport viewport;
@@ -4164,7 +4182,6 @@ static void vk_frame_end(void) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
                 presentSource = sFxaaTexture;
-                nativeSource = 1;
                 if (!sFxaaVkPassLogged) {
                     fprintf(stderr, "POST_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\n",
                             (unsigned)(512 * SCALE), (unsigned)(448 * SCALE), sFxaaWidth, sFxaaHeight);
