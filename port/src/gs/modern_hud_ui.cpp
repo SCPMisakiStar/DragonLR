@@ -909,12 +909,6 @@ static void victory_draw(void) {
 
     /* Broad overlapping blue and indigo haze gives the lower screen a nebula-like texture. */
     const float cloudY = top + height * 0.72f;
-    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.30f, cloudY), 245.0f * u,
-                        IM_COL32(20, 91, 190, (int)(64.0f * backdropAlpha)), 48);
-    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.58f, cloudY + 12.0f * u), 285.0f * u,
-                        IM_COL32(24, 76, 174, (int)(72.0f * backdropAlpha)), 48);
-    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.84f, cloudY - 8.0f * u), 225.0f * u,
-                        IM_COL32(12, 105, 210, (int)(78.0f * backdropAlpha)), 48);
     dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.72f, cloudY + 28.0f * u), 155.0f * u,
                         IM_COL32(43, 48, 145, (int)(52.0f * backdropAlpha)), 40);
 
