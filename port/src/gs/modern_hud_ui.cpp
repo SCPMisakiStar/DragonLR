@@ -67,6 +67,7 @@ using namespace hudart;
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
 static ImFont *sModernHudFont;
+static ImFont *sVictoryFont;
 static ImFont *sHudFontCache[128] = {};
 static int sHudFontChoice = 0;
 
@@ -185,6 +186,18 @@ void ModernHud_FontWarm(void) {
             if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
             if (sModernHudFont != NULL) fprintf(stderr, "bt3: Modern HUD fallback font: Anton loaded from %s\\n", path);
+            break;
+        }
+    }
+    /* The victory word has its own regular-weight face; never change the HUD's selected font. */
+    if (sVictoryFont == NULL) {
+        for (int choice = 1; choice < count; choice++) {
+            const char *name = MenuText_FontName(choice);
+            if (name == NULL || strcmp(name, "DejaVu Sans Condensed") != 0) continue;
+            char path[1400];
+            if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
+            sVictoryFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+            if (sVictoryFont != NULL) fprintf(stderr, "bt3: Victory lettering font loaded: %s\\n", path);
             break;
         }
     }
@@ -990,7 +1003,7 @@ static void victory_draw(void) {
                 IM_COL32(183, 232, 255, (int)(95.0f * alpha)), 0.7f * u);
     (void)beamDx;
 
-    ImFont *font = game_font();
+    ImFont *font = sVictoryFont != NULL ? sVictoryFont : game_font();
     if (font == NULL) {
         font = ImGui::GetFont();
     }
@@ -1023,19 +1036,9 @@ static void victory_draw(void) {
             }
         }
 
-        /* Three clipped fills create the reference's translucent blue-to-turquoise lettering. */
-        const float glyphBottom = glyphAt.y + fontSize;
-        const float band1 = glyphAt.y + fontSize * 0.42f;
-        const float band2 = glyphAt.y + fontSize * 0.70f;
-        dl->PushClipRect(glyphAt, ImVec2(glyphAt.x + glyphWidths[i], band1), true);
-        dl->AddText(font, fontSize, glyphAt, IM_COL32(67, 137, 218, (int)(112.0f * alpha)), glyph);
-        dl->PopClipRect();
-        dl->PushClipRect(ImVec2(glyphAt.x, band1), ImVec2(glyphAt.x + glyphWidths[i], band2), true);
-        dl->AddText(font, fontSize, glyphAt, IM_COL32(66, 169, 221, (int)(126.0f * alpha)), glyph);
-        dl->PopClipRect();
-        dl->PushClipRect(ImVec2(glyphAt.x, band2), ImVec2(glyphAt.x + glyphWidths[i], glyphBottom), true);
-        dl->AddText(font, fontSize, glyphAt, IM_COL32(79, 205, 190, (int)(142.0f * alpha)), glyph);
-        dl->PopClipRect();
+        /* Keep the lettering a single deep navy blue, as requested. */
+        dl->AddText(font, fontSize, glyphAt,
+                    IM_COL32(2, 19, 49, (int)(238.0f * alpha)), glyph);
         glyphX += glyphWidths[i] + letterGap;
     }
     dl->PopClipRect();
