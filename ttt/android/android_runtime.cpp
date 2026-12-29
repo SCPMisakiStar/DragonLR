@@ -150,6 +150,7 @@ int ttt_sdl_main(int argc, char** argv) {
     if (argc > 7 && argv[7] && *argv[7]) setenv("TTT_TOUCH_ALPHA", argv[7], 1);
     if (argc > 8 && argv[8] && *argv[8]) setenv("TTT_TOUCH_SCALE", argv[8], 1);
     if (argc > 9 && argv[9] && *argv[9]) setenv("TTT_MUSIC_VOL", argv[9], 1);   // music volume 0..100
+    if (argc > 10 && argv[10] && *argv[10] == '1') setenv("TTT_JIT", "1", 1);   // experimental MIPS->ARM64 JIT (launcher setting)
     const int rc = ttt_android_run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : nullptr, argc > 4 ? argv[4] : nullptr);
 #if defined(__ANDROID__)
     snprintf(line, sizeof(line), "[TTTRecomp] el motor termino con codigo %d%s\n", rc,
