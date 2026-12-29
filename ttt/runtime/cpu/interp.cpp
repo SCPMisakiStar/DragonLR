@@ -293,6 +293,7 @@ static JitBlock* g_jt[(CODE_HI - CODE_LO) >> 12];
 static int g_jit = 0;                        // 1 solo si TTT_JIT=1 y hay JIT para esta arquitectura (se decide en interp_exec)
 static uint32_t g_jit_hot = 16;              // visitas a una cabeza de bloque antes de traducirla
 static bool g_jit_flush = false;             // arena llena: vaciar en el siguiente punto seguro
+static uint64_t g_jst[5];                    // estadisticas: bloques traducidos, ejecuciones, instrucciones MIPS en JIT, salidas anticipadas, vaciados
 static uint32_t g_jit_pg = 0;                // pagina del bloque que se esta traduciendo (los bloques no cruzan paginas)
 static int g_fast = -1;
 
@@ -549,12 +550,15 @@ static bool jit_head(Ctx& c, uint32_t& pc, Ins* i, uint64_t& n) {
         jt = g_jt[pg];
         if (!jt) jt = g_jt[pg] = (JitBlock*)calloc(FAST_PAGE_INS, sizeof(JitBlock));
         jt[idx] = nb;
+        g_jst[0]++;
     }
     uint32_t np = jt[idx].fn(&c, psp_mem, psp_mem_mask);
     if (np & 1) {   // salida anticipada antes de una escritura vigilada (bit bajo): nada de esa instruccion se confirmo
         np &= ~1u;
+        g_jst[3]++;
         if (np == pc) return false;
-    } else n += jt[idx].n;
+    } else { n += jt[idx].n; g_jst[2] += jt[idx].n; }
+    g_jst[1]++;
     pc = np;
     return true;
 }
@@ -566,7 +570,7 @@ static uint32_t fast_run(Ctx& c, uint32_t pc, int nlinks, bool* ret) {
     for (;;) {
     relook:
         if (pc < CODE_LO || pc >= CODE_HI || (pc & 3)) break;
-        if (g_jit_flush) { g_jit_flush = false; jit_reset(); fast_drop(0, 0xFFFFFFFFu); }   // nada ejecuta codigo del JIT aqui
+        if (g_jit_flush) { g_jit_flush = false; g_jst[4]++; jit_reset(); fast_drop(0, 0xFFFFFFFFu); }   // nada ejecuta codigo del JIT aqui
         const uint32_t pg = (pc - CODE_LO) >> 12;
         Ins* page = g_pages[pg];
         if (!page) page = g_pages[pg] = (Ins*)calloc(FAST_PAGE_INS, sizeof(Ins));
@@ -617,6 +621,8 @@ out:
     interp_instr_count += n;
     return pc;
 }
+
+void interp_jit_stats(uint64_t out[6]) { for (int i = 0; i < 5; i++) out[i] = g_jst[i]; out[5] = g_jit; }
 
 void interp_exec(Ctx& c, uint32_t pc) {
     uint32_t links[16];

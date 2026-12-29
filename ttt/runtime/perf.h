@@ -128,6 +128,13 @@ inline void perf_report(const char* label) {
     printf("perf %s: por cuadro %.1f subidas de textura (%.0f K texeles) | %.0f pasadas del gancho\n", label,
            (double)perf_count[PC_TEXSUB] / nc, (double)perf_count[PC_TEXPX] / nc / 1000.0,
            (double)perf_count[PC_HOOK] / nc);
+    {   // JIT ARM64 (TTT_JIT=1): acumulado desde el arranque
+        extern void interp_jit_stats(uint64_t out[6]); extern uint64_t interp_instr_count;
+        uint64_t js[6]; interp_jit_stats(js);
+        if (js[5]) printf("perf %s: jit: %llu bloques, %llu ejecuciones, %.1f%% de las instrucciones MIPS en JIT, %llu salidas anticipadas, %llu vaciados\n", label,
+               (unsigned long long)js[0], (unsigned long long)js[1], interp_instr_count ? 100.0 * (double)js[2] / (double)interp_instr_count : 0.0,
+               (unsigned long long)js[3], (unsigned long long)js[4]);
+    }
     if (perf_count[PC_JALR])
         printf("perf %s: coste medio resolucion %.0f ciclos por llamada indirecta\n", label,
                (double)perf_cycles[PZ_RES] / (double)perf_count[PC_JALR]);

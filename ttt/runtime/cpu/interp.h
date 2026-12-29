@@ -37,4 +37,5 @@ void interp_enter(Ctx& c, uint32_t dir);
 // Ejecuta desde pc sin las comprobaciones de entrada (cuerpo de la funcion).
 void interp_exec(Ctx& c, uint32_t pc);
 
+void interp_jit_stats(uint64_t out[6]);   // JIT: bloques, ejecuciones, instrucciones en JIT, salidas anticipadas, vaciados, activo
 extern uint64_t interp_instr_count;   // instrucciones ejecutadas (diagnostico)
