@@ -167,7 +167,14 @@ struct Painter {
     double now;
     Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), tintR(1.0f), tintG(1.0f), tintB(1.0f), now(now_) {}
 
-    View view(bool right, float dx = 0.0f, float dy = 0.0f, float sx = 1.0f, float sy = 1.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; v.sx = sx; v.sy = sy; return v; }
+    /* Keep the two side HUDs inside their half of the available width. The layout is authored
+       for a 16:9 picture; narrower pictures (notably 4:3) compress horizontal coordinates only. */
+    float horizontal_fit() const {
+        if (u <= 0.0f) return 1.0f;
+        const float halfWidthInDesignUnits = W / (2.0f * u);
+        return halfWidthInDesignUnits < 741.0f ? halfWidthInDesignUnits / 741.0f : 1.0f;
+    }
+    View view(bool right, float dx = 0.0f, float dy = 0.0f, float sx = 1.0f, float sy = 1.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; v.sx = sx * horizontal_fit(); v.sy = sy; return v; }
     void set_tint(uint32_t c) { tintR = (float)((c >> 16) & 255u) / 255.0f; tintG = (float)((c >> 8) & 255u) / 255.0f; tintB = (float)(c & 255u) / 255.0f; }
 
     Rgba rgba(float r, float g, float b, float a) const {
@@ -680,7 +687,7 @@ struct Painter {
         }
 
         if (health) {
-        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; set_tint(offsets.healthColor); w.u = u; w.sx = offsets.healthWidth; w.sy = offsets.healthHeight;
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; set_tint(offsets.healthColor); w.u = u; w.sx = offsets.healthWidth * horizontal_fit(); w.sy = offsets.healthHeight;
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
         /* Keep all six reserve slots visible, even when this fighter has fewer than seven bars. */
         for (int i = 0; i < 6; i++) {
