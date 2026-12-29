@@ -71,6 +71,8 @@ typedef unsigned char GLboolean; typedef char GLchar; typedef float GLfloat; typ
 typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; typedef unsigned char GLubyte;
 /* Present-shader uniforms are referenced by the renderer setup above their definitions. */
 static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
+static GLint sPresentCasEnabledLoc = -1, sPresentCasStrengthLoc = -1;
+static GLint sPresentColorEnabledLoc = -1, sPresentColorAdjustLoc = -1;
 
 #define GL_FUNCS(X) \
     X(glGetError, GLenum, (void), ()) \
@@ -113,7 +115,9 @@ static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
     X(glDeleteProgram, void, (GLuint), (GLuint)) \
     X(glGetUniformLocation, GLint, (GLuint, const GLchar *), (GLuint, const GLchar *)) \
     X(glUniform1i, void, (GLint, GLint), (GLint, GLint)) \
+    X(glUniform1f, void, (GLint, GLfloat), (GLint, GLfloat)) \
     X(glUniform2f, void, (GLint, GLfloat, GLfloat), (GLint, GLfloat, GLfloat)) \
+    X(glUniform3f, void, (GLint, GLfloat, GLfloat, GLfloat), (GLint, GLfloat, GLfloat, GLfloat)) \
     X(glGetUniformBlockIndex, GLuint, (GLuint, const GLchar *), (GLuint, const GLchar *)) \
     X(glUniformBlockBinding, void, (GLuint, GLuint, GLuint), (GLuint, GLuint, GLuint)) \
     X(glBindBufferBase, void, (GLenum, GLuint, GLuint), (GLenum, GLuint, GLuint)) \
@@ -446,6 +450,10 @@ static GLuint make_present_program(void) {
     glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
     sPresentFxaaLoc = glGetUniformLocation(p, "fxaaEnabled");
     sPresentInvResLoc = glGetUniformLocation(p, "invResolution");
+    sPresentCasEnabledLoc = glGetUniformLocation(p, "casEnabled");
+    sPresentCasStrengthLoc = glGetUniformLocation(p, "casStrength");
+    sPresentColorEnabledLoc = glGetUniformLocation(p, "colorEnabled");
+    sPresentColorAdjustLoc = glGetUniformLocation(p, "colorAdjust");
     return p;
 }
 
@@ -1412,10 +1420,10 @@ static void frame_end(void) {
             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
             glBindSampler(0, sSamplers[7]); /* linear, clamped */
             if (sPresentFxaaLoc >= 0) { glUniform1i(sPresentFxaaLoc, Port_Setting("post_filter", 0) == 1); }
-            { GLint loc = glGetUniformLocation(sPresentProg, "casEnabled"); if (loc >= 0) glUniform1i(loc, Port_Setting("cas_enabled", 0) != 0); }
-            { GLint loc = glGetUniformLocation(sPresentProg, "casStrength"); if (loc >= 0) glUniform1f(loc, (float)Port_Setting("cas_strength", 50) / 100.0f); }
-            { GLint loc = glGetUniformLocation(sPresentProg, "colorEnabled"); if (loc >= 0) glUniform1i(loc, Port_Setting("color_enabled", 0) != 0); }
-            { GLint loc = glGetUniformLocation(sPresentProg, "colorAdjust"); if (loc >= 0) glUniform3f(loc, (float)Port_Setting("color_saturation", 100) / 100.0f, (float)Port_Setting("color_contrast", 100) / 100.0f, (float)Port_Setting("color_brightness", 0) / 100.0f); }
+            if (sPresentCasEnabledLoc >= 0) glUniform1i(sPresentCasEnabledLoc, Port_Setting("cas_enabled", 0) != 0);
+            if (sPresentCasStrengthLoc >= 0) glUniform1f(sPresentCasStrengthLoc, (float)Port_Setting("cas_strength", 50) / 100.0f);
+            if (sPresentColorEnabledLoc >= 0) glUniform1i(sPresentColorEnabledLoc, Port_Setting("color_enabled", 0) != 0);
+            if (sPresentColorAdjustLoc >= 0) glUniform3f(sPresentColorAdjustLoc, (float)Port_Setting("color_saturation", 100) / 100.0f, (float)Port_Setting("color_contrast", 100) / 100.0f, (float)Port_Setting("color_brightness", 0) / 100.0f);
             if (sPresentInvResLoc >= 0) { glUniform2f(sPresentInvResLoc, 1.0f / (float)(GS_W * SCALE), 1.0f / (float)(GS_H * SCALE)); }
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
