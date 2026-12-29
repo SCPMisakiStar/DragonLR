@@ -533,15 +533,61 @@ struct Painter {
             text_fx(v, num, x0 + 24 + slide, y0 + 38, 47.0f * pop, rgba(245, 247, 255, 1), rgba(132, 145, 174, 1), rgba(8, 12, 30, 0.95f), 0.055f, false);
             text_fx(v, wordHits, 7, y0 + 35, 30.0f, rgba(245, 248, 255, 1), rgba(174, 190, 220, 1), rgba(8, 12, 30, 0.95f), 0.045f, true);
 
+            /* Nebula divider: overlapping, softly coloured clouds with a faint
+               irregular stellar core. Keep it inside the existing divider band. */
             const float lineY = v.Y(y0 + 48);
-            const float lineL = v.X(x0 + slide), lineR = v.X(x0 + 232 + slide);
-            const float line[4] = {lineL, lineY, lineR, lineY};
-            s.path(line, 2, rgba(45, 83, 160, 0.52f), 5.0f * u, false);
-            s.path(line, 2, rgba(105, 157, 255, 0.9f), 2.2f * u, false);
-            s.path(line, 2, rgba(238, 244, 255, 0.98f), 0.8f * u, false);
-            const float flareX = v.X(x0 + 116 + slide);
-            s.glow(flareX, lineY, 17.0f * u, rgba(185, 218, 255, 0.85f), rgba(100, 125, 255, 0.0f));
-            s.disc(flareX, lineY, 2.2f * u, rgba(255, 255, 255, 0.98f));
+            const float lineL = x0 + slide, lineW = 232.0f;
+            const float phase = (float)now;
+            for (int i = 0; i <= 18; ++i) {
+                const float t = (float)i / 18.0f;
+                const float x = lineL + lineW * t;
+                const float wave = sinf(t * 17.0f + phase * 0.72f) * 3.0f
+                                 + sinf(t * 31.0f - phase * 0.43f) * 1.6f;
+                const float y = v.Y(y0 + 48.0f + wave);
+                const float px = v.X(x);
+                const float envelope = 0.55f + 0.45f * sinf(t * 3.1415926f);
+                const float pulse = 0.82f + 0.18f * sinf(phase * 1.8f + t * 13.0f);
+                const float cloud = envelope * pulse;
+                const float radius = (13.0f + 5.0f * (0.5f + 0.5f * sinf(t * 23.0f + 1.0f))) * u;
+                s.glow(px, y, radius * 1.65f,
+                       rgba(65, 55, 190, 0.26f * cloud), rgba(35, 20, 105, 0.0f));
+                s.glow(px, y, radius,
+                       rgba(80, 145, 255, 0.42f * cloud), rgba(90, 55, 205, 0.0f));
+                s.glow(px, y, radius * 0.48f,
+                       rgba(155, 205, 255, 0.48f * cloud), rgba(125, 105, 245, 0.0f));
+            }
+            /* A thin, broken-looking core prevents the cloud from reading as a bar. */
+            for (int i = 0; i < 13; ++i) {
+                const float t = (float)i / 12.0f;
+                const float x = lineL + lineW * t;
+                const float wave = sinf(t * 17.0f + phase * 0.72f) * 2.5f
+                                 + sinf(t * 31.0f - phase * 0.43f) * 1.4f;
+                const float px = v.X(x);
+                const float py = v.Y(y0 + 48.0f + wave);
+                if ((i % 3) != 1) {
+                    const float core[4] = {px - 5.0f * u, py, px + 5.0f * u, py};
+                    s.path(core, 2, rgba(180, 215, 255, 0.42f), 0.75f * u, false);
+                }
+            }
+            /* Tiny stars and brighter knots scattered through the nebula. */
+            for (int i = 0; i < 11; ++i) {
+                const float seed = (float)(i * 37 + 11);
+                const float t = 0.06f + 0.88f * (0.5f + 0.5f * sinf(seed * 1.73f));
+                const float x = lineL + lineW * t;
+                const float y = y0 + 48.0f + sinf(t * 17.0f + phase * 0.72f) * 3.0f
+                              + sinf(t * 31.0f - phase * 0.43f) * 1.6f
+                              + sinf(seed * 2.31f) * 5.0f;
+                const float px = v.X(x), py = v.Y(y);
+                const float twinkle = 0.55f + 0.45f * sinf(phase * 3.2f + seed);
+                const float radius = (i % 4 == 0 ? 1.35f : 0.7f) * u;
+                s.glow(px, py, (i % 4 == 0 ? 7.0f : 4.0f) * u,
+                       rgba(125, 185, 255, 0.48f * twinkle), rgba(90, 80, 220, 0.0f));
+                s.disc(px, py, radius, rgba(225, 240, 255, 0.88f * twinkle));
+            }
+            const float flareX = v.X(lineL + lineW * 0.5f);
+            s.glow(flareX, lineY, 20.0f * u, rgba(155, 195, 255, 0.42f),
+                   rgba(95, 85, 230, 0.0f));
+            s.disc(flareX, lineY, 1.4f * u, rgba(245, 250, 255, 0.88f));
 
             if (an.dmgTo > 0.0f) {
                 int dmg = (int)floorf(shown_damage(an, now) + 0.5f);
