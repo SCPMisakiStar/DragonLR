@@ -438,6 +438,119 @@ static int sPipeCount;
 /* Stores pipeline index + 1; zero marks an unused slot. */
 static uint16_t sPipeHash[PIPE_HASH_SIZE];
 
+/* Optional, measurement-only occlusion probe. It never suppresses a draw. */
+#define GSO_SLOTS 32
+#define GSO_PER_FRAME 8
+#define GSO_ANY_SAMPLES_PASSED 0x8C2F
+#define GSO_QUERY_RESULT 0x8866
+#define GSO_QUERY_RESULT_AVAILABLE 0x8867
+static void (*sGsoGen)(GLsizei, GLuint *);
+static void (*sGsoDelete)(GLsizei, const GLuint *);
+static void (*sGsoBegin)(GLenum, GLuint);
+static void (*sGsoEnd)(GLenum);
+static void (*sGsoGet)(GLuint, GLenum, GLuint *);
+static GLuint sGsoQueries[GSO_SLOTS];
+static uint8_t sGsoBusy[GSO_SLOTS];
+static int sGsoState = -1; /* -1 not initialized, 0 unavailable/off, 1 active */
+static unsigned sGsoNext, sGsoIssuedFrame, sGsoCompleted, sGsoVisible;
+
+static int gso_init(void) {
+    const char *version;
+    int major = 0, minor = 0, isEs = 0;
+    if (sGsoState >= 0) return sGsoState == 1;
+    sGsoState = 0;
+    if (getenv("BT3_GL_OCCLUSION_PROBE") == NULL) return 0;
+    version = (const char *)glGetString(GL_VERSION);
+    if (version == NULL) return 0;
+    if (strncmp(version, "OpenGL ES ", 10) == 0) {
+        isEs = 1;
+        (void)sscanf(version + 10, "%d.%d", &major, &minor);
+    } else {
+        (void)sscanf(version, "%d.%d", &major, &minor);
+    }
+    if (!((isEs && major >= 3) || (!isEs && (major > 3 || (major == 3 && minor >= 3))) ||
+          SDL_GL_ExtensionSupported("GL_ARB_occlusion_query2") ||
+          SDL_GL_ExtensionSupported("GL_EXT_occlusion_query_boolean"))) {
+        fprintf(stderr, "gpu-gl: occlusion probe unavailable (GL version/extension)
+");
+        return 0;
+    }
+    sGsoGen = (void (*)(GLsizei, GLuint *))SDL_GL_GetProcAddress("glGenQueries");
+    sGsoDelete = (void (*)(GLsizei, const GLuint *))SDL_GL_GetProcAddress("glDeleteQueries");
+    sGsoBegin = (void (*)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQuery");
+    sGsoEnd = (void (*)(GLenum))SDL_GL_GetProcAddress("glEndQuery");
+    sGsoGet = (void (*)(GLuint, GLenum, GLuint *))SDL_GL_GetProcAddress("glGetQueryObjectuiv");
+    if (sGsoGen == NULL || sGsoDelete == NULL || sGsoBegin == NULL ||
+        sGsoEnd == NULL || sGsoGet == NULL) {
+        fprintf(stderr, "gpu-gl: occlusion probe unavailable (query entry points)
+");
+        return 0;
+    }
+    sGsoGen(GSO_SLOTS, sGsoQueries);
+    for (major = 0; major < GSO_SLOTS; major++) {
+        if (sGsoQueries[major] == 0) {
+            sGsoDelete(GSO_SLOTS, sGsoQueries);
+            memset(sGsoQueries, 0, sizeof(sGsoQueries));
+            fprintf(stderr, "gpu-gl: occlusion probe unavailable (query allocation)
+");
+            return 0;
+        }
+    }
+    sGsoState = 1;
+    fprintf(stderr, "gpu-gl: occlusion probe on (measurement only, max %d queries/frame)
+", GSO_PER_FRAME);
+    return 1;
+}
+
+static void gso_poll(void) {
+    unsigned i;
+    if (sGsoState != 1) return;
+    for (i = 0; i < GSO_SLOTS; i++) {
+        GLuint ready = 0, samples = 0;
+        if (!sGsoBusy[i]) continue;
+        sGsoGet(sGsoQueries[i], GSO_QUERY_RESULT_AVAILABLE, &ready);
+        if (ready == 0) continue; /* never request a result that could stall the CPU */
+        sGsoGet(sGsoQueries[i], GSO_QUERY_RESULT, &samples);
+        sGsoBusy[i] = 0;
+        sGsoCompleted++;
+        if (samples != 0) sGsoVisible++;
+    }
+    if (gGsFrame != 0 && gGsFrame % 120 == 0) {
+        fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled VU4 batches passed depth; draws were not skipped
+",
+                sGsoVisible, sGsoCompleted);
+        sGsoCompleted = sGsoVisible = 0;
+    }
+}
+
+static int gso_begin(const GsDraw *d) {
+    const Pipe *p;
+    unsigned k, slot;
+    if (!gso_init() || d == NULL || d->vu != 2 || !d->strip ||
+        d->object_unsafe || d->count < 3 || d->pipeline < 0 || d->pipeline >= sPipeCount) return -1;
+    p = &sPipes[d->pipeline];
+    /* VU4 opaque depth-tested strips only; effects, shadows and depthless draws are excluded. */
+    if (p->topo != 2 || p->fx || p->shadow || !p->zwrite || p->ztst < 2) return -1;
+    if (sGsoIssuedFrame >= GSO_PER_FRAME) return -1;
+    for (k = 0; k < GSO_SLOTS; k++) {
+        slot = (sGsoNext + k) % GSO_SLOTS;
+        if (!sGsoBusy[slot]) {
+            sGsoNext = (slot + 1) % GSO_SLOTS;
+            sGsoBegin(GSO_ANY_SAMPLES_PASSED, sGsoQueries[slot]);
+            sGsoIssuedFrame++;
+            return (int)slot;
+        }
+    }
+    return -1;
+}
+
+static void gso_end(int slot) {
+    if (slot >= 0) {
+        sGsoEnd(GSO_ANY_SAMPLES_PASSED);
+        sGsoBusy[slot] = 1;
+    }
+}
+
 static int target_ensure(int i);
 static void target_drop(int i);
 static void set_pipe(int pipe);
@@ -959,6 +1072,13 @@ static void gl_destroy(void) {
     sGlFbPixelsSize = 0;
 
     if (sCtx != NULL && sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
+    if (sCtx != NULL && sGsoState == 1 && sGsoDelete != NULL) {
+        sGsoDelete(GSO_SLOTS, sGsoQueries);
+    }
+    memset(sGsoQueries, 0, sizeof(sGsoQueries));
+    memset(sGsoBusy, 0, sizeof(sGsoBusy));
+    sGsoGen = NULL; sGsoDelete = NULL; sGsoBegin = NULL; sGsoEnd = NULL; sGsoGet = NULL;
+    sGsoState = -1; sGsoNext = sGsoIssuedFrame = sGsoCompleted = sGsoVisible = 0;
     /* ImGui's GL objects must be released while this context is current. */
     Ui_Quit();
     if (sCtx != NULL) {
@@ -1133,6 +1253,8 @@ static void frame_end(void) {
     }
 
     glt_begin();
+    gso_poll();
+    sGsoIssuedFrame = 0;
     /* These are complete per-frame streams. Re-specifying storage with glBufferData lets the driver
        orphan the previous frame's allocation instead of waiting for the GPU to finish reading it.
        The draw list only references the counts uploaded here; uniform buffers remain on SubData. */
@@ -1202,7 +1324,7 @@ static void frame_end(void) {
     glEnable(GL_SCISSOR_TEST);
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
-        int shadowStart;
+        int shadowStart, occSlot;
         if (d->native >= 100) {
             GLenum one[1] = {GL_COLOR_ATTACHMENT0};
             if (sFbTex[d->native - 100] == 0) { continue; }
@@ -1322,6 +1444,7 @@ static void frame_end(void) {
         set_textures((GLuint)d->tex, d->sampler, sDateCopy, 6, 0, 6);
         if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
         set_scissor(d->scissor);
+        occSlot = gso_begin(d);
         if (d->vu && sPipes[d->pipeline].topo == 2) {
             glDrawArrays(GL_TRIANGLE_STRIP, (GLint)d->first, (GLsizei)d->count);
         } else if (d->vu) {
@@ -1330,6 +1453,7 @@ static void frame_end(void) {
         } else {
             glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
         }
+        gso_end(occSlot);
     }
 
     /* the shown buffer: the one sceGsSwapDBuff set up for this frame, else the first target */
