@@ -198,8 +198,8 @@ def main():
                                capture_output=True, text=True)
             if r.returncode:
                 raise RuntimeError("FAILED preprocessing fsr.frag: " + r.stderr[:500])
-            glsl = re.sub(r"^#extension GL_GOOGLE_include_directive[^\\n]*\\n", "", r.stdout, flags=re.M)
-            data = glsl.encode("utf-8") + b"\\0"
+            glsl = re.sub(r"^#extension GL_GOOGLE_include_directive[^\n]*\n", "", r.stdout, flags=re.M)
+            data = glsl.encode("utf-8") + b"\0"
         else:
             data = src.read_bytes() + b"\\0"
         arrays.append(f"static const unsigned char {name}[] = {{" + ",".join(str(b) for b in data) + "};\n")
