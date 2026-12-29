@@ -1425,8 +1425,8 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
             /* Ready is intentionally skipped; keep the original timing before Fight. */
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
             Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
-            Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
-            ctx->step = 1;
+            /* Ready is skipped, so proceed directly to the Fight state after the initial wait. */
+            return 3;
         }
         break;
     case 1:
