@@ -766,6 +766,8 @@ static void vu1_call_inner(int addr) {
             sHle++;
             return;
         }
+        /* A mixed shader/interpreter object cannot be culled safely as a whole. */
+        GsGpu_Vu4ObjectFallback(sP4ObjectId);
         /* a batch the shader path cannot take: the interpreter needs the state the skipped calls would have left */
         run(0);
         vu.pc = 21;
