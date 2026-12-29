@@ -4002,7 +4002,7 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
-        if (Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
+        if (0 && Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
             sFxaaTexture != NULL && sFxaaWidth == (Uint32)(512.0f * SCALE) &&
             sFxaaHeight == (Uint32)(448.0f * SCALE)) {
             SDL_GPUColorTargetInfo ft;
