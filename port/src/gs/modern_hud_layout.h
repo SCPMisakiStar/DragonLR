@@ -576,14 +576,12 @@ struct Painter {
             return;
         }
         const int t = timer.value > 999 ? 999 : timer.value < 0 ? 0 : timer.value;
-        const bool low = timer.clock && t < 10;
-        const float pulse = low ? 0.75f + 0.25f * sinf((float)fmod(now, 6.2831853 / 9.0) * 9.0f) : 1.0f;
         char num[16];
         snprintf(num, sizeof(num), "%d", t);
         TextOpts o;
-        o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
+        o.grad = false; o.outline = rgba(0, 0, 0, 1);
         o.outlineSize = 52 * fmin2(ux, uy) * 0.08f; o.lean = 0.16f; o.baseline = true;
-        s.text(cx, oy + dyPx + 56 * uy, num, 52 * fmin2(ux, uy), low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        s.text(cx, oy + dyPx + 56 * uy, num, 52 * fmin2(ux, uy), rgba(255, 255, 255, 1), 1, o);
         u = baseU; A = baseA; tintR = keepR; tintG = keepG; tintB = keepB;
     }
 
