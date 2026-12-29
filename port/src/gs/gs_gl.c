@@ -479,6 +479,12 @@ static int gso_init(void) {
     sGsoBegin = (void (*)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQuery");
     sGsoEnd = (void (*)(GLenum))SDL_GL_GetProcAddress("glEndQuery");
     sGsoGet = (void (*)(GLuint, GLenum, GLuint *))SDL_GL_GetProcAddress("glGetQueryObjectuiv");
+    /* GLES extension implementations may expose only the EXT-suffixed names. */
+    if (sGsoGen == NULL) sGsoGen = (void (*)(GLsizei, GLuint *))SDL_GL_GetProcAddress("glGenQueriesEXT");
+    if (sGsoDelete == NULL) sGsoDelete = (void (*)(GLsizei, const GLuint *))SDL_GL_GetProcAddress("glDeleteQueriesEXT");
+    if (sGsoBegin == NULL) sGsoBegin = (void (*)(GLenum, GLuint))SDL_GL_GetProcAddress("glBeginQueryEXT");
+    if (sGsoEnd == NULL) sGsoEnd = (void (*)(GLenum))SDL_GL_GetProcAddress("glEndQueryEXT");
+    if (sGsoGet == NULL) sGsoGet = (void (*)(GLuint, GLenum, GLuint *))SDL_GL_GetProcAddress("glGetQueryObjectuivEXT");
     if (sGsoGen == NULL || sGsoDelete == NULL || sGsoBegin == NULL ||
         sGsoEnd == NULL || sGsoGet == NULL) {
         fprintf(stderr, "gpu-gl: occlusion probe unavailable (query entry points)\n");
