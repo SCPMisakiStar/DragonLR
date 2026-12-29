@@ -138,8 +138,8 @@ jobs:
           expected_version_code=$((1000000 + GITHUB_RUN_NUMBER))
           "$build_tools/apksigner" verify --verbose --print-certs "$apk"
           badging="$("$build_tools/aapt" dump badging "$apk")"
-          printf '%s\\n' "$badging"
-          printf '%s\\n' "$badging" | grep -F "package: name='com.tenkaichi.duo' versionCode='$expected_version_code'"
+          printf '%s\n' "$badging"
+          printf '%s\n' "$badging" | grep -F "package: name='com.tenkaichi.duo' versionCode='$expected_version_code'"
 
       - name: Publish to the private repository
         env:
