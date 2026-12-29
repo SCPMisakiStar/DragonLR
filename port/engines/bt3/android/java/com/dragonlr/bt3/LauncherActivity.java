@@ -4297,6 +4297,13 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Antialiasing", "post_filter", 0,
                     new int[] {0, 1}, new String[] {"Desactivado", "FXAA"});
             addSettingNote(content, "FXAA suaviza los bordes del juego antes de dibujar el HUD y los menús. Es opcional y permanece desactivado por defecto.");
+            addEngineToggle(content, "Nitidez CAS independiente", "cas_enabled", 0);
+            addEngineSlider(content, "Intensidad CAS", "cas_strength", 50, 0, 100, "%");
+            addSettingNote(content, "CAS es independiente de FXAA. Ajusta la nitidez adaptativa sin activar el antialiasing.");
+            addEngineToggle(content, "Corrección de color", "color_enabled", 0);
+            addEngineSlider(content, "Saturación", "color_saturation", 100, 0, 200, "%");
+            addEngineSlider(content, "Contraste", "color_contrast", 100, 0, 200, "%");
+            addEngineSlider(content, "Brillo", "color_brightness", 0, -50, 50, "");
             addEngineToggle(content, "Sincronización vertical (V-Sync)", "vsync", 0);
             addSettingNote(content, "Android mantiene el juego en pantalla completa e inmersiva.");
         } else if (category == 2) {

@@ -1000,6 +1000,46 @@ static void video_tab(PortVideo &v) {
     }
     ImGui::SetItemTooltip("Optional anti-aliasing on the game image before the interface is drawn. Off by default. "
                           "If a renderer cannot create the FXAA pass, it falls back to the original presentation.");
+    {
+        bool enabled = Port_Setting("cas_enabled", 0) != 0;
+        if (ImGui::Checkbox("CAS sharpening", &enabled)) {
+            Port_SettingSave("cas_enabled", enabled ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Independent contrast-adaptive sharpening. Does not enable FXAA.");
+        static int casStrength = -1;
+        if (casStrength < 0) casStrength = Port_Setting("cas_strength", 50);
+        if (ImGui::SliderInt("CAS intensity", &casStrength, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) Port_SettingSave("cas_strength", casStrength);
+        if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
+        else if (!ImGui::IsItemActive()) casStrength = Port_Setting("cas_strength", 50);
+    }
+    {
+        bool enabled = Port_Setting("color_enabled", 0) != 0;
+        if (ImGui::Checkbox("Color correction", &enabled)) {
+            Port_SettingSave("color_enabled", enabled ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Lightweight presentation adjustment: saturation, contrast and brightness.");
+        static int saturation = -1, contrast = -1, brightness = -101;
+        if (saturation < 0) saturation = Port_Setting("color_saturation", 100);
+        if (contrast < 0) contrast = Port_Setting("color_contrast", 100);
+        if (brightness < -100) brightness = Port_Setting("color_brightness", 0);
+        bool changed = false;
+        changed |= ImGui::SliderInt("Saturation", &saturation, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::SliderInt("Contrast", &contrast, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::SliderInt("Brightness", &brightness, -50, 50, "%d", ImGuiSliderFlags_AlwaysClamp);
+        if (changed) {
+            Port_SettingSave("color_saturation", saturation);
+            Port_SettingSave("color_contrast", contrast);
+            Port_SettingSave("color_brightness", brightness);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
+        if (!ImGui::IsAnyItemActive()) {
+            saturation = Port_Setting("color_saturation", 100);
+            contrast = Port_Setting("color_contrast", 100);
+            brightness = Port_Setting("color_brightness", 0);
+        }
+    }
     }
     if (sPage == 1) {
     {

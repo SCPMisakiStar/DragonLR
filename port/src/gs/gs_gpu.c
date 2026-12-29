@@ -1953,7 +1953,7 @@ static int vk_init(void) {
     {
         SDL_GPUColorTargetDescription cd;
         SDL_GPUGraphicsPipelineCreateInfo ci;
-        SDL_GPUShader *fs = shader(SHADER_CODE(kFxaaFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+        SDL_GPUShader *fs = shader(SHADER_CODE(kPostFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         SDL_zero(cd);
         SDL_zero(ci);
         cd.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -1967,9 +1967,9 @@ static int vk_init(void) {
         sFxaaPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
         if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
         if (sFxaaPipe == NULL) {
-            fprintf(stderr, "FXAA_VK pipeline creation FAILED: %s\n", SDL_GetError());
+            fprintf(stderr, "POST_VK pipeline creation FAILED: %s\n", SDL_GetError());
         } else {
-            fprintf(stderr, "FXAA_VK pipeline ready: vertex=ready fragment=ready\n");
+            fprintf(stderr, "POST_VK pipeline ready: vertex=ready fragment=ready\n");
             if (!fxaa_texture_resize()) {
                 fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
@@ -4010,16 +4010,23 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
-        if (Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
+        if ((Port_Setting("post_filter", 0) == 1 || Port_Setting("cas_enabled", 0) != 0 || Port_Setting("color_enabled", 0) != 0) && sFxaaPipe != NULL &&
             sFxaaTexture != NULL && sFxaaWidth == (Uint32)(512.0f * SCALE) &&
             sFxaaHeight == (Uint32)(448.0f * SCALE)) {
             SDL_GPUColorTargetInfo ft;
             SDL_GPUTextureSamplerBinding binding;
             SDL_GPUViewport viewport;
             SDL_Rect scissor;
-            float params[4] = {
+            float params[12] = {
                 1.0f / (GS_W * SCALE), 1.0f / (GS_H * SCALE),
-                512.0f / GS_W, 448.0f / GS_H
+                512.0f / GS_W, 448.0f / GS_H,
+                (float)(Port_Setting("post_filter", 0) == 1),
+                (float)(Port_Setting("cas_enabled", 0) != 0),
+                (float)Port_Setting("cas_strength", 50) / 100.0f,
+                (float)(Port_Setting("color_enabled", 0) != 0),
+                (float)Port_Setting("color_saturation", 100) / 100.0f,
+                (float)Port_Setting("color_contrast", 100) / 100.0f,
+                (float)Port_Setting("color_brightness", 0) / 100.0f, 0.0f
             };
             SDL_zero(ft);
             ft.texture = sFxaaTexture;
@@ -4051,7 +4058,7 @@ static void vk_frame_end(void) {
                 pass = NULL;
                 presentSource = sFxaaTexture;
                 if (!sFxaaVkPassLogged) {
-                    fprintf(stderr, "FXAA_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\n",
+                    fprintf(stderr, "POST_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\n",
                             (unsigned)(512 * SCALE), (unsigned)(448 * SCALE), sFxaaWidth, sFxaaHeight);
                     sFxaaVkPassLogged = 1;
                 }
@@ -4059,7 +4066,7 @@ static void vk_frame_end(void) {
                 fprintf(stderr, "FXAA_VK render pass begin FAILED; using original blit (%s)\n", SDL_GetError());
                 sFxaaVkPassFailLogged = 1;
             }
-        } else if (Port_Setting("post_filter", 0) == 1 && !sFxaaVkPassFailLogged) {
+        } else if ((Port_Setting("post_filter", 0) == 1 || Port_Setting("cas_enabled", 0) != 0 || Port_Setting("color_enabled", 0) != 0) && !sFxaaVkPassFailLogged) {
             fprintf(stderr, "FXAA_VK requested but pipeline/target unavailable; using original blit (pipeline=%s texture=%s size=%ux%u scale=%u)\n",
                     sFxaaPipe ? "ready" : "missing", sFxaaTexture ? "ready" : "missing",
                     sFxaaWidth, sFxaaHeight, (unsigned)SCALE);
