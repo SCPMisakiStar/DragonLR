@@ -15,3 +15,5 @@ The renderer integration uses the official 32-bit EASU and RCAS routines:
 The upscaler is intended for internal scales from 0.5x up to (but not including) 1.0x.
 At 1.0x or above the renderer bypasses EASU/RCAS rather than pretending a non-upscale
 operation is FSR. The output is 512x448 before the later presentation effects.
+
+The CPU constant helper includes the standard math declarations used by AMD's portability layer.
