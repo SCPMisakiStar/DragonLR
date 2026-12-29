@@ -3604,6 +3604,10 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     gsDraws[gsDrawCount++] = d;
 }
 
+/* The most recent VU4 object that needed interpreter fallback. Its remaining strips must stay out of
+   object-level optimisations that assume the shader path saw the complete object. */
+static uint32_t sVu4UnsafeObjectId;
+
 /* Vertex program 4 as a shader: one strip of stage geometry (see shaders/vu4.vert). Vertices: position, colour
    (0..255 floats), texture coordinates, 48 bytes; the screen matrix is VU memory 0..3. */
 static void gpu_draw_vu4_full(int ctx, uint32_t object_id, const float *vertices, uint32_t count, const float *consts) {
@@ -3698,8 +3702,6 @@ typedef struct Vu4StateCache {
     GsDraw d;
 } Vu4StateCache;
 static Vu4StateCache sV4Cache;
-static uint32_t sVu4UnsafeObjectId;
-
 /* A VU4 object can contain several strips. If one batch falls back to the interpreter,
    exclude every strip of that object from future object-level occlusion decisions. */
 void GsGpu_Vu4ObjectFallback(uint32_t object_id) {
