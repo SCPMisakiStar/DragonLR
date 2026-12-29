@@ -283,6 +283,9 @@ static const char *gpu_family_name(const char *name, const char *driver, const c
     if (gpu_text_has_ci(name,"xclipse") || gpu_text_has_ci(driver,"xclipse") || gpu_text_has_ci(info,"xclipse")) return "AMD Xclipse";
     if (gpu_text_has_ci(name,"amd") || gpu_text_has_ci(driver,"amd") || gpu_text_has_ci(info,"amd")) return "AMD (family unspecified)";
     if (gpu_text_has_ci(name,"qualcomm") || gpu_text_has_ci(driver,"qualcomm") || gpu_text_has_ci(info,"qualcomm")) return "Qualcomm (family unspecified)";
+    if (gpu_text_has_ci(name,"powervr") || gpu_text_has_ci(driver,"powervr") || gpu_text_has_ci(info,"powervr") ||
+            gpu_text_has_ci(name,"imagination") || gpu_text_has_ci(driver,"imagination") || gpu_text_has_ci(info,"imagination")) return "Imagination PowerVR";
+    if (gpu_text_has_ci(name,"vivante") || gpu_text_has_ci(driver,"vivante") || gpu_text_has_ci(info,"vivante")) return "Vivante";
     if (gpu_text_has_ci(name,"arm") || gpu_text_has_ci(driver,"arm") || gpu_text_has_ci(info,"arm")) return "ARM (family unspecified)";
     return "unknown";
 }
