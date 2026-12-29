@@ -935,17 +935,17 @@ static void victory_draw(void) {
         const float travelOffset = fmodf(v * travelSpan + (float)elapsed * 22.0f * u, travelSpan);
         const float y = cloudBottom - travelOffset + (band - 0.5f) * 26.0f * u;
         const float cluster = 0.34f + 0.66f * band;
-        const float radius = (0.42f + (float)(hv & 7u) * 0.18f) * u;
+        const float radius = (0.50f + (float)(hv & 7u) * 0.20f) * u;
         const float topBlend = fminf(1.0f, fmaxf(0.0f, (y - cloudTop) / topFeather));
-        const int strength = (int)((38.0f + (float)((hv >> 5) & 95u)) * cluster * backdropAlpha * topBlend);
+        const int strength = (int)((62.0f + (float)((hv >> 5) & 127u)) * cluster * backdropAlpha * topBlend);
         if ((hv & 3u) == 0u) {
-            dl->AddCircleFilled(ImVec2(x, y), radius * 3.0f, IM_COL32(35, 139, 220, strength / 6), 8);
+            dl->AddCircleFilled(ImVec2(x, y), radius * 3.2f, IM_COL32(105, 184, 238, strength / 4), 8);
         }
-        dl->AddCircleFilled(ImVec2(x, y), radius, IM_COL32(105, 194, 246, strength), 6);
+        dl->AddCircleFilled(ImVec2(x, y), radius, IM_COL32(190, 225, 255, strength), 6);
         if ((hv & 15u) == 1u) {
             const float glint = (2.0f + (float)((hv >> 12) & 7u)) * u;
             dl->AddLine(ImVec2(x - glint, y + glint * 0.25f), ImVec2(x + glint, y - glint * 0.25f),
-                        IM_COL32(133, 211, 255, strength / 2), 0.65f * u);
+                        IM_COL32(225, 242, 255, strength * 3 / 4), 0.8f * u);
         }
     }
 
