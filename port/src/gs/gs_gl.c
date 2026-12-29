@@ -523,7 +523,7 @@ static int target_gl_check(int diag, const char *stage, int i, GLuint object) {
 }
 static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-    GLenum status, finalError;
+    GLenum status, finalError, depthError;
     int diag = target_diag_enabled(), ok = 1;
     GLenum pending;
     sTargetEnsureAttempts++;
@@ -548,6 +548,22 @@ static int target_ensure(int i) {
     glBindTexture(GL_TEXTURE_2D, sTgDep[i]); ok &= target_gl_check(diag, "bind-depth", i, sTgDep[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, sDepth24 ? GL_DEPTH24_STENCIL8 : GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
                  GL_DEPTH_STENCIL, sDepth24 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
+    depthError = glGetError();
+    if (depthError != GL_NO_ERROR && !sDepth24) {
+        /* GLES 3.1 devices are not required to expose the 32F+stencil texture format. Retry
+           with the GLES-guaranteed 24/8 format instead of rejecting the entire render target. */
+        fprintf(stderr, "bt3: gl: depth32f-stencil8 unavailable (error=0x%04x); retrying depth24-stencil8\n", (unsigned)depthError);
+        while (glGetError() != GL_NO_ERROR) { }
+        sDepth24 = 1;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
+                     GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+        depthError = glGetError();
+    }
+    if (depthError != GL_NO_ERROR) {
+        fprintf(stderr, "bt3: gl: depth-stencil allocation failed format=%s error=0x%04x\n",
+                sDepth24 ? "D24S8" : "D32FS8", (unsigned)depthError);
+        ok = 0;
+    }
     ok &= target_gl_check(diag, sDepth24 ? "image-depth24-stencil8" : "image-depth32f-stencil8", i, sTgDep[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     ok &= target_gl_check(diag, "depth-min-filter", i, sTgDep[i]);
