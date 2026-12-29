@@ -7,19 +7,19 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 @@ -942,1 +942,2 @@
 +#define BT3_OCCLUSION_QUERIES 64
  typedef struct VulkanCommandBuffer
-@@ -1090,2 +1091,6 @@
+@@ -1089,2 +1090,6 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    Uint32 bt3OccObjectIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1176,1 +1181,4 @@
+@@ -1172,1 +1177,4 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
-@@ -3221,3 +3229,7 @@
+@@ -3214,3 +3222,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
  
 +        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
@@ -27,7 +27,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8284,1 +8296,42 @@
+@@ -8273,1 +8285,42 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 objectId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -70,7 +70,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +}
 +
  static void VULKAN_EndRenderPass(
-@@ -9596,2 +9649,16 @@
+@@ -9545,2 +9598,16 @@
      commandBuffer->bt3Frame = false;
 +    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +    commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
@@ -87,7 +87,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
 +    }
      if (renderer->bt3.pool != VK_NULL_HANDLE && renderer->bt3.nextQuery + 2 <= BT3_QUERIES) {
-@@ -9909,7 +9976,12 @@
+@@ -9844,7 +9911,12 @@
      if (commandBuffer->bt3Query != SDL_MAX_UINT32) {
          renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, renderer->bt3.pool, commandBuffer->bt3Query, 2);
          renderer->vkCmdWriteTimestamp(commandBuffer->commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
@@ -100,7 +100,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10763,3 +10835,34 @@
+@@ -10693,3 +10765,34 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -135,7 +135,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
-@@ -12803,4 +12906,10 @@
+@@ -12711,4 +12814,10 @@
      renderer->vkGetPhysicalDeviceFeatures(
          renderer->physicalDevice,
          &haveDeviceFeatures);
@@ -146,7 +146,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
 +    }
  
-@@ -13207,1 +13316,6 @@
+@@ -13109,1 +13218,6 @@
      BT3_LogInit(renderer); // BT3
 +    renderer->bt3OccOn = renderer->bt3OccSupported && SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
