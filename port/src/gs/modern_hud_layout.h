@@ -530,8 +530,8 @@ struct Painter {
             char num[16];
             snprintf(num, sizeof(num), "%d", an.hits > 999 ? 999 : an.hits);
             /* Compact two-line counter: metallic hits, a galaxy-like divider, then damage only. */
-            text_fx(v, num, x0 + 24 + slide, y0 + 38, 43.0f * pop, rgba(245, 247, 255, 1), rgba(132, 145, 174, 1), rgba(8, 12, 30, 0.95f), 0.055f, false);
-            text_fx(v, wordHits, 7, y0 + 35, 19.0f, rgba(245, 248, 255, 1), rgba(174, 190, 220, 1), rgba(8, 12, 30, 0.95f), 0.045f, true);
+            text_fx(v, num, x0 + 24 + slide, y0 + 38, 47.0f * pop, rgba(245, 247, 255, 1), rgba(132, 145, 174, 1), rgba(8, 12, 30, 0.95f), 0.055f, false);
+            text_fx(v, wordHits, 7, y0 + 35, 30.0f, rgba(245, 248, 255, 1), rgba(174, 190, 220, 1), rgba(8, 12, 30, 0.95f), 0.045f, true);
 
             const float lineY = v.Y(y0 + 48);
             const float lineL = v.X(x0 + slide), lineR = v.X(x0 + 232 + slide);
@@ -555,7 +555,7 @@ struct Painter {
                 damageOpts.outlineSize = 2.0f * u;
                 damageOpts.lean = 0.10f;
                 damageOpts.baseline = true;
-                s.text(v.X(x0 + 116 + slide), v.Y(y0 + 82), t, 34.0f * u, rgba(246, 248, 255, 1), 1, damageOpts);
+                s.text(v.X(x0 + 116 + slide), v.Y(y0 + 82), t, 55.0f * u, rgba(246, 248, 255, 1), 1, damageOpts);
             }
         }
         if (msgOn) { /* the event banner: in 0.1 s, held 1.2 s, out 0.1 s (as the game's) */
