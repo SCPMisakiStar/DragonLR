@@ -550,11 +550,11 @@ struct Painter {
                 const float cloud = envelope * pulse;
                 const float radius = (13.0f + 5.0f * (0.5f + 0.5f * sinf(t * 23.0f + 1.0f))) * u;
                 s.glow(px, y, radius * 1.65f,
-                       rgba(65, 55, 190, 0.26f * cloud), rgba(35, 20, 105, 0.0f));
+                       rgba(65, 55, 190, 0.195f * cloud), rgba(35, 20, 105, 0.0f));
                 s.glow(px, y, radius,
-                       rgba(80, 145, 255, 0.42f * cloud), rgba(90, 55, 205, 0.0f));
+                       rgba(80, 145, 255, 0.315f * cloud), rgba(90, 55, 205, 0.0f));
                 s.glow(px, y, radius * 0.48f,
-                       rgba(155, 205, 255, 0.48f * cloud), rgba(125, 105, 245, 0.0f));
+                       rgba(155, 205, 255, 0.36f * cloud), rgba(125, 105, 245, 0.0f));
             }
             /* A thin, broken-looking core prevents the cloud from reading as a bar. */
             for (int i = 0; i < 13; ++i) {
@@ -566,7 +566,7 @@ struct Painter {
                 const float py = v.Y(y0 + 48.0f + wave);
                 if ((i % 3) != 1) {
                     const float core[4] = {px - 5.0f * u, py, px + 5.0f * u, py};
-                    s.path(core, 2, rgba(180, 215, 255, 0.42f), 0.75f * u, false);
+                    s.path(core, 2, rgba(180, 215, 255, 0.315f), 0.75f * u, false);
                 }
             }
             /* Tiny stars and brighter knots scattered through the nebula. */
@@ -581,13 +581,13 @@ struct Painter {
                 const float twinkle = 0.55f + 0.45f * sinf(phase * 3.2f + seed);
                 const float radius = (i % 4 == 0 ? 1.35f : 0.7f) * u;
                 s.glow(px, py, (i % 4 == 0 ? 7.0f : 4.0f) * u,
-                       rgba(125, 185, 255, 0.48f * twinkle), rgba(90, 80, 220, 0.0f));
-                s.disc(px, py, radius, rgba(225, 240, 255, 0.88f * twinkle));
+                       rgba(125, 185, 255, 0.36f * twinkle), rgba(90, 80, 220, 0.0f));
+                s.disc(px, py, radius, rgba(225, 240, 255, 0.66f * twinkle));
             }
             const float flareX = v.X(lineL + lineW * 0.5f);
-            s.glow(flareX, lineY, 20.0f * u, rgba(155, 195, 255, 0.42f),
+            s.glow(flareX, lineY, 20.0f * u, rgba(155, 195, 255, 0.315f),
                    rgba(95, 85, 230, 0.0f));
-            s.disc(flareX, lineY, 1.4f * u, rgba(245, 250, 255, 0.88f));
+            s.disc(flareX, lineY, 1.4f * u, rgba(245, 250, 255, 0.66f));
 
             if (an.dmgTo > 0.0f) {
                 int dmg = (int)floorf(shown_damage(an, now) + 0.5f);
