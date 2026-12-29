@@ -47,7 +47,8 @@ typedef struct StgMFrustum {
 
 extern int Port_Setting(const char *name, int def);
 #ifdef PORT
-extern s32 GsGpu_OcclusionProbeShouldSample(u16 cellToken);
+extern int GsGpu_OcclusionProbeEnabled(void);
+extern int GsGpu_OcclusionProbeShouldSample(u32 cellToken);
 #endif
 
 extern BtlStageM *gBtlStage;
@@ -474,7 +475,7 @@ void StgModel_Cull(void *view) {
     list = gBtlStage->always;
     root = gBtlStage->root;
 #ifdef PORT
-    stgm_occ_registry_build();
+    if (GsGpu_OcclusionProbeEnabled()) stgm_occ_registry_build();
 #endif
     memset(tbl, 0, gBtlStage->visSize);
     if (gBtlStage->flags & 1) {
@@ -622,6 +623,7 @@ void StgModel_Draw(void *view) {
     u32 chain;
 #ifdef PORT
     u32 mainDrawCount = 0;
+    int occProbeEnabled = 0;
 #endif
 
     if (Battle_GetWork()->flags & 0x2000) {
@@ -633,6 +635,10 @@ void StgModel_Draw(void *view) {
     mdl = gBtlStage->mdl;
     vis = gBtlStage->vis;
     quality = StgModel_GetQuality();
+#ifdef PORT
+    occProbeEnabled = GsGpu_OcclusionProbeEnabled();
+    if (occProbeEnabled) stgm_occ_registry_build();
+#endif
     StgModel_SetDrawEnv();
 
     if (mdl->grp[STGM_GRP_BACK].count != 0) {
@@ -722,8 +728,12 @@ void StgModel_Draw(void *view) {
                 }
                 if (mesh[j].prog == 0) {
 #ifdef PORT
-                    Vu1Pkt_CallProg4Tagged(chain, stgm_occ_cell_token(&mesh[j]));
-                    mainDrawCount++;
+                    if (occProbeEnabled) {
+                        Vu1Pkt_CallProg4Tagged(chain, stgm_occ_cell_token(&mesh[j]));
+                        mainDrawCount++;
+                    } else {
+                        Vu1Pkt_CallProg4(chain);
+                    }
 #else
                     Vu1Pkt_CallProg4(chain);
 #endif
@@ -732,7 +742,7 @@ void StgModel_Draw(void *view) {
         }
     }
 #ifdef PORT
-    if (mainDrawCount != 0) {
+    if (occProbeEnabled && mainDrawCount != 0) {
         stgm_occ_emit_proxies(gBtlStage->root, (const StgMView *)view);
     }
 #endif
