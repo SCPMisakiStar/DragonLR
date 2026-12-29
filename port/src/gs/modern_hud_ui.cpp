@@ -906,7 +906,7 @@ static void victory_draw(void) {
     for (int i = 0; i < 46; ++i) {
         const unsigned h = (unsigned)(i * 1664525u + 1013904223u);
         const float x = left + (float)(h % 997u) / 997.0f * width;
-        const float y0 = top + (float)((h >> 9) % 701u) / 701.0f * height * 0.18f;
+        const float y0 = (float)((h >> 9) % 701u) / 701.0f * height * 0.18f;
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
         dl->AddLine(ImVec2(x, top + y0), ImVec2(x - length * 0.48f, top + y0 + length),
                     IM_COL32(62, 133, 184, (int)((10.0f + (float)(h % 19u)) * alpha)), 0.55f * u);
