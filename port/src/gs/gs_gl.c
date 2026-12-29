@@ -724,6 +724,7 @@ static uint8_t *dxt_decode_rgba(const void *source, uint32_t w, uint32_t h, int 
 static int sDxtFallbackLogged[4];
 static int gl_tex_upload_level(GLuint texture, int level, uint32_t w, uint32_t h,
                                int format, const void *px, uint32_t bytes) {
+    while (glGetError() != GL_NO_ERROR) { } /* isolate this upload from errors left by earlier GL work */
     if (format != GS_TEXFMT_RGBA8 && !tex_format_supported(format)) {
         uint8_t *rgba = dxt_decode_rgba(px, w, h, format, bytes);
         if (rgba == NULL) return 0;
