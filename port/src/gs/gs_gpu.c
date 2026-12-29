@@ -1123,14 +1123,10 @@ static int fsr_textures_create(void) {
     return 1;
 }
 
-typedef struct GsFsrParams {
-    uint32_t easu[16];
-    uint32_t rcas[4];
-    uint32_t control[4];
-} GsFsrParams;
+
 
 static int fsr_draw_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *input,
-                         SDL_GPUTexture *output, const GsFsrParams *params) {
+                         SDL_GPUTexture *output, const GsFsr1Params *params) {
     SDL_GPUColorTargetInfo target;
     SDL_GPUTextureSamplerBinding binding;
     SDL_GPUViewport viewport;
@@ -4092,7 +4088,7 @@ static void vk_frame_end(void) {
                          sFsrPipe != NULL && sFsrTexture[0] != NULL && sFsrTexture[1] != NULL;
         int nativeSource = 0;
         if (fsrEnabled) {
-            GsFsrParams fp;
+            GsFsr1Params fp;
             memset(&fp, 0, sizeof(fp));
             GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
                              GS_W * SCALE, GS_H * SCALE, 512.0f, 448.0f,

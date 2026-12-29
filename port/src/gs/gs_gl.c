@@ -70,9 +70,11 @@ typedef unsigned int GLenum; typedef unsigned int GLuint; typedef int GLint; typ
 typedef unsigned char GLboolean; typedef char GLchar; typedef float GLfloat; typedef unsigned int GLbitfield;
 typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; typedef unsigned char GLubyte;
 /* Present-shader uniforms are referenced by the renderer setup above their definitions. */
-static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
+static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1, sPresentUvScaleLoc = -1;
 static GLint sPresentCasEnabledLoc = -1, sPresentCasStrengthLoc = -1;
 static GLint sPresentColorEnabledLoc = -1, sPresentColorAdjustLoc = -1;
+static GLuint sFsrProg, sFsrTex[2], sFsrFbo[2], sUboFsr;
+static int sFsrGlPassLogged, sFsrGlPassFailLogged;
 
 #define GL_FUNCS(X) \
     X(glGetError, GLenum, (void), ()) \
@@ -348,6 +350,72 @@ static GLuint compile(GLenum stage, const char *src, const char *tag) {
     return sh;
 }
 
+static GLuint compile_optional(GLenum stage, const char *src, const char *tag) {
+    GLuint sh = glCreateShader(stage);
+    GLint ok = 0;
+    glShaderSource(sh, 1, &src, NULL);
+    glCompileShader(sh);
+    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        GLint n = 0;
+        glGetShaderiv(sh, GL_INFO_LOG_LENGTH, &n);
+        char *log = malloc((size_t)n + 1);
+        if (log != NULL) {
+            glGetShaderInfoLog(sh, n, NULL, log);
+            fprintf(stderr, "bt3: gl: optional %s compile FAILED\n%s\n", tag, log);
+            free(log);
+        }
+        glDeleteShader(sh);
+        return 0;
+    }
+    return sh;
+}
+
+static GLuint make_program_optional(const unsigned char *vsrc, const unsigned char *fsrc,
+                                    const char *tag, const char *const *samplers, int ns) {
+    char *vt = translate((const char *)vsrc, 1), *ft = translate((const char *)fsrc, 0);
+    GLuint v, f, p;
+    GLint ok = 0, i;
+    if (vt == NULL || ft == NULL) { free(vt); free(ft); return 0; }
+    v = compile_optional(GL_VERTEX_SHADER, vt, tag);
+    f = compile_optional(GL_FRAGMENT_SHADER, ft, tag);
+    free(vt); free(ft);
+    if (v == 0 || f == 0) {
+        if (v) glDeleteShader(v);
+        if (f) glDeleteShader(f);
+        return 0;
+    }
+    p = glCreateProgram();
+    glAttachShader(p, v); glAttachShader(p, f);
+    glLinkProgram(p);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    glDeleteShader(v); glDeleteShader(f);
+    if (!ok) {
+        GLint n = 0;
+        glGetProgramiv(p, GL_INFO_LOG_LENGTH, &n);
+        if (n > 0) {
+            char *log = malloc((size_t)n + 1);
+            if (log != NULL) {
+                glGetProgramInfoLog(p, n, NULL, log);
+                fprintf(stderr, "bt3: gl: optional %s link FAILED\n%s\n", tag, log);
+                free(log);
+            }
+        }
+        glDeleteProgram(p);
+        return 0;
+    }
+    glUseProgram(p);
+    for (i = 0; i < ns; i++) glUniform1i(glGetUniformLocation(p, samplers[i]), i);
+    {
+        GLuint idx = glGetUniformBlockIndex(p, "U");
+        if (idx != GL_INVALID_INDEX) glUniformBlockBinding(p, idx, 0);
+        idx = glGetUniformBlockIndex(p, "Params");
+        if (idx != GL_INVALID_INDEX) glUniformBlockBinding(p, idx, 1);
+    }
+    return p;
+}
+
+
 static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc, const char *tag, const char *const *samplers, int ns) {
     char *vt = translate((const char *)vsrc, 1), *ft = translate((const char *)fsrc, 0);
     GLuint v = compile(GL_VERTEX_SHADER, vt, tag), f = compile(GL_FRAGMENT_SHADER, ft, tag), p;
@@ -447,7 +515,8 @@ static GLuint make_present_program(void) {
     glDeleteShader(f);
     glUseProgram(p);
     glUniform1i(glGetUniformLocation(p, "tex"), 0);
-    glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
+    sPresentUvScaleLoc = glGetUniformLocation(p, "uvScale");
+    if (sPresentUvScaleLoc >= 0) glUniform2f(sPresentUvScaleLoc, 512.0f / (float)GS_W, 448.0f / (float)GS_H);
     sPresentFxaaLoc = glGetUniformLocation(p, "fxaaEnabled");
     sPresentInvResLoc = glGetUniformLocation(p, "invResolution");
     sPresentCasEnabledLoc = glGetUniformLocation(p, "casEnabled");
@@ -919,6 +988,8 @@ static int gl_init(void) {
     sKeyProg = make_program(kFxVertGlsl, kAlphakeyFragGlsl, "alphakey", sOneSampler, 1);
     sDclutProg = make_program(kFxVertGlsl, kDclutFragGlsl, "dclut", sDclutSamplers, 3);
     sPresentProg = make_present_program();
+    sFsrProg = make_program_optional(kFxVertGlsl, kFsrFragGlsl, "fsr1", sOneSampler, 1);
+    if (sFsrProg == 0) fprintf(stderr, "FSR1_GL unavailable: optional shader pipeline could not be created\n");
 
     glGenBuffers(1, &sVboGs);
     glBindBuffer(GL_ARRAY_BUFFER, sVboGs);
@@ -959,6 +1030,11 @@ static int gl_init(void) {
     glBindBuffer(GL_UNIFORM_BUFFER, sUboParams);
     glBufferData(GL_UNIFORM_BUFFER, 80, NULL, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboParams);
+    if (sFsrProg != 0) {
+        glGenBuffers(1, &sUboFsr);
+        glBindBuffer(GL_UNIFORM_BUFFER, sUboFsr);
+        glBufferData(GL_UNIFORM_BUFFER, sizeof(GsFsr1Params), NULL, GL_STREAM_DRAW);
+    }
 
     for (i = 0; i < 16; i++) {
         int lin = (i & 1) != 0;
@@ -973,6 +1049,34 @@ static int gl_init(void) {
     glBindTexture(GL_TEXTURE_2D, sWhite);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &white);
+    if (sFsrProg != 0 && sUboFsr != 0) {
+        int fi, ok = 1;
+        for (fi = 0; fi < 2; fi++) {
+            glGenTextures(1, &sFsrTex[fi]);
+            glBindTexture(GL_TEXTURE_2D, sFsrTex[fi]);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 512, 448, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glGenFramebuffers(1, &sFsrFbo[fi]);
+            glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[fi]);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFsrTex[fi], 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                fprintf(stderr, "FSR1_GL framebuffer %d incomplete; disabling FSR1\n", fi);
+                ok = 0;
+                break;
+            }
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (!ok) {
+            glDeleteTextures(2, sFsrTex); glDeleteFramebuffers(2, sFsrFbo);
+            memset(sFsrTex, 0, sizeof(sFsrTex)); memset(sFsrFbo, 0, sizeof(sFsrFbo));
+            glDeleteProgram(sFsrProg); sFsrProg = 0;
+        } else {
+            fprintf(stderr, "FSR1_GL EASU/RCAS targets ready: 512x448 RGBA8\n");
+        }
+    }
     copies_create();
     glGenFramebuffers(1, &sScratchRead);
     glGenFramebuffers(1, &sScratchDraw);
@@ -1372,6 +1476,29 @@ static void frame_end(void) {
         }
     }
 
+static int fsr_gl_pass(GLuint input, int output, const GsFsr1Params *params) {
+    if (sFsrProg == 0 || sFsrTex[output] == 0 || sFsrFbo[output] == 0 || sUboFsr == 0) return 0;
+    glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[output]);
+    glViewport(0, 0, 512, 448);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(sFsrProg);
+    glBindVertexArray(sVaoGs);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, input);
+    glBindSampler(0, sSamplers[7]);
+    glBindBuffer(GL_UNIFORM_BUFFER, sUboFsr);
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(*params), params);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboFsr);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboParams);
+    return 1;
+}
+
     /* the shown buffer: the one sceGsSwapDBuff set up for this frame, else the first target */
     best = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;
     for (i = 0; best < 0 && i < gsTargetCount; i++) { best = i; }
@@ -1388,6 +1515,40 @@ static void frame_end(void) {
         glClear(GL_COLOR_BUFFER_BIT);
         glEnable(GL_SCISSOR_TEST);
         if (best >= 0 && gsTargets[best].cleared) {
+            GLuint presentTex = sTgCol[best];
+            int nativeSource = 0;
+            int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 &&
+                             SCALE >= 0.5f && SCALE < 1.0f &&
+                             sFsrProg != 0 && sFsrTex[0] != 0 && sFsrTex[1] != 0;
+            if (fsrEnabled) {
+                GsFsr1Params fp;
+                memset(&fp, 0, sizeof(fp));
+                GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
+                                 GS_W * SCALE, GS_H * SCALE, 512.0f, 448.0f,
+                                 (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
+                                 fp.easu, fp.rcas);
+                fp.control[0] = 0; fp.control[1] = 512; fp.control[2] = 448;
+                if (fsr_gl_pass(sTgCol[best], 0, &fp)) {
+                    fp.control[0] = 1;
+                    if (fsr_gl_pass(sFsrTex[0], 1, &fp)) {
+                        presentTex = sFsrTex[1];
+                        nativeSource = 1;
+                        if (!sFsrGlPassLogged) {
+                            fprintf(stderr, "FSR1_GL EASU+RCAS submitted: input=%ux%u output=512x448\n",
+                                    (unsigned)(512 * SCALE), (unsigned)(448 * SCALE));
+                            sFsrGlPassLogged = 1;
+                        }
+                    } else {
+                        fsrEnabled = 0;
+                    }
+                } else {
+                    fsrEnabled = 0;
+                }
+                if (!fsrEnabled && !sFsrGlPassFailLogged) {
+                    fprintf(stderr, "FSR1_GL pass failed; retaining original renderer output\n");
+                    sFsrGlPassFailLogged = 1;
+                }
+            }
             extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
             float want = (float)Port_PageAspectMilli() / 1000.0f;
             int w = sw, h = sh, dx, dy;
@@ -1417,14 +1578,15 @@ static void frame_end(void) {
             glUseProgram(sPresentProg);
             glBindVertexArray(sVaoGs); /* core profile needs a bound VAO to draw (the present uses no attributes) */
             glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
+            glBindTexture(GL_TEXTURE_2D, presentTex);
             glBindSampler(0, sSamplers[7]); /* linear, clamped */
             if (sPresentFxaaLoc >= 0) { glUniform1i(sPresentFxaaLoc, Port_Setting("post_filter", 0) == 1); }
             if (sPresentCasEnabledLoc >= 0) glUniform1i(sPresentCasEnabledLoc, Port_Setting("cas_enabled", 0) != 0);
             if (sPresentCasStrengthLoc >= 0) glUniform1f(sPresentCasStrengthLoc, (float)Port_Setting("cas_strength", 50) / 100.0f);
             if (sPresentColorEnabledLoc >= 0) glUniform1i(sPresentColorEnabledLoc, Port_Setting("color_enabled", 0) != 0);
             if (sPresentColorAdjustLoc >= 0) glUniform3f(sPresentColorAdjustLoc, (float)Port_Setting("color_saturation", 100) / 100.0f, (float)Port_Setting("color_contrast", 100) / 100.0f, (float)Port_Setting("color_brightness", 0) / 100.0f);
-            if (sPresentInvResLoc >= 0) { glUniform2f(sPresentInvResLoc, 1.0f / (float)(GS_W * SCALE), 1.0f / (float)(GS_H * SCALE)); }
+            if (sPresentUvScaleLoc >= 0) glUniform2f(sPresentUvScaleLoc, nativeSource ? 1.0f : 512.0f / (float)GS_W, nativeSource ? 1.0f : 448.0f / (float)GS_H);
+            if (sPresentInvResLoc >= 0) glUniform2f(sPresentInvResLoc, 1.0f / (nativeSource ? 512.0f : (float)(GS_W * SCALE)), 1.0f / (nativeSource ? 448.0f : (float)(GS_H * SCALE)));
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
