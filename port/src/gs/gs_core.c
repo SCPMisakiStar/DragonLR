@@ -1385,6 +1385,27 @@ static void race_compare(void) {
     }
 }
 
+/* A lost Vulkan device is retired only by the backend-owning thread, between
+   display lists. The game thread is held by sJob until this function returns. */
+static void gs_gpu_recover_if_needed(void) {
+    extern int GsGpu_TakeDeviceLost(void);
+    extern void GsGpu_Quit(void);
+    extern int GsGpu_Init(void);
+    int initialized;
+
+    if (!sGpu || !GsGpu_TakeDeviceLost()) {
+        return;
+    }
+    fprintf(stderr, "bt3: gpu recovery: retiring the lost backend at a frame boundary\n");
+    GsGpu_Quit();
+    /* Drain any duplicate device-lost reports produced while the old backend shut down. */
+    (void)GsGpu_TakeDeviceLost();
+    initialized = GsGpu_Init();
+    sGpuSet(initialized);
+    fprintf(stderr, "bt3: gpu recovery: %s\n",
+            initialized ? "renderer restarted" : "GPU backends unavailable; using software GS");
+}
+
 static void *render_thread(void *arg) {
     extern void PortInput_Pump(void); /* gs_input.c */
     (void)arg;
@@ -1441,6 +1462,9 @@ static void *render_thread(void *arg) {
             uint64_t replayStart = mobile_profile_on() ? now_ns() : 0;
             uint64_t replayNs = 0;
             pthread_mutex_unlock(&sLock);
+            /* Also catch a device loss reported asynchronously by the present/fence
+               workers after the preceding list had already reached its safe point. */
+            gs_gpu_recover_if_needed();
             {
                 extern void GsGpu_InterpHurry(int on);
                 GsGpu_InterpHurry(0);
@@ -1472,6 +1496,9 @@ static void *render_thread(void *arg) {
                     GsGpu_InterpRun();
                 }
             }
+            /* The list and its interpolation are complete; the game cannot post its
+               next list until sJob becomes zero below. */
+            gs_gpu_recover_if_needed();
             if (getenv("BT3_GS_RACE") != NULL) {
                 race_walk(tadr, 1);
                 race_compare();
@@ -1808,6 +1835,11 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     if (!gs_on()) {
         return;
     }
+    if (!sThreaded) {
+        /* In single-thread mode this thread owns the backend and is already at a
+           list boundary; this also catches errors reported asynchronously. */
+        gs_gpu_recover_if_needed();
+    }
     if (!sGpu) {
         run_chain(tadr, tte);
         return;
@@ -1819,6 +1851,8 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
         render_wait(); /* the previous list must be finished before this one starts (the PS2's sceGsSyncPath) */
     } else {
         run_chain(tadr, tte);
+        /* Synchronous submit/wait failures are now outside the completed list. */
+        gs_gpu_recover_if_needed();
     }
     /* The frame's work ends here. Time it (BT3_GS_VERBOSE), then keep 30 frames per second. */
     t = now_ns();
