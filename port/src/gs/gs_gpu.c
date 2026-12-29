@@ -1969,7 +1969,7 @@ static int vk_init(void) {
         if (sFxaaPipe == NULL) {
             fprintf(stderr, "FXAA_VK pipeline creation FAILED: %s\n", SDL_GetError());
         } else {
-            fprintf(stderr, "FXAA_VK pipeline ready: vertex=%s fragment=%s\n", sFxVs ? "ready" : "missing", fs ? "ready" : "missing");
+            fprintf(stderr, "FXAA_VK pipeline ready: vertex=ready fragment=ready\n");
             if (!fxaa_texture_resize()) {
                 fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
