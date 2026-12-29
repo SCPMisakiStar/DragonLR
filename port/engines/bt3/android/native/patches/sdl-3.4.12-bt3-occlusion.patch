@@ -142,7 +142,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    // BT3: occlusion queries are optional in Vulkan 1.0. Enable the core feature only
 +    // when the physical device reports support; precise queries are not requested.
 +    renderer->bt3OccSupported = haveDeviceFeatures.occlusionQuery == VK_TRUE;
-+    if (renderer->bt3OccSupported) {
++    if (renderer->bt3OccSupported && SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false)) {
 +        features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
 +    }
  
