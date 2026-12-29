@@ -15,8 +15,9 @@ SDL_OUT=$ROOT/port/build/android/sdl3
 APP=$ROOT/port/android/app
 LIBS=$APP/src/main/jniLibs/arm64-v8a
 SDL_PATCH=$ROOT/port/engines/bt3/android/native/patches/sdl-$SDL_VERSION-bt3-vulkan.patch
-# (named after the patch's contents: a changed patch builds SDL again)
-SDL_GPU_MARKER=$SDL_OUT/.bt3-vulkan-gpu-$(sha256sum "$SDL_PATCH" | cut -c1-16)
+SDL_OCCLUSION_PATCH=$ROOT/port/engines/bt3/android/native/patches/sdl-$SDL_VERSION-bt3-occlusion.patch
+# (named after the contents of both patches: a changed patch builds SDL again)
+SDL_GPU_MARKER=$SDL_OUT/.bt3-vulkan-gpu-$(sha256sum "$SDL_PATCH" "$SDL_OCCLUSION_PATCH" | sha256sum | cut -c1-16)
 mkdir -p port/build/android "$LIBS" "$APP/src/main/assets"
 
 echo "== SDL $SDL_VERSION"
@@ -35,6 +36,7 @@ if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     fi
     tar -xzf port/build/android/sdl.tar.gz -C port/build/android
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
+    patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_OCCLUSION_PATCH"
     cmake -S "$SDL_SRC" -B port/build/android/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
         -DANDROID_PLATFORM=android-29 -DCMAKE_INSTALL_PREFIX="$SDL_OUT" -DCMAKE_INSTALL_LIBDIR=lib \

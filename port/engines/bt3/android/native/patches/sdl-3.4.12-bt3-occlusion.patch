@@ -1,0 +1,11 @@
+--- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
++++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
+@@ -166,6 +166,8 @@
+ VULKAN_DEVICE_FUNCTION(vkGetQueryPoolResults)
+ VULKAN_DEVICE_FUNCTION(vkCmdResetQueryPool)
+ VULKAN_DEVICE_FUNCTION(vkCmdWriteTimestamp)
++VULKAN_DEVICE_FUNCTION(vkCmdBeginQuery) // BT3: asynchronous occlusion measurements
++VULKAN_DEVICE_FUNCTION(vkCmdEndQuery)
+ 
+ // VK_KHR_swapchain
+ VULKAN_DEVICE_FUNCTION(vkAcquireNextImageKHR)
