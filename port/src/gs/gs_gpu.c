@@ -34,10 +34,10 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c: the save
 extern int Port_AspectMilli(void);
 
 #if defined(__ANDROID__)
-extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass);
+extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t objectId);
 extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
 #else
-#define SDL_BT3_BeginGPUOcclusionQuery(pass) (false)
+#define SDL_BT3_BeginGPUOcclusionQuery(pass, objectId) (false)
 #define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
 #endif
 
@@ -3915,7 +3915,7 @@ static void vk_frame_end(void) {
                     (occKey & 0x3ffu) == 0 && ((occKey >> 10) & 3u) >= 2u &&
                     (occKey & (1u << 12)) != 0 && ((occKey >> 13) & 3u) == 2u &&
                     (occKey & ((1u << 22) | (1u << 23) | (1u << 24) | (1u << 25))) == 0;
-                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass);
+                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass, d->object_id);
                 if (((occKey >> 13) & 3u) == 2u) {
                     BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, sVuStorageOn ? d->uniform : 0));
                 } else {
