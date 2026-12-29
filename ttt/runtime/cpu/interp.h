@@ -28,6 +28,7 @@ void interp_mark(uint32_t addr, uint8_t flags);
 void interp_set_bank(int indice_packfile);   // banco de overlay activo (para los wrappers de overlay)
 uint8_t interp_flags(uint32_t addr);
 void interp_clear();
+void interp_invalidate(uint32_t addr, uint32_t len);   // el codigo de esa zona cambio: se olvida lo predecodificado
 
 // Entrada de una funcion con la semantica de f_XXXXXXXX(c): contador, hook, wrapper y ejecucion
 // hasta el "jr ra" que la termina.

@@ -23,7 +23,7 @@ static uint32_t I(unsigned op, unsigned rs, unsigned rt, int imm) {
 static uint32_t R(unsigned rs, unsigned rt, unsigned rd, unsigned sa, unsigned fn) {
     return (rs << 21) | (rt << 16) | (rd << 11) | (sa << 6) | fn;
 }
-static void put(unsigned index, uint32_t word) { psp_s32(BASE + index * 4, word); }
+static void put(unsigned index, uint32_t word) { psp_s32(BASE + index * 4, word); interp_invalidate(BASE + index * 4, 4); }   // el mismo hueco de codigo se reescribe en cada caso
 static void expect(const char* name, uint32_t got, uint32_t want) {
     if (got != want) {
         std::fprintf(stderr, "FAIL %s: got %08x expected %08x\n", name, got, want);

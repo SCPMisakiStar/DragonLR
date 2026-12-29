@@ -1,4 +1,5 @@
 #include "net/online.h"
+#include "cpu/interp.h"
 #include "core/boot/elf.inc"
 #include "core/boot/watchdog.inc"
 #include "core/boot/files.inc"

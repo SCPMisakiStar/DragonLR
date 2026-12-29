@@ -36,6 +36,13 @@ static uint32_t g_wrap_addr[MAX_WRAP];
 static int g_wrap_bank[MAX_WRAP];   // -1: imagen principal; si no, indice de packfile del overlay
 static int g_wrap_n = 0;
 static int g_cur_bank = -1;
+// El codigo de [addr, addr+len) cambio (copia, relleno o lectura de disco hacia memoria de codigo): se olvida lo predecodificado.
+void interp_invalidate(uint32_t addr, uint32_t len) {
+    addr &= 0x0FFFFFFFu;
+    if (!len || addr >= CODE_HI || (uint64_t)addr + len <= CODE_LO) return;
+    const uint64_t end = (uint64_t)addr + len;
+    fast_drop(addr, end > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)end);
+}
 void interp_set_bank(int indice) { g_cur_bank = indice; fast_drop(PSP_BANK_VA, PSP_BANK_END); }
 
 static int wrap_index(uint32_t a, int bank) {

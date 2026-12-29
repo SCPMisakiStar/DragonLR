@@ -188,6 +188,7 @@ static void psp_hle_(Ctx& c, int id) {
         res = io_open((const char*)psp_p(a0));
     } else if (!strcmp(n, "sceIoRead")) {
         res = io_read((int)a0, a1, a2);
+        if ((int32_t)res > 0) interp_invalidate(a1, res);
     } else if (!strcmp(n, "sceIoLseek32")) {
         res = io_lseek((int)a0, (int32_t)a1, (int)a2);
     } else if (!strcmp(n, "sceIoLseek")) {
@@ -449,6 +450,7 @@ static void psp_hle_(Ctx& c, int id) {
             a2 = 0;
         }
         memset(psp_p(a0), (int)(a1 & 0xFF), a2);
+        interp_invalidate(a0, a2);
         res = a0;
     } else if (!strcmp(n, "sceKernelMemcpy") || !strcmp(n, "sceKernelMemmove")) {
         // TTT_TRACE_QUEUE=1: copies from the load ring 0x08B2F580 to the volatile queue
@@ -461,6 +463,7 @@ static void psp_hle_(Ctx& c, int id) {
             a2 = 0;
         }
         memmove(psp_p(a0), psp_p(a1), a2);
+        interp_invalidate(a0, a2);
         res = a0;
     } else if (!strcmp(n, "sceKernelExtendThreadStack")) {
         // (size, entry, argument): runs the entry on a larger stack
