@@ -1030,9 +1030,9 @@ static void victory_draw(void) {
             }
         }
 
-        /* Keep the lettering a single deep navy blue, as requested. */
+        /* Keep the lettering fill a uniform light cyan. */
         dl->AddText(font, fontSize, glyphAt,
-                    IM_COL32(2, 19, 49, (int)(238.0f * alpha)), glyph);
+                    IM_COL32(105, 195, 245, (int)(238.0f * alpha)), glyph);
         glyphX += glyphWidths[i] + letterGap;
     }
     dl->PopClipRect();
