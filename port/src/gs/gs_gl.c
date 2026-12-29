@@ -333,7 +333,7 @@ static char *translate(const char *src, int is_vertex) {
             p += 12; continue;
         }
         if (!strncmp(p, "gl_VertexIndex", 14)) { PUSH("gl_VertexID"); p += 14; continue; }
-        if (!strncmp(p, "layout(depth_less)", 18)) { /* (GL 4.2's; without it gl_FragDepth is simply written) */
+        if (!strncmp(p, "layout(depth_any)", 17) || !strncmp(p, "layout(depth_less)", 18)) { /* conservative-depth qualifiers are optional; gl_FragDepth remains writable */
             while (*p && *p != '\n') { p++; }
             continue;
         }
