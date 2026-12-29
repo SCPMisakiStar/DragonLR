@@ -1,9 +1,9 @@
 #version 450
 // FXAA 1.0 post-process pass. Input is the resolved game framebuffer; the UI is drawn afterwards.
-layout(set = 0, binding = 0) uniform sampler2D tex;
+layout(set = 2, binding = 0) uniform sampler2D tex;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
-layout(set = 1, binding = 0) uniform Params {
+layout(set = 3, binding = 0) uniform Params {
     vec2 invResolution;
     vec2 uvScale;
 } u;
