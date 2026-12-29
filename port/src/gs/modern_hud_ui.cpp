@@ -920,7 +920,7 @@ static void victory_draw(void) {
 
     /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
     unsigned dustSeed = 0x6D2B79F5u;
-    for (int i = 0; i < 260; ++i) {
+    for (int i = 0; i < 320; ++i) {
         dustSeed = dustSeed * 1664525u + 1013904223u;
         const unsigned hx = dustSeed;
         dustSeed = dustSeed * 1664525u + 1013904223u;
