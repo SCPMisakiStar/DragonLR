@@ -13,7 +13,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1152,1 +1152,5 @@
+@@ -1152,1 +1152,4 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
@@ -121,7 +121,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
-@@ -12498,3 +12502,8 @@
+@@ -12498,4 +12502,10 @@
      renderer->vkGetPhysicalDeviceFeatures(
          renderer->physicalDevice,
          &haveDeviceFeatures);
