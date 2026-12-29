@@ -287,6 +287,8 @@ enum : uint8_t {
     K_CVTR, K_CVTT, K_CVTC, K_CVTF, K_CVTN, K_CVTSW,
     K_EXT, K_INS, K_WSBH, K_WSBW, K_SEB, K_BITREV, K_SEH,
     K_LB, K_LH, K_LWL, K_LW, K_LBU, K_LHU, K_LWR, K_SB, K_SH, K_SWL, K_SW, K_SWR, K_LWC1, K_SWC1,
+    K_BEQ,   // desde aqui: saltos (imm = destino; st = "likely"; sa = sentido de BC1)
+    K_BNE, K_BLEZ, K_BGTZ, K_BLTZ, K_BGEZ, K_BC1, K_J, K_JAL, K_JALR,
 };
 struct Ins { uint8_t k, rs, rt, rd, sa, st; uint16_t pad; uint32_t imm, pc; };   // st: la escritura pasa por PSP_ST
 static const uint32_t FAST_PAGE_INS = 1024;
@@ -320,6 +322,7 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
             case 0x07: if (sa == 0) alu(K_SRAV); break;
             case 0x0A: alu(K_MOVZ); break;
             case 0x0B: alu(K_MOVN); break;
+            case 0x09: k = K_JALR; break;
             case 0x0F: k = K_NOP; break;
             case 0x10: alu(K_MFHI); break;
             case 0x11: k = K_MTHI; break;
@@ -347,6 +350,22 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
             case 0x2D: alu(K_MIN); break;
             }
             break;
+        case 0x04: k = K_BEQ; o.imm = pc + 4 + (simm << 2); break;
+        case 0x05: k = K_BNE; o.imm = pc + 4 + (simm << 2); break;
+        case 0x06: if (rt == 0) { k = K_BLEZ; o.imm = pc + 4 + (simm << 2); } break;
+        case 0x07: if (rt == 0) { k = K_BGTZ; o.imm = pc + 4 + (simm << 2); } break;
+        case 0x14: k = K_BEQ; o.st = 1; o.imm = pc + 4 + (simm << 2); break;
+        case 0x15: k = K_BNE; o.st = 1; o.imm = pc + 4 + (simm << 2); break;
+        case 0x16: if (rt == 0) { k = K_BLEZ; o.st = 1; o.imm = pc + 4 + (simm << 2); } break;
+        case 0x17: if (rt == 0) { k = K_BGTZ; o.st = 1; o.imm = pc + 4 + (simm << 2); } break;
+        case 0x01:
+            if (rt <= 3) { k = (rt & 1) ? K_BGEZ : K_BLTZ; o.st = (rt & 2) ? 1 : 0; o.imm = pc + 4 + (simm << 2); }
+            break;
+        case 0x02: case 0x03: {
+            const uint32_t tgt = ((pc + 4) & 0xF0000000u) | ((w & 0x3FFFFFFu) << 2);
+            if (!(interp_flags(tgt) & (IF_HOOK | IF_WRAP | IF_OVLWRAP)) || op == 0x03) { k = op == 0x02 ? K_J : K_JAL; o.imm = tgt; }
+            break;
+        }
         case 0x08: case 0x09: ali(K_ADDI); break;
         case 0x0A: ali(K_SLTI); break;
         case 0x0B: ali(K_SLTIU); break;
@@ -360,6 +379,7 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
             else if (rs == 2) k = K_CFC1;
             else if (rs == 4) k = K_MTC1;
             else if (rs == 6) k = K_CTC1;
+            else if (rs == 8) { k = K_BC1; o.st = (rt & 2) ? 1 : 0; o.sa = rt & 1; o.imm = pc + 4 + (simm << 2); }
             else if (rs == 0x10) {
                 if (fn >= 0x30 && fn <= 0x3F) { k = K_FCMP; o.imm = fn & 15; }
                 else switch (fn) {
@@ -400,11 +420,113 @@ static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
     o.k = k;
 }
 
+// Ejecuta una instruccion simple; false si no lo es (K_SLOW o salto).
+static inline bool run_ins(Ctx& c, const Ins* i) {
+    const uint32_t S = c.r[i->rs], T = c.r[i->rt];
+    switch (i->k) {
+        case K_SLOW: return false;
+        case K_NOP: break;
+        case K_SLL: c.r[i->rd] = T << i->sa; break;
+        case K_SRL: c.r[i->rd] = T >> i->sa; break;
+        case K_ROTR: c.r[i->rd] = psp_rotr(T, i->sa); break;
+        case K_SRA: c.r[i->rd] = (uint32_t)((int32_t)T >> i->sa); break;
+        case K_SLLV: c.r[i->rd] = T << (S & 31); break;
+        case K_SRLV: c.r[i->rd] = T >> (S & 31); break;
+        case K_ROTRV: c.r[i->rd] = psp_rotr(T, S & 31); break;
+        case K_SRAV: c.r[i->rd] = (uint32_t)((int32_t)T >> (S & 31)); break;
+        case K_MOVZ: if (T == 0) c.r[i->rd] = S; break;
+        case K_MOVN: if (T != 0) c.r[i->rd] = S; break;
+        case K_MFHI: c.r[i->rd] = c.hi; break;
+        case K_MTHI: c.hi = S; break;
+        case K_MFLO: c.r[i->rd] = c.lo; break;
+        case K_MTLO: c.lo = S; break;
+        case K_CLZ: c.r[i->rd] = psp_clz(S); break;
+        case K_CLO: c.r[i->rd] = psp_clz(~S); break;
+        case K_MULT: psp_mult(c, (int32_t)S, (int32_t)T); break;
+        case K_MULTU: psp_multu(c, S, T); break;
+        case K_DIV: psp_div(c, (int32_t)S, (int32_t)T); break;
+        case K_DIVU: psp_divu(c, S, T); break;
+        case K_MADD: psp_madd(c, (int32_t)S, (int32_t)T); break;
+        case K_MADDU: psp_maddu(c, S, T); break;
+        case K_MSUB: psp_msub(c, (int32_t)S, (int32_t)T); break;
+        case K_MSUBU: psp_msubu(c, S, T); break;
+        case K_ADD: c.r[i->rd] = S + T; break;
+        case K_SUB: c.r[i->rd] = S - T; break;
+        case K_AND: c.r[i->rd] = S & T; break;
+        case K_OR: c.r[i->rd] = S | T; break;
+        case K_XOR: c.r[i->rd] = S ^ T; break;
+        case K_NOR: c.r[i->rd] = ~(S | T); break;
+        case K_SLT: c.r[i->rd] = (uint32_t)((int32_t)S < (int32_t)T); break;
+        case K_SLTU: c.r[i->rd] = (uint32_t)(S < T); break;
+        case K_MAX: { int32_t a = (int32_t)S, b = (int32_t)T; c.r[i->rd] = (uint32_t)(a > b ? a : b); break; }
+        case K_MIN: { int32_t a = (int32_t)S, b = (int32_t)T; c.r[i->rd] = (uint32_t)(a < b ? a : b); break; }
+        case K_ADDI: c.r[i->rt] = S + i->imm; break;
+        case K_SLTI: c.r[i->rt] = (uint32_t)((int32_t)S < (int32_t)i->imm); break;
+        case K_SLTIU: c.r[i->rt] = (uint32_t)(S < i->imm); break;
+        case K_ANDI: c.r[i->rt] = S & i->imm; break;
+        case K_ORI: c.r[i->rt] = S | i->imm; break;
+        case K_XORI: c.r[i->rt] = S ^ i->imm; break;
+        case K_LUI: c.r[i->rt] = i->imm; break;
+        case K_MFC1: c.r[i->rt] = c.f[i->rd].u; break;
+        case K_CFC1: if (i->rt) c.r[i->rt] = psp_cfc1(c, i->rd); break;
+        case K_MTC1: c.f[i->rd].u = T; break;
+        case K_CTC1: psp_ctc1(c, i->rd, T); break;
+        case K_FCMP: c.fcc = fp_cond((int)i->imm, c.f[i->rd].f, c.f[i->rt].f); break;
+        case K_FADD: c.f[i->sa].f = c.f[i->rd].f + c.f[i->rt].f; break;
+        case K_FSUB: c.f[i->sa].f = c.f[i->rd].f - c.f[i->rt].f; break;
+        case K_FMUL: c.f[i->sa].f = c.f[i->rd].f * c.f[i->rt].f; break;
+        case K_FDIV: c.f[i->sa].f = c.f[i->rd].f / c.f[i->rt].f; break;
+        case K_FSQRT: c.f[i->sa].f = psp_sqrt(c.f[i->rd].f); break;
+        case K_FABS: c.f[i->sa].u = c.f[i->rd].u & 0x7FFFFFFFu; break;
+        case K_FMOV: c.f[i->sa].u = c.f[i->rd].u; break;
+        case K_FNEG: c.f[i->sa].u = c.f[i->rd].u ^ 0x80000000u; break;
+        case K_CVTR: c.f[i->sa].i = psp_fcvt_R(c.f[i->rd].f); break;
+        case K_CVTT: c.f[i->sa].i = psp_fcvt_T(c.f[i->rd].f); break;
+        case K_CVTC: c.f[i->sa].i = psp_fcvt_C(c.f[i->rd].f); break;
+        case K_CVTF: c.f[i->sa].i = psp_fcvt_F(c.f[i->rd].f); break;
+        case K_CVTN: c.f[i->sa].i = psp_fcvt_N(c.f[i->rd].f); break;
+        case K_CVTSW: c.f[i->sa].f = (float)c.f[i->rd].i; break;
+        case K_EXT: c.r[i->rt] = psp_ext(S, i->sa, i->rd + 1); break;
+        case K_INS: c.r[i->rt] = psp_ins(T, S, i->sa, i->rd + 1 - i->sa); break;
+        case K_WSBH: c.r[i->rd] = psp_wsbh(T); break;
+        case K_WSBW: c.r[i->rd] = psp_wsbw(T); break;
+        case K_SEB: c.r[i->rd] = (uint32_t)(int8_t)T; break;
+        case K_BITREV: c.r[i->rd] = psp_bitrev(T); break;
+        case K_SEH: c.r[i->rd] = (uint32_t)(int16_t)T; break;
+        case K_LB: c.r[i->rt] = (uint32_t)(int8_t)psp_l8(S + i->imm); break;
+        case K_LH: c.r[i->rt] = (uint32_t)(int16_t)psp_l16(S + i->imm); break;
+        case K_LWL: c.r[i->rt] = psp_lwl(T, S + i->imm); break;
+        case K_LW: c.r[i->rt] = psp_l32(S + i->imm); break;
+        case K_LBU: c.r[i->rt] = (uint32_t)psp_l8(S + i->imm); break;
+        case K_LHU: c.r[i->rt] = (uint32_t)psp_l16(S + i->imm); break;
+        case K_LWR: c.r[i->rt] = psp_lwr(T, S + i->imm); break;
+        case K_SB: { uint32_t a = S + i->imm; psp_s8(a, i->st ? PSP_ST(1, i->pc, a, T) : T); break; }
+        case K_SH: { uint32_t a = S + i->imm; psp_s16(a, i->st ? PSP_ST(2, i->pc, a, T) : T); break; }
+        case K_SWL: psp_swl(S + i->imm, T); break;
+        case K_SW: { uint32_t a = S + i->imm; psp_s32(a, i->st ? PSP_ST(4, i->pc, a, T) : T); break; }
+        case K_SWR: psp_swr(S + i->imm, T); break;
+        case K_LWC1: c.f[i->rt].u = psp_l32(S + i->imm); break;
+        case K_SWC1: { uint32_t a = S + i->imm; uint32_t v = c.f[i->rt].u; psp_s32(a, i->st ? PSP_ST(4, i->pc, a, v) : v); break; }
+        default: return false;
+    }
+    return true;
+}
+
+static inline Ins* ins_at(uint32_t pc) {   // pc dentro de CODE_LO..CODE_HI
+    const uint32_t pg = (pc - CODE_LO) >> 12;
+    Ins* page = g_pages[pg];
+    if (!page) page = g_pages[pg] = (Ins*)calloc(FAST_PAGE_INS, sizeof(Ins));
+    Ins* i = page + ((pc >> 2) & (FAST_PAGE_INS - 1));
+    if (!i->k) decode_ins(*i, pc, psp_l32(pc));
+    return i;
+}
+
 // Ejecuta instrucciones simples desde pc; devuelve la direccion de la primera que no lo es (o fuera de rango).
 static uint32_t fast_run(Ctx& c, uint32_t pc) {
     uint64_t n = 0;
     c.r[0] = 0;
     for (;;) {
+    relook:
         if (pc < CODE_LO || pc >= CODE_HI || (pc & 3)) break;
         const uint32_t pg = (pc - CODE_LO) >> 12;
         Ins* page = g_pages[pg];
@@ -413,93 +535,36 @@ static uint32_t fast_run(Ctx& c, uint32_t pc) {
         Ins* const end = page + FAST_PAGE_INS;
         for (; i != end; i++, pc += 4) {
             if (!i->k) decode_ins(*i, pc, psp_l32(pc));
-            const uint32_t S = c.r[i->rs], T = c.r[i->rt];
-            switch (i->k) {
-            case K_SLOW: goto out;
-            case K_NOP: break;
-            case K_SLL: c.r[i->rd] = T << i->sa; break;
-            case K_SRL: c.r[i->rd] = T >> i->sa; break;
-            case K_ROTR: c.r[i->rd] = psp_rotr(T, i->sa); break;
-            case K_SRA: c.r[i->rd] = (uint32_t)((int32_t)T >> i->sa); break;
-            case K_SLLV: c.r[i->rd] = T << (S & 31); break;
-            case K_SRLV: c.r[i->rd] = T >> (S & 31); break;
-            case K_ROTRV: c.r[i->rd] = psp_rotr(T, S & 31); break;
-            case K_SRAV: c.r[i->rd] = (uint32_t)((int32_t)T >> (S & 31)); break;
-            case K_MOVZ: if (T == 0) c.r[i->rd] = S; break;
-            case K_MOVN: if (T != 0) c.r[i->rd] = S; break;
-            case K_MFHI: c.r[i->rd] = c.hi; break;
-            case K_MTHI: c.hi = S; break;
-            case K_MFLO: c.r[i->rd] = c.lo; break;
-            case K_MTLO: c.lo = S; break;
-            case K_CLZ: c.r[i->rd] = psp_clz(S); break;
-            case K_CLO: c.r[i->rd] = psp_clz(~S); break;
-            case K_MULT: psp_mult(c, (int32_t)S, (int32_t)T); break;
-            case K_MULTU: psp_multu(c, S, T); break;
-            case K_DIV: psp_div(c, (int32_t)S, (int32_t)T); break;
-            case K_DIVU: psp_divu(c, S, T); break;
-            case K_MADD: psp_madd(c, (int32_t)S, (int32_t)T); break;
-            case K_MADDU: psp_maddu(c, S, T); break;
-            case K_MSUB: psp_msub(c, (int32_t)S, (int32_t)T); break;
-            case K_MSUBU: psp_msubu(c, S, T); break;
-            case K_ADD: c.r[i->rd] = S + T; break;
-            case K_SUB: c.r[i->rd] = S - T; break;
-            case K_AND: c.r[i->rd] = S & T; break;
-            case K_OR: c.r[i->rd] = S | T; break;
-            case K_XOR: c.r[i->rd] = S ^ T; break;
-            case K_NOR: c.r[i->rd] = ~(S | T); break;
-            case K_SLT: c.r[i->rd] = (uint32_t)((int32_t)S < (int32_t)T); break;
-            case K_SLTU: c.r[i->rd] = (uint32_t)(S < T); break;
-            case K_MAX: { int32_t a = (int32_t)S, b = (int32_t)T; c.r[i->rd] = (uint32_t)(a > b ? a : b); break; }
-            case K_MIN: { int32_t a = (int32_t)S, b = (int32_t)T; c.r[i->rd] = (uint32_t)(a < b ? a : b); break; }
-            case K_ADDI: c.r[i->rt] = S + i->imm; break;
-            case K_SLTI: c.r[i->rt] = (uint32_t)((int32_t)S < (int32_t)i->imm); break;
-            case K_SLTIU: c.r[i->rt] = (uint32_t)(S < i->imm); break;
-            case K_ANDI: c.r[i->rt] = S & i->imm; break;
-            case K_ORI: c.r[i->rt] = S | i->imm; break;
-            case K_XORI: c.r[i->rt] = S ^ i->imm; break;
-            case K_LUI: c.r[i->rt] = i->imm; break;
-            case K_MFC1: c.r[i->rt] = c.f[i->rd].u; break;
-            case K_CFC1: if (i->rt) c.r[i->rt] = psp_cfc1(c, i->rd); break;
-            case K_MTC1: c.f[i->rd].u = T; break;
-            case K_CTC1: psp_ctc1(c, i->rd, T); break;
-            case K_FCMP: c.fcc = fp_cond((int)i->imm, c.f[i->rd].f, c.f[i->rt].f); break;
-            case K_FADD: c.f[i->sa].f = c.f[i->rd].f + c.f[i->rt].f; break;
-            case K_FSUB: c.f[i->sa].f = c.f[i->rd].f - c.f[i->rt].f; break;
-            case K_FMUL: c.f[i->sa].f = c.f[i->rd].f * c.f[i->rt].f; break;
-            case K_FDIV: c.f[i->sa].f = c.f[i->rd].f / c.f[i->rt].f; break;
-            case K_FSQRT: c.f[i->sa].f = psp_sqrt(c.f[i->rd].f); break;
-            case K_FABS: c.f[i->sa].u = c.f[i->rd].u & 0x7FFFFFFFu; break;
-            case K_FMOV: c.f[i->sa].u = c.f[i->rd].u; break;
-            case K_FNEG: c.f[i->sa].u = c.f[i->rd].u ^ 0x80000000u; break;
-            case K_CVTR: c.f[i->sa].i = psp_fcvt_R(c.f[i->rd].f); break;
-            case K_CVTT: c.f[i->sa].i = psp_fcvt_T(c.f[i->rd].f); break;
-            case K_CVTC: c.f[i->sa].i = psp_fcvt_C(c.f[i->rd].f); break;
-            case K_CVTF: c.f[i->sa].i = psp_fcvt_F(c.f[i->rd].f); break;
-            case K_CVTN: c.f[i->sa].i = psp_fcvt_N(c.f[i->rd].f); break;
-            case K_CVTSW: c.f[i->sa].f = (float)c.f[i->rd].i; break;
-            case K_EXT: c.r[i->rt] = psp_ext(S, i->sa, i->rd + 1); break;
-            case K_INS: c.r[i->rt] = psp_ins(T, S, i->sa, i->rd + 1 - i->sa); break;
-            case K_WSBH: c.r[i->rd] = psp_wsbh(T); break;
-            case K_WSBW: c.r[i->rd] = psp_wsbw(T); break;
-            case K_SEB: c.r[i->rd] = (uint32_t)(int8_t)T; break;
-            case K_BITREV: c.r[i->rd] = psp_bitrev(T); break;
-            case K_SEH: c.r[i->rd] = (uint32_t)(int16_t)T; break;
-            case K_LB: c.r[i->rt] = (uint32_t)(int8_t)psp_l8(S + i->imm); break;
-            case K_LH: c.r[i->rt] = (uint32_t)(int16_t)psp_l16(S + i->imm); break;
-            case K_LWL: c.r[i->rt] = psp_lwl(T, S + i->imm); break;
-            case K_LW: c.r[i->rt] = psp_l32(S + i->imm); break;
-            case K_LBU: c.r[i->rt] = (uint32_t)psp_l8(S + i->imm); break;
-            case K_LHU: c.r[i->rt] = (uint32_t)psp_l16(S + i->imm); break;
-            case K_LWR: c.r[i->rt] = psp_lwr(T, S + i->imm); break;
-            case K_SB: { uint32_t a = S + i->imm; psp_s8(a, i->st ? PSP_ST(1, i->pc, a, T) : T); break; }
-            case K_SH: { uint32_t a = S + i->imm; psp_s16(a, i->st ? PSP_ST(2, i->pc, a, T) : T); break; }
-            case K_SWL: psp_swl(S + i->imm, T); break;
-            case K_SW: { uint32_t a = S + i->imm; psp_s32(a, i->st ? PSP_ST(4, i->pc, a, T) : T); break; }
-            case K_SWR: psp_swr(S + i->imm, T); break;
-            case K_LWC1: c.f[i->rt].u = psp_l32(S + i->imm); break;
-            case K_SWC1: { uint32_t a = S + i->imm; uint32_t v = c.f[i->rt].u; psp_s32(a, i->st ? PSP_ST(4, i->pc, a, v) : v); break; }
-            default: goto out;
+            if (!i->k) decode_ins(*i, pc, psp_l32(pc));
+            if (i->k >= K_BEQ) {   // salto con hueco de retardo: solo si el hueco es una instruccion simple
+                if (pc + 4 >= CODE_HI) goto out;
+                const Ins* d = ins_at(pc + 4);
+                if (d->k == K_SLOW || d->k >= K_BEQ) goto out;
+                const uint32_t S = c.r[i->rs], T = c.r[i->rt];
+                bool cond = true;
+                switch (i->k) {
+                case K_BEQ: cond = S == T; break;
+                case K_BNE: cond = S != T; break;
+                case K_BLEZ: cond = (int32_t)S <= 0; break;
+                case K_BGTZ: cond = (int32_t)S > 0; break;
+                case K_BLTZ: cond = (int32_t)S < 0; break;
+                case K_BGEZ: cond = (int32_t)S >= 0; break;
+                case K_BC1: cond = i->sa ? c.fcc : !c.fcc; break;
+                case K_J: case K_JAL: case K_JALR: break;
+                }
+                if (i->k == K_JAL) c.r[31] = pc + 8;
+                else if (i->k == K_JALR && i->rd) c.r[i->rd] = pc + 8;
+                if (!i->st || cond) { run_ins(c, d); n++; }
+                n++;
+                if (i->k == K_JAL || i->k == K_JALR) {
+                    const uint32_t tgt = i->k == K_JAL ? i->imm : S;
+                    psp_call(c, tgt);
+                    c.r[0] = 0;
+                    pc += 8;
+                } else pc = cond ? i->imm : pc + 8;
+                goto relook;   // psp_call puede cambiar de banco y soltar las paginas
             }
+            if (!run_ins(c, i)) goto out;
             n++;
         }
     }
