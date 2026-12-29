@@ -110,7 +110,7 @@ static void load(void) {
         sHealthX = hud_offset("modern_hud_health_x", 0); sHealthY = hud_offset("modern_hud_health_y", 0);
         sKiX = hud_offset("modern_hud_ki_x", 0); sKiY = hud_offset("modern_hud_ki_y", 0);
         sStatsX = hud_offset("modern_hud_stats_x", 0); sStatsY = hud_offset("modern_hud_stats_y", 14);
-        sComboX = hud_offset("modern_hud_combo_x", -174); sComboY = hud_offset("modern_hud_combo_y", 100);
+        sComboX = hud_offset("modern_hud_combo_x", -200); sComboY = hud_offset("modern_hud_combo_y", 100);
         sTimerX = hud_offset("modern_hud_timer_x", 0); sTimerY = hud_offset("modern_hud_timer_y", 0);
         sPortraitScale = hud_percent("modern_hud_portrait_scale", 90); sPortraitAlpha = hud_opacity("modern_hud_portrait_opacity", 90);
         sStocksScale = hud_percent("modern_hud_stocks_scale", 95); sStocksAlpha = hud_opacity("modern_hud_stocks_opacity", 100);
