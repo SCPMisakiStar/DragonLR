@@ -1041,7 +1041,7 @@ static void video_tab(PortVideo &v) {
                 Port_SettingsWrite();
                 sRestartNeeded = true;
             }
-            restart_notice(sRestartNeeded, "Renderer / render thread changed. Needs the game to start again.");
+            restart_notice(sRestartNeeded, "Graphics settings changed. Restart the game to apply them.");
             ImGui::SetItemTooltip("The picture is prepared and shown on a core of its own while the game computes the next\n"
                                   "moment: faster where the processor is the slow part (older or low-power machines).\n"
                                   "The same picture and the same game. Press \"Apply now\" below to start the game again with it.\n"
