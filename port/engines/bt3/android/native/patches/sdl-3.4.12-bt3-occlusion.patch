@@ -7,10 +7,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 @@ -942,1 +942,2 @@
 +#define BT3_OCCLUSION_QUERIES 64
  typedef struct VulkanCommandBuffer
-@@ -1090,2 +1091,5 @@
+@@ -1090,2 +1091,6 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
++    Uint32 bt3OccObjectIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
 @@ -1176,1 +1181,4 @@
@@ -27,7 +28,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
          SDL_free(commandBuffer->presentDatas);
 @@ -8284,1 +8296,42 @@
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass)
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 objectId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
 +    VulkanCommandBuffer *commandBuffer;
@@ -43,6 +44,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        return false;
 +    }
 +    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
++    commandBuffer->bt3OccObjectIds[commandBuffer->bt3OccCurrent] = objectId;
 +    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
 +    commandBuffer->bt3OccActive = true;
 +    return true;
@@ -107,14 +109,23 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        if (renderer->vkGetQueryPoolResults(renderer->logicalDevice, commandBuffer->bt3OccPool, 0,
 +                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-+            Uint64 visible = 0, occluded = 0;
++            Uint32 visibleObjects = 0, occludedObjects = 0;
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+                if (samples[i] != 0) { visible += 1; } else { occluded += 1; }
++                Uint32 objectId = commandBuffer->bt3OccObjectIds[i];
++                bool seen = false, objectVisible = false;
++                for (Uint32 j = 0; j < i; j += 1) {
++                    if (commandBuffer->bt3OccObjectIds[j] == objectId) { seen = true; break; }
++                }
++                if (seen) { continue; }
++                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
++                    if (commandBuffer->bt3OccObjectIds[j] == objectId && samples[j] != 0) { objectVisible = true; break; }
++                }
++                if (objectVisible) { visibleObjects += 1; } else { occludedObjects += 1; }
 +            }
-+            renderer->bt3OccVisible += visible;
-+            renderer->bt3OccOccluded += occluded;
++            renderer->bt3OccVisible += visibleObjects;
++            renderer->bt3OccOccluded += occludedObjects;
 +            if (++renderer->bt3OccReports >= 120) {
-+                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu visible, %llu zero-sample queries\n",
++                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu visible objects, %llu fully hidden objects\n",
 +                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
 +                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +                renderer->bt3OccReports = 0;
@@ -157,7 +168,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +++ b/src/gpu/SDL_sysgpu.h
 @@ -81,3 +81,5 @@
  } RenderPass;
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass);
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 objectId);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
  
  typedef struct CommandBufferCommonHeader
