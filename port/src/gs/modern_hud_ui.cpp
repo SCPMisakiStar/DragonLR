@@ -876,7 +876,6 @@ static void victory_draw(void) {
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
 
     /* Sparking! ZERO-style energy atmosphere: a full-width, soft fade replaces the rigid card. */
-    const float slant = 24.0f * u;
     const float viewLeft = (float)gUiPresentX;
     const float viewRight = (float)(gUiPresentX + gUiPresentW);
     const float cloudTop = top - 54.0f * u;
