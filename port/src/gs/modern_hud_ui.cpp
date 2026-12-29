@@ -875,46 +875,41 @@ static void victory_draw(void) {
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
 
-    /* Slanted parallelogram silhouette: the right edge rises, matching the reference banner. */
+    /* Sparking! ZERO-style energy atmosphere: a full-width, soft fade replaces the rigid card. */
     const float slant = 24.0f * u;
-    const ImVec2 panel[4] = {
-        ImVec2(left + slant, top + slant * 0.45f),
-        ImVec2(right, top),
-        ImVec2(right - slant, bottom - slant * 0.45f),
-        ImVec2(left, bottom)
-    };
-    dl->AddConvexPolyFilled(panel, 4, IM_COL32(4, 14, 34, (int)(202.0f * alpha)));
-    dl->AddPolyline(panel, 4, IM_COL32(48, 153, 226, (int)(110.0f * alpha)), ImDrawFlags_Closed, 1.0f * u);
+    const float viewLeft = (float)gUiPresentX;
+    const float viewRight = (float)(gUiPresentX + gUiPresentW);
+    const float cloudTop = top - 54.0f * u;
+    const float cloudBottom = bottom + 96.0f * u;
+    dl->AddRectFilledMultiColor(
+        ImVec2(viewLeft, cloudTop), ImVec2(viewRight, cloudBottom),
+        IM_COL32(4, 18, 48, 0), IM_COL32(8, 30, 76, 0),
+        IM_COL32(3, 9, 28, (int)(164.0f * alpha)), IM_COL32(3, 12, 38, (int)(148.0f * alpha)));
 
-    /* Layered translucent blue washes create depth without hiding the game behind the banner. */
-    const ImVec2 upperWash[4] = {
-        ImVec2(left + slant * 1.35f, top + 4.0f * u),
-        ImVec2(right - 5.0f * u, top + 2.0f * u),
-        ImVec2(right - slant * 0.80f, top + height * 0.43f),
-        ImVec2(left + width * 0.34f, top + height * 0.35f)
-    };
-    dl->AddConvexPolyFilled(upperWash, 4, IM_COL32(20, 91, 151, (int)(34.0f * alpha)));
-    const ImVec2 lowerWash[4] = {
-        ImVec2(left + width * 0.08f, top + height * 0.64f),
-        ImVec2(right - slant * 0.90f, top + height * 0.57f),
-        ImVec2(right - slant * 1.10f, bottom - 3.0f * u),
-        ImVec2(left + 3.0f * u, bottom - 2.0f * u)
-    };
-    dl->AddConvexPolyFilled(lowerWash, 4, IM_COL32(8, 48, 91, (int)(42.0f * alpha)));
+    /* Broad overlapping blue and indigo haze gives the lower screen a nebula-like texture. */
+    const float cloudY = top + height * 0.72f;
+    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.30f, cloudY), 245.0f * u,
+                        IM_COL32(18, 72, 150, (int)(17.0f * alpha)), 48);
+    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.58f, cloudY + 12.0f * u), 285.0f * u,
+                        IM_COL32(20, 56, 137, (int)(22.0f * alpha)), 48);
+    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.84f, cloudY - 8.0f * u), 225.0f * u,
+                        IM_COL32(10, 83, 171, (int)(23.0f * alpha)), 48);
+    dl->AddCircleFilled(ImVec2(viewLeft + gUiPresentW * 0.72f, cloudY + 28.0f * u), 155.0f * u,
+                        IM_COL32(34, 35, 112, (int)(15.0f * alpha)), 40);
 
-    /* Fine diagonal grain is deliberately irregular in brightness and spacing. */
-    for (int i = 0; i < 46; ++i) {
+    /* Broken diagonal grain is scattered across the atmosphere, not contained in a panel. */
+    for (int i = 0; i < 104; ++i) {
         const unsigned h = (unsigned)(i * 1664525u + 1013904223u);
-        const float x = left + (float)(h % 997u) / 997.0f * width;
-        const float y0 = (float)((h >> 9) % 701u) / 701.0f * height * 0.18f;
+        const float x = viewLeft + (float)(h % 997u) / 997.0f * (float)gUiPresentW;
+        const float y0 = cloudTop + (float)((h >> 9) % 701u) / 701.0f * (cloudBottom - cloudTop);
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
-        dl->AddLine(ImVec2(x, top + y0), ImVec2(x - length * 0.48f, top + y0 + length),
-                    IM_COL32(62, 133, 184, (int)((10.0f + (float)(h % 19u)) * alpha)), 0.55f * u);
+        dl->AddLine(ImVec2(x, y0), ImVec2(x - length * 0.48f, y0 + length),
+                    IM_COL32(62, 133, 184, (int)((8.0f + (float)(h % 17u)) * alpha)), 0.55f * u);
     }
 
-    /* Blue luminous dust: clustered, multi-sized specks with soft halos and occasional short glints. */
+    /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
     unsigned dustSeed = 0x6D2B79F5u;
-    for (int i = 0; i < 148; ++i) {
+    for (int i = 0; i < 260; ++i) {
         dustSeed = dustSeed * 1664525u + 1013904223u;
         const unsigned hx = dustSeed;
         dustSeed = dustSeed * 1664525u + 1013904223u;
@@ -922,15 +917,14 @@ static void victory_draw(void) {
         dustSeed = dustSeed * 1664525u + 1013904223u;
         const unsigned hv = dustSeed;
         const float v = (float)(hy & 0xFFFFu) / 65535.0f;
-        const float leftEdge = left + slant * (1.0f - v) + 3.0f * u;
-        const float rightEdge = right - slant * v - 3.0f * u;
-        const float x = leftEdge + (float)(hx & 0xFFFFu) / 65535.0f * (rightEdge - leftEdge);
-        const float y = top + v * height;
-        const float cluster = 0.58f + 0.42f * (0.5f + 0.5f * sinf((x - left) * 0.031f + v * 9.0f));
-        const float radius = (0.45f + (float)(hv & 7u) * 0.19f) * u;
-        const int strength = (int)((24.0f + (float)((hv >> 5) & 63u)) * cluster * alpha);
+        const float x = viewLeft + (float)(hx & 0xFFFFu) / 65535.0f * (float)gUiPresentW;
+        const float band = 0.50f + 0.50f * sinf((x - viewLeft) * 0.009f + v * 8.0f);
+        const float y = top + height * (0.43f + v * 0.72f) + (band - 0.5f) * 26.0f * u;
+        const float cluster = 0.34f + 0.66f * band;
+        const float radius = (0.42f + (float)(hv & 7u) * 0.18f) * u;
+        const int strength = (int)((18.0f + (float)((hv >> 5) & 67u)) * cluster * alpha);
         if ((hv & 3u) == 0u) {
-            dl->AddCircleFilled(ImVec2(x, y), radius * 2.8f, IM_COL32(35, 139, 220, strength / 5), 8);
+            dl->AddCircleFilled(ImVec2(x, y), radius * 3.0f, IM_COL32(35, 139, 220, strength / 6), 8);
         }
         dl->AddCircleFilled(ImVec2(x, y), radius, IM_COL32(105, 194, 246, strength), 6);
         if ((hv & 15u) == 1u) {
@@ -942,9 +936,9 @@ static void victory_draw(void) {
 
     /* Slanted energy streak: layered translucent halos, a saturated blue body and a narrow bright core. */
     const float beamY = top + height * 0.59f;
-    const float beamRise = slant * 0.45f;
-    const float beamStartX = left + 4.0f * u;
-    const float beamEndX = right - 9.0f * u;
+    const float beamRise = 38.0f * u;
+    const float beamStartX = viewLeft - 8.0f * u;
+    const float beamEndX = viewRight + 8.0f * u;
     const float beamStartY = beamY + beamRise * 0.5f;
     const float beamEndY = beamY - beamRise * 0.5f;
     const float beamDx = beamEndY - beamStartY;
@@ -970,10 +964,10 @@ static void victory_draw(void) {
     };
     dl->AddConvexPolyFilled(beamBody, 4, IM_COL32(34, 139, 250, (int)(112.0f * alpha)));
     const ImVec2 beamCore[4] = {
-        ImVec2(beamStartX + 5.0f * u, beamStartY - 1.25f * u),
-        ImVec2(beamEndX - 7.0f * u, beamEndY - 1.25f * u),
-        ImVec2(beamEndX - 7.0f * u, beamEndY + 1.25f * u),
-        ImVec2(beamStartX + 5.0f * u, beamStartY + 1.25f * u)
+        ImVec2(beamStartX + 5.0f * u, beamStartY - 1.0f * u),
+        ImVec2(beamEndX - 7.0f * u, beamEndY - 1.0f * u),
+        ImVec2(beamEndX - 7.0f * u, beamEndY + 1.0f * u),
+        ImVec2(beamStartX + 5.0f * u, beamStartY + 1.0f * u)
     };
     dl->AddConvexPolyFilled(beamCore, 4, IM_COL32(139, 220, 255, (int)(226.0f * alpha)));
 
