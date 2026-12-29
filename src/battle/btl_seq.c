@@ -3,6 +3,7 @@
 #ifdef PORT
 extern void Port_TransformSelectorReset(void);
 extern int Port_Setting(const char *name, int def);
+extern int Port_GameplayModern(void);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
@@ -1417,16 +1418,23 @@ s32 BtlSeqReady_PreUpdate(BtlSeqWaitCtx *ctx) {
     return 2;
 }
 
-/* State 2 update: normal READY countdown, with an optional native Clash C presentation before FIGHT. */
+/* State 2 update: Remaster skips READY and its extra pause; original gameplay keeps the stock sequence. */
 s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
     switch (ctx->step) {
     case 0:
         if (Ramp_Step(&ctx->timer)) {
-            /* Ready is intentionally skipped; keep the original timing before Fight. */
+#ifdef PORT
+            if (Port_GameplayModern()) {
+                Battle_GetWork()->flags |= BATTLE_FLAG_READY;
+                Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
+                return 3;
+            }
+#endif
+            HudNotice_Show(0);
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
             Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
-            /* Ready is skipped, so proceed directly to the Fight state after the initial wait. */
-            return 3;
+            Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
+            ctx->step = 1;
         }
         break;
     case 1:
