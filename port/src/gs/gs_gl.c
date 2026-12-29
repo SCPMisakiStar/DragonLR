@@ -471,8 +471,7 @@ static int gso_init(void) {
     if (!((isEs && major >= 3) || (!isEs && (major > 3 || (major == 3 && minor >= 3))) ||
           SDL_GL_ExtensionSupported("GL_ARB_occlusion_query2") ||
           SDL_GL_ExtensionSupported("GL_EXT_occlusion_query_boolean"))) {
-        fprintf(stderr, "gpu-gl: occlusion probe unavailable (GL version/extension)
-");
+        fprintf(stderr, "gpu-gl: occlusion probe unavailable (GL version/extension)\n");
         return 0;
     }
     sGsoGen = (void (*)(GLsizei, GLuint *))SDL_GL_GetProcAddress("glGenQueries");
@@ -482,8 +481,7 @@ static int gso_init(void) {
     sGsoGet = (void (*)(GLuint, GLenum, GLuint *))SDL_GL_GetProcAddress("glGetQueryObjectuiv");
     if (sGsoGen == NULL || sGsoDelete == NULL || sGsoBegin == NULL ||
         sGsoEnd == NULL || sGsoGet == NULL) {
-        fprintf(stderr, "gpu-gl: occlusion probe unavailable (query entry points)
-");
+        fprintf(stderr, "gpu-gl: occlusion probe unavailable (query entry points)\n");
         return 0;
     }
     sGsoGen(GSO_SLOTS, sGsoQueries);
@@ -491,14 +489,12 @@ static int gso_init(void) {
         if (sGsoQueries[major] == 0) {
             sGsoDelete(GSO_SLOTS, sGsoQueries);
             memset(sGsoQueries, 0, sizeof(sGsoQueries));
-            fprintf(stderr, "gpu-gl: occlusion probe unavailable (query allocation)
-");
+            fprintf(stderr, "gpu-gl: occlusion probe unavailable (query allocation)\n");
             return 0;
         }
     }
     sGsoState = 1;
-    fprintf(stderr, "gpu-gl: occlusion probe on (measurement only, max %d queries/frame)
-", GSO_PER_FRAME);
+    fprintf(stderr, "gpu-gl: occlusion probe on (measurement only, max %d queries/frame)\n", GSO_PER_FRAME);
     return 1;
 }
 
@@ -516,8 +512,7 @@ static void gso_poll(void) {
         if (samples != 0) sGsoVisible++;
     }
     if (gGsFrame != 0 && gGsFrame % 120 == 0) {
-        fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled VU4 batches passed depth; draws were not skipped
-",
+        fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled VU4 batches passed depth; draws were not skipped\n",
                 sGsoVisible, sGsoCompleted);
         sGsoCompleted = sGsoVisible = 0;
     }
