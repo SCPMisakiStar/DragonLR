@@ -3910,7 +3910,10 @@ static void vk_frame_end(void) {
             stat[7]++;
             if (!lab_nodraw()) {
                 const uint32_t occKey = sPipes[d->pipeline].key;
-                const int occEligible = d->vu == 2 && d->strip && d->object_id != 0 &&
+                /* Rotate a 1/32 object sample each frame. This avoids spending all 64
+                   queries on the first objects in a scene and spreads coverage over frames. */
+                const int occSampled = (d->object_id & 31u) == (gGsFrame & 31u);
+                const int occEligible = occSampled && d->vu == 2 && d->strip && d->object_id != 0 &&
                     !d->object_unsafe && d->count >= 3 && d->native == 0 && !d->wall &&
                     (occKey & 0x3ffu) == 0 && ((occKey >> 10) & 3u) >= 2u &&
                     (occKey & (1u << 12)) != 0 && ((occKey >> 13) & 3u) == 2u &&
