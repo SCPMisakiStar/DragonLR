@@ -3019,7 +3019,7 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
 /* Two draws can be merged into one call when everything they need is the same. `scissor` is compared as
    four ints (the scissor a draw has recorded). */
 static int same_state(const GsDraw *a, const GsDraw *b) {
-    return !a->native && a->vu == b->vu && a->object_id == b->object_id && a->cell_token == b->cell_token && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
+    return !a->native && a->vu == b->vu && a->object_id == b->object_id && a->cell_token == b->cell_token && a->occlusion_proxy == b->occlusion_proxy && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
            memcmp(a->mode, b->mode, sizeof(a->mode)) == 0 && a->misc[0] == b->misc[0] && a->misc[1] == b->misc[1] &&
            a->misc[2] == b->misc[2] && a->misc[3] == b->misc[3] && a->blendc == b->blendc &&
            memcmp(a->rect, b->rect, sizeof(a->rect)) == 0 && memcmp(a->orig, b->orig, sizeof(a->orig)) == 0 &&
@@ -3613,7 +3613,7 @@ static uint32_t sVu4UnsafeObjectId;
 
 /* Vertex program 4 as a shader: one strip of stage geometry (see shaders/vu4.vert). Vertices: position, colour
    (0..255 floats), texture coordinates, 48 bytes; the screen matrix is VU memory 0..3. */
-static void gpu_draw_vu4_full(int ctx, uint32_t object_id, uint32_t cell_token, const float *vertices, uint32_t count, const float *consts) {
+static void gpu_draw_vu4_full(int ctx, uint32_t object_id, uint32_t cell_token, int occlusion_proxy, const float *vertices, uint32_t count, const float *consts) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
         return;
     }
@@ -3652,6 +3652,7 @@ static void gpu_draw_vu4_full(int ctx, uint32_t object_id, uint32_t cell_token, 
     d.object_id = object_id;
     d.object_unsafe = object_id != 0 && object_id == sVu4UnsafeObjectId;
     d.cell_token = cell_token;
+    d.occlusion_proxy = (uint8_t)(occlusion_proxy != 0);
     base = gsVuVertCount;
     d.first = base;
     d.count = count;
@@ -3738,7 +3739,7 @@ void GsGpu_DrawVu4Tagged(int ctx, uint32_t object_id, uint32_t cell_token, const
         return;
     }
     if (!gsStateCache) {
-        gpu_draw_vu4_full(ctx, object_id, cell_token, vertices, count, consts);
+        gpu_draw_vu4_full(ctx, object_id, cell_token, 0, vertices, count, consts);
         return;
     }
     vu4_cache_regs(ctx, reg);
@@ -3771,7 +3772,7 @@ void GsGpu_DrawVu4Tagged(int ctx, uint32_t object_id, uint32_t cell_token, const
         }
     }
     before = gsVuVertCount;
-    gpu_draw_vu4_full(ctx, object_id, vertices, count, consts);
+    gpu_draw_vu4_full(ctx, object_id, cell_token, 0, vertices, count, consts);
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (gsVuVertCount != before && last != NULL && last->vu == 2 && last->strip == 1 && !last->native &&
         !last->tex_is_target && last->first + last->count == gsVuVertCount) {
@@ -3787,6 +3788,98 @@ void GsGpu_DrawVu4Tagged(int ctx, uint32_t object_id, uint32_t cell_token, const
     } else {
         sV4Cache.valid = 0;
     }
+}
+
+
+/* Builds a closed world-space cube for one octree cell. The proxy uses the same VU4 screen matrix and GS depth
+   compare as the stage, but masks every colour channel and depth writes. */
+void GsGpu_DrawVu4Proxy(int ctx, uint32_t cell_token, const float *center_half, const float *camera_near, const float *consts) {
+    static const uint8_t face[6][4] = {
+        {0, 1, 2, 3}, {4, 6, 5, 7}, {0, 4, 1, 5},
+        {2, 3, 6, 7}, {0, 2, 4, 6}, {1, 5, 3, 7}
+    };
+    float corner[8][3], vertices[34 * 12];
+    float half, dx, dy, dz, nearZ, safe;
+    uint64_t oldPrim, oldTest, oldFrame, oldZbuf;
+    int f, k, out = 0;
+
+    if (GS_NO_PICTURE || ctx < 0 || ctx > 1 || cell_token == 0 || center_half == NULL ||
+        camera_near == NULL || consts == NULL || !GsGpu_Enabled()) {
+        return;
+    }
+    if (((gGs.test[ctx] >> 16) & 1u) == 0 || ((gGs.test[ctx] >> 17) & 3u) < 2u) {
+        return;
+    }
+    half = center_half[3];
+    if (!(half > 0.0f) || !(half == half)) {
+        return;
+    }
+    dx = fabsf(camera_near[0] - center_half[0]) - half;
+    dy = fabsf(camera_near[1] - center_half[1]) - half;
+    dz = fabsf(camera_near[2] - center_half[2]) - half;
+    if (dx < 0.0f) dx = 0.0f;
+    if (dy < 0.0f) dy = 0.0f;
+    if (dz < 0.0f) dz = 0.0f;
+    nearZ = camera_near[3] > 0.0f ? camera_near[3] : 0.3f;
+    safe = nearZ * 2.0f;
+    if (dx * dx + dy * dy + dz * dz <= safe * safe) {
+        return; /* camera inside / too close to the cube: keep the cell visible */
+    }
+
+    corner[0][0] = center_half[0] - half; corner[0][1] = center_half[1] - half; corner[0][2] = center_half[2] - half;
+    corner[1][0] = center_half[0] + half; corner[1][1] = center_half[1] - half; corner[1][2] = center_half[2] - half;
+    corner[2][0] = center_half[0] - half; corner[2][1] = center_half[1] + half; corner[2][2] = center_half[2] - half;
+    corner[3][0] = center_half[0] + half; corner[3][1] = center_half[1] + half; corner[3][2] = center_half[2] - half;
+    corner[4][0] = center_half[0] - half; corner[4][1] = center_half[1] - half; corner[4][2] = center_half[2] + half;
+    corner[5][0] = center_half[0] + half; corner[5][1] = center_half[1] - half; corner[5][2] = center_half[2] + half;
+    corner[6][0] = center_half[0] - half; corner[6][1] = center_half[1] + half; corner[6][2] = center_half[2] + half;
+    corner[7][0] = center_half[0] + half; corner[7][1] = center_half[1] + half; corner[7][2] = center_half[2] + half;
+
+    for (f = 0; f < 6; f++) {
+        if (f == 0) {
+            for (k = 0; k < 4; k++) {
+                uint8_t v = face[f][k];
+                float *dst = &vertices[out++ * 12];
+                dst[0] = corner[v][0]; dst[1] = corner[v][1]; dst[2] = corner[v][2]; dst[3] = 1.0f;
+                dst[4] = dst[5] = dst[6] = 0.0f; dst[7] = 255.0f;
+                dst[8] = dst[9] = dst[10] = 0.0f; dst[11] = 1.0f;
+            }
+        } else {
+            uint8_t ids[6] = {face[f - 1][3], face[f][0], face[f][0], face[f][1], face[f][2], face[f][3]};
+            for (k = 0; k < 6; k++) {
+                uint8_t v = ids[k];
+                float *dst = &vertices[out++ * 12];
+                dst[0] = corner[v][0]; dst[1] = corner[v][1]; dst[2] = corner[v][2]; dst[3] = 1.0f;
+                dst[4] = dst[5] = dst[6] = 0.0f; dst[7] = 255.0f;
+                dst[8] = dst[9] = dst[10] = 0.0f; dst[11] = 1.0f;
+            }
+        }
+    }
+    if (out != 34) {
+        return;
+    }
+
+    oldPrim = gGs.prim;
+    oldTest = gGs.test[ctx];
+    oldFrame = gGs.frame[ctx];
+    oldZbuf = gGs.zbuf[ctx];
+    gGs.prim &= ~(((uint64_t)1 << 4) | ((uint64_t)1 << 6));
+    gGs.test[ctx] &= ~0xFFFFull;
+    gGs.frame[ctx] |= 0xFFFFFFFF00000000ull;
+    gGs.zbuf[ctx] |= (uint64_t)1 << 32;
+    sV4Cache.valid = 0;
+    gpu_draw_vu4_full(ctx, 0, cell_token, 1, vertices, 34, consts);
+    gGs.prim = oldPrim;
+    gGs.test[ctx] = oldTest;
+    gGs.frame[ctx] = oldFrame;
+    gGs.zbuf[ctx] = oldZbuf;
+    sV4Cache.valid = 0;
+}
+
+int GsGpu_OcclusionProbeShouldSample(uint32_t cell_token) {
+    return cell_token != 0 && GsGpu_Enabled() &&
+           (Port_Setting("gpu_occlusion_probe", 0) != 0 || getenv("BT3_GL_OCCLUSION_PROBE") != NULL) &&
+           ((cell_token & 31u) == (gGsFrame & 31u));
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */

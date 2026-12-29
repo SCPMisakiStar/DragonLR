@@ -199,6 +199,35 @@ void Vu1Pkt_CallProg4(u32 chain) {
     Vu1Pkt_CallProg4Tagged(chain, 0);
 }
 
+/* Renderer-only marker after the opaque stage pass. The VIF MARK high bit distinguishes this
+   from a normal mesh token; two UNPACK quadwords carry the world-space cube and camera safety data.
+   Program 4's immediate intercepted MSCALF does not execute the VU program or use its stack. */
+void Vu1Pkt_DrawOcclusionProxy(u16 cellToken, f32 x, f32 y, f32 z, f32 half, f32 camX, f32 camY, f32 camZ, f32 nearZ) {
+    u32 *p;
+    if (cellToken == 0 || cellToken > 0x7FFFu) {
+        return;
+    }
+    p = Dma_Alloc(0x50);
+    p[0] = VU1_DMA_CNT | 4;
+    p[1] = 0;
+    p[2] = VU1_VIF_FLUSHE;
+    p[3] = 0x07000000u | (0x8000u | cellToken);
+    p[4] = VU1_VIF_UNPACK_V4_32(2, 0x3F0);
+    p[5] = p[6] = p[7] = VU1_VIF_NOP;
+    memcpy(&p[8], &x, sizeof(f32));
+    memcpy(&p[9], &y, sizeof(f32));
+    memcpy(&p[10], &z, sizeof(f32));
+    memcpy(&p[11], &half, sizeof(f32));
+    memcpy(&p[12], &camX, sizeof(f32));
+    memcpy(&p[13], &camY, sizeof(f32));
+    memcpy(&p[14], &camZ, sizeof(f32));
+    memcpy(&p[15], &nearZ, sizeof(f32));
+    p[16] = VU1_VIF_MSCALF(0);
+    p[17] = VU1_VIF_BASE(0x8D);
+    p[18] = VU1_VIF_OFFSET(0x1B4);
+    p[19] = VU1_VIF_NOP;
+}
+
 /* Program 4 setup: uploads the microprogram, the two camera matrices and the given matrix. */
 void Vu1Pkt_LoadProg4(void *mtx) {
     u32 *p;

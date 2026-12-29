@@ -828,6 +828,16 @@ static void vu1_call_inner(int addr) {
  
 /* Sample one in every sixteen calls so the per-program breakdown adds very little timing overhead. */
 void GsVu1_Call(int addr) {
+    if (addr >= 0 && sProgSize == 399 && (sVifMark & 0x8000u) != 0) {
+        uint16_t cellToken = sVifMark & 0x7FFFu;
+        const float *proxy = (const float *)&vu.mem[0x3F0 * 16];
+        sVifMark = 0;
+        sP4MeshToken = 0;
+        if (GsGpu_Enabled() && cellToken != 0) {
+            GsGpu_DrawVu4Proxy((int)((gGs.prim >> 9) & 1u), cellToken, proxy, proxy + 4, (const float *)vu.mem);
+        }
+        return;
+    }
     if (addr >= 0) {
         sP4MeshToken = sProgSize == 399 ? sVifMark : 0;
         sVifMark = 0;

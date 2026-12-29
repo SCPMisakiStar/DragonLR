@@ -16,8 +16,11 @@
 #include "sys/gfx.h"
 #include "sys/vu1_packet.h"
 #include "battle/stgm_a.h"
+#ifdef PORT
 #include <stdlib.h>
 #include <stdint.h>
+#include <math.h>
+#endif
 
 /* Offset table of the stage file (StgOfsTable in battle/stg_a.h). */
 typedef struct StgMOfsTable StgMOfsTable;
@@ -32,6 +35,10 @@ typedef struct StgMWork {
 typedef struct StgMView {
     /* 0x000 */ u8 unk0[0x100];
     /* 0x100 */ f32 mtx100[16]; /* the matrix VU1 program 4 is loaded with */
+    /* 0x140 */ u8 unk140[0xE0];
+    /* 0x220 */ Vec4 pos;       /* camera world position (View.pos) */
+    /* 0x230 */ u8 unk230[0x20];
+    /* 0x250 */ f32 nearZ;      /* view near plane */
 } StgMView;
 
 typedef struct StgMFrustum {
@@ -39,6 +46,9 @@ typedef struct StgMFrustum {
 } StgMFrustum; /* StgFrustum in battle/stg_a.h */
 
 extern int Port_Setting(const char *name, int def);
+#ifdef PORT
+extern s32 GsGpu_OcclusionProbeShouldSample(u16 cellToken);
+#endif
 
 extern BtlStageM *gBtlStage;
 extern StgMOfsTable *gStgAnimTable;
@@ -202,6 +212,7 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
     }
 }
 
+#ifdef PORT
 /* Map MAIN meshes to their owning octree cell. A mesh referenced by more than one cell is
    deliberately left untagged: the occlusion result would otherwise be ambiguous. */
 typedef struct StgMOccEntry {
@@ -264,7 +275,7 @@ static void stgm_occ_assign_cell(StgMCell *cell, u32 *nextToken) {
                 continue;
             }
             if (token == 0) {
-                if (*nextToken >= 0xFFFFu) {
+                if (*nextToken >= 0x7FFFu) {
                     continue;
                 }
                 token = (u16)++(*nextToken);
@@ -369,6 +380,77 @@ static u16 stgm_occ_cell_token(StgMMesh *mesh) {
     return entry != NULL && !entry->duplicate && !entry->ambiguous ? entry->cellToken : 0;
 }
 
+static void stgm_occ_emit_proxies(StgMCell *cell, const StgMView *view) {
+    u16 token;
+    f32 half;
+    s32 i, j, k;
+    if (cell == NULL || cell->vis == 2) {
+        return;
+    }
+    token = 0;
+    for (i = 0; i < cell->partCount && token == 0; i++) {
+        StgMPart *part = cell->parts != NULL ? cell->parts[i] : NULL;
+        if (part == NULL || !(part->flags & 1) ||
+            (part->node != NULL && (part->node->keyCount != 0 || part->node->body >= 0)) ||
+            part->meshes == NULL) {
+            continue;
+        }
+        for (j = 0; j < part->count; j++) {
+            StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
+            if (entry != NULL && !entry->duplicate && !entry->ambiguous &&
+                entry->cell == cell && entry->cellToken != 0) {
+                token = entry->cellToken;
+                break;
+            }
+        }
+    }
+    if (token != 0 && cell->depth >= 0 && cell->depth < 31 &&
+        GsGpu_OcclusionProbeShouldSample(token)) {
+        half = (gBtlStage->size + gBtlStage->size) / (f32)(1u << cell->depth);
+        for (i = 0; i < cell->partCount; i++) {
+            StgMPart *part = cell->parts != NULL ? cell->parts[i] : NULL;
+            s32 mapped = 0;
+            f32 radius, extent;
+            if (part == NULL || !(part->flags & 1) ||
+                (part->node != NULL && (part->node->keyCount != 0 || part->node->body >= 0)) ||
+                part->meshes == NULL) {
+                continue;
+            }
+            for (j = 0; j < part->count; j++) {
+                StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
+                if (entry != NULL && !entry->duplicate && !entry->ambiguous &&
+                    entry->cell == cell && entry->cellToken == token) {
+                    mapped = 1;
+                    break;
+                }
+            }
+            if (!mapped) {
+                continue;
+            }
+            radius = part->radius > 0.0f ? part->radius : 0.0f;
+            extent = fabsf(part->x - cell->x) + radius;
+            if (extent > half) half = extent;
+            extent = fabsf(part->y - cell->y) + radius;
+            if (extent > half) half = extent;
+            extent = fabsf(part->z - cell->z) + radius;
+            if (extent > half) half = extent;
+        }
+        half = half * 1.05f + 1.0f;
+        Vu1Pkt_DrawOcclusionProxy(token, cell->x, cell->y, cell->z, half,
+                                  view->pos.x, view->pos.y, view->pos.z, view->nearZ);
+    }
+    for (k = 0; k < 2; k++) {
+        for (j = 0; j < 2; j++) {
+            for (i = 0; i < 2; i++) {
+                if (cell->child[k][j][i] != NULL) {
+                    stgm_occ_emit_proxies(cell->child[k][j][i], view);
+                }
+            }
+        }
+    }
+}
+#endif /* PORT */
+
 /* Builds the visibility table for one view: the culling tree, the always-drawn parts, then the debris. */
 void StgModel_Cull(void *view) {
     StgMFrustum fr;
@@ -385,7 +467,9 @@ void StgModel_Cull(void *view) {
     tbl = gBtlStage->vis;
     list = gBtlStage->always;
     root = gBtlStage->root;
+#ifdef PORT
     stgm_occ_registry_build();
+#endif
     memset(tbl, 0, gBtlStage->visSize);
     if (gBtlStage->flags & 1) {
         return;
@@ -530,6 +614,9 @@ void StgModel_Draw(void *view) {
     s32 k;
     s32 quality;
     u32 chain;
+#ifdef PORT
+    u32 mainDrawCount = 0;
+#endif
 
     if (Battle_GetWork()->flags & 0x2000) {
         return;
@@ -628,11 +715,21 @@ void StgModel_Draw(void *view) {
                     prog = mesh[j].prog;
                 }
                 if (mesh[j].prog == 0) {
+#ifdef PORT
                     Vu1Pkt_CallProg4Tagged(chain, stgm_occ_cell_token(&mesh[j]));
+                    mainDrawCount++;
+#else
+                    Vu1Pkt_CallProg4(chain);
+#endif
                 }
             }
         }
     }
+#ifdef PORT
+    if (mainDrawCount != 0) {
+        stgm_occ_emit_proxies(gBtlStage->root, (const StgMView *)view);
+    }
+#endif
 
     if (quality >= 50) {
         StgModel_DrawAnims();

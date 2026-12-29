@@ -76,6 +76,7 @@ u32 *Vu1Pkt_CallProg2(u32 obj);
 u32 *Vu1Pkt_LoadProg2(s32 alt);
 void Vu1Pkt_CallProg4(u32 chain);
 void Vu1Pkt_CallProg4Tagged(u32 chain, u16 mark);
+void Vu1Pkt_DrawOcclusionProxy(u16 cellToken, f32 x, f32 y, f32 z, f32 half, f32 camX, f32 camY, f32 camZ, f32 nearZ);
 void Vu1Pkt_LoadProg4(void *mtx);
 void Vu1Pkt_CallProg5(u32 chain, void *mtx);
 void Vu1Pkt_LoadProg5(void *mtx);
