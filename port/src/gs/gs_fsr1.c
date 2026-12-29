@@ -1,4 +1,5 @@
 #define A_CPU 1
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 #include "fsr1/ffx_a.h"
