@@ -886,18 +886,58 @@ static void victory_draw(void) {
     dl->AddConvexPolyFilled(panel, 4, IM_COL32(4, 14, 34, (int)(202.0f * alpha)));
     dl->AddPolyline(panel, 4, IM_COL32(48, 153, 226, (int)(110.0f * alpha)), ImDrawFlags_Closed, 1.0f * u);
 
-    /* Fine diagonal grain and sparse blue flecks give the plate a restrained textured finish. */
-    for (int i = 0; i < 34; ++i) {
-        const float x = left + (float)i * width / 34.0f;
-        dl->AddLine(ImVec2(x, top + 5.0f * u), ImVec2(x - 48.0f * u, bottom - 5.0f * u),
-                    IM_COL32(45, 91, 132, (int)(24.0f * alpha)), 0.7f * u);
-    }
-    for (int i = 0; i < 42; ++i) {
+    /* Layered translucent blue washes create depth without hiding the game behind the banner. */
+    const ImVec2 upperWash[4] = {
+        ImVec2(left + slant * 1.35f, top + 4.0f * u),
+        ImVec2(right - 5.0f * u, top + 2.0f * u),
+        ImVec2(right - slant * 0.80f, top + height * 0.43f),
+        ImVec2(left + width * 0.34f, top + height * 0.35f)
+    };
+    dl->AddConvexPolyFilled(upperWash, 4, IM_COL32(20, 91, 151, (int)(34.0f * alpha)));
+    const ImVec2 lowerWash[4] = {
+        ImVec2(left + width * 0.08f, top + height * 0.64f),
+        ImVec2(right - slant * 0.90f, top + height * 0.57f),
+        ImVec2(right - slant * 1.10f, bottom - 3.0f * u),
+        ImVec2(left + 3.0f * u, bottom - 2.0f * u)
+    };
+    dl->AddConvexPolyFilled(lowerWash, 4, IM_COL32(8, 48, 91, (int)(42.0f * alpha)));
+
+    /* Fine diagonal grain is deliberately irregular in brightness and spacing. */
+    for (int i = 0; i < 46; ++i) {
         const unsigned h = (unsigned)(i * 1664525u + 1013904223u);
         const float x = left + (float)(h % 997u) / 997.0f * width;
-        const float y = top + (float)((h >> 10) % 991u) / 991.0f * height;
-        const float r = (0.7f + (float)(h % 4u) * 0.25f) * u;
-        dl->AddCircleFilled(ImVec2(x, y), r, IM_COL32(90, 183, 242, (int)(55.0f * alpha)), 4);
+        const float y0 = top + (float)((h >> 9) % 701u) / 701.0f * height * 0.18f;
+        const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
+        dl->AddLine(ImVec2(x, top + y0), ImVec2(x - length * 0.48f, top + y0 + length),
+                    IM_COL32(62, 133, 184, (int)((10.0f + (float)(h % 19u)) * alpha)), 0.55f * u);
+    }
+
+    /* Blue luminous dust: clustered, multi-sized specks with soft halos and occasional short glints. */
+    unsigned dustSeed = 0x6D2B79F5u;
+    for (int i = 0; i < 148; ++i) {
+        dustSeed = dustSeed * 1664525u + 1013904223u;
+        const unsigned hx = dustSeed;
+        dustSeed = dustSeed * 1664525u + 1013904223u;
+        const unsigned hy = dustSeed;
+        dustSeed = dustSeed * 1664525u + 1013904223u;
+        const unsigned hv = dustSeed;
+        const float v = (float)(hy & 0xFFFFu) / 65535.0f;
+        const float leftEdge = left + slant * (1.0f - v) + 3.0f * u;
+        const float rightEdge = right - slant * v - 3.0f * u;
+        const float x = leftEdge + (float)(hx & 0xFFFFu) / 65535.0f * (rightEdge - leftEdge);
+        const float y = top + v * height;
+        const float cluster = 0.58f + 0.42f * (0.5f + 0.5f * sinf((x - left) * 0.031f + v * 9.0f));
+        const float radius = (0.45f + (float)(hv & 7u) * 0.19f) * u;
+        const int strength = (int)((24.0f + (float)((hv >> 5) & 63u)) * cluster * alpha);
+        if ((hv & 3u) == 0u) {
+            dl->AddCircleFilled(ImVec2(x, y), radius * 2.8f, IM_COL32(35, 139, 220, strength / 5), 8);
+        }
+        dl->AddCircleFilled(ImVec2(x, y), radius, IM_COL32(105, 194, 246, strength), 6);
+        if ((hv & 15u) == 1u) {
+            const float glint = (2.0f + (float)((hv >> 12) & 7u)) * u;
+            dl->AddLine(ImVec2(x - glint, y + glint * 0.25f), ImVec2(x + glint, y - glint * 0.25f),
+                        IM_COL32(133, 211, 255, strength / 2), 0.65f * u);
+        }
     }
 
     /* The light streak is part of the same group and travels from the left edge into the word. */
