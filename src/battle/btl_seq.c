@@ -4,6 +4,7 @@
 extern void Port_TransformSelectorReset(void);
 extern int Port_Setting(const char *name, int def);
 extern int Port_GameplayModern(void);
+extern void ModernHud_SetVictoryVisible(int visible);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
@@ -1017,6 +1018,11 @@ s32 BtlSeqWinTalk_Setup(BtlSeqTalkCtx *ctx) {
             }
         }
         HudNotice_Show(6);
+#ifdef PORT
+        if (Port_GameplayModern()) {
+            ModernHud_SetVictoryVisible(1);
+        }
+#endif
     } else {
         ctx->side[0] = loser;
         if (BtlCharApi_HasMemberUnk70(loser)) {
@@ -1123,6 +1129,9 @@ done:
 
 /* State 5 exit: stops the talk (not in mode 1). */
 s32 BtlSeqWinTalk_Exit(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    ModernHud_SetVictoryVisible(0);
+#endif
     if (Battle_GetMode() != 1) {
         BtlSeq_StopTalk();
     }
