@@ -630,6 +630,122 @@ static int tex_format_supported(int format) {
     return 0;
 }
 
+/* DXT is optional in GLES. Decode unsupported S3TC levels on CPU so texture packs
+   remain usable on mobile GPUs whose drivers expose no DXT extension. */
+static uint16_t dxt_u16(const uint8_t *p) {
+    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
+static uint32_t dxt_u32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static void dxt_color(uint16_t c, uint8_t *p) {
+    p[0] = (uint8_t)((((c >> 11) & 31) * 255 + 15) / 31);
+    p[1] = (uint8_t)((((c >> 5) & 63) * 255 + 31) / 63);
+    p[2] = (uint8_t)(((c & 31) * 255 + 15) / 31);
+    p[3] = 255;
+}
+static void dxt_mix(uint8_t *out, const uint8_t *a, const uint8_t *b, unsigned wa, unsigned wb, unsigned div) {
+    unsigned k;
+    for (k = 0; k < 3; k++) out[k] = (uint8_t)((a[k] * wa + b[k] * wb + div / 2) / div);
+    out[3] = 255;
+}
+static uint8_t *dxt_decode_rgba(const void *source, uint32_t w, uint32_t h, int format, uint32_t bytes) {
+    const uint8_t *src = (const uint8_t *)source;
+    uint32_t blockBytes = format == GS_TEXFMT_BC1 ? 8u : 16u;
+    uint64_t need = (uint64_t)((w + 3u) / 4u) * ((h + 3u) / 4u) * blockBytes;
+    uint64_t outBytes = (uint64_t)w * h * 4u;
+    uint8_t *out;
+    uint32_t by, bx;
+    if (source == NULL || w == 0 || h == 0 || need > bytes || outBytes > SIZE_MAX) return NULL;
+    out = (uint8_t *)malloc((size_t)outBytes);
+    if (out == NULL) return NULL;
+    for (by = 0; by < h; by += 4) {
+        for (bx = 0; bx < w; bx += 4) {
+            uint8_t colors[4][4];
+            uint16_t c0, c1;
+            uint32_t indices, row, col;
+            const uint8_t *block = src;
+            uint64_t alphaBits = 0;
+            uint8_t alphaTable[8] = {0};
+            if (format == GS_TEXFMT_BC1) {
+                c0 = dxt_u16(block); c1 = dxt_u16(block + 2); indices = dxt_u32(block + 4);
+                block += 8;
+            } else {
+                c0 = dxt_u16(block + (format == GS_TEXFMT_BC2 ? 8 : 8));
+                c1 = dxt_u16(block + 10);
+                indices = dxt_u32(block + 12);
+            }
+            dxt_color(c0, colors[0]); dxt_color(c1, colors[1]);
+            if (format != GS_TEXFMT_BC1 || c0 > c1) {
+                dxt_mix(colors[2], colors[0], colors[1], 2, 1, 3);
+                dxt_mix(colors[3], colors[0], colors[1], 1, 2, 3);
+            } else {
+                dxt_mix(colors[2], colors[0], colors[1], 1, 1, 2);
+                memset(colors[3], 0, 4);
+            }
+            if (format == GS_TEXFMT_BC2) {
+                unsigned i;
+                alphaBits = 0;
+                for (i = 0; i < 8; i++) alphaBits |= (uint64_t)block[i] << (i * 8);
+            } else if (format == GS_TEXFMT_BC3) {
+                unsigned i;
+                uint64_t ai = 0;
+                alphaTable[0] = block[0]; alphaTable[1] = block[1];
+                if (alphaTable[0] > alphaTable[1]) {
+                    for (i = 1; i <= 6; i++)
+                        alphaTable[i + 1] = (uint8_t)(((7 - i) * alphaTable[0] + i * alphaTable[1] + 3) / 7);
+                } else {
+                    for (i = 1; i <= 4; i++)
+                        alphaTable[i + 1] = (uint8_t)(((5 - i) * alphaTable[0] + i * alphaTable[1] + 2) / 5);
+                    alphaTable[6] = 0; alphaTable[7] = 255;
+                }
+                for (i = 0; i < 6; i++) ai |= (uint64_t)block[2 + i] << (i * 8);
+                alphaBits = ai;
+            }
+            for (row = 0; row < 4; row++) for (col = 0; col < 4; col++) {
+                uint32_t x = bx + col, y = by + row, ci = (indices >> (2 * (row * 4 + col))) & 3u;
+                uint8_t *dst;
+                if (x >= w || y >= h) continue;
+                dst = out + ((size_t)y * w + x) * 4;
+                memcpy(dst, colors[ci], 4);
+                if (format == GS_TEXFMT_BC2) {
+                    unsigned ai = (unsigned)((alphaBits >> (4 * (row * 4 + col))) & 15u);
+                    dst[3] = (uint8_t)(ai * 17);
+                } else if (format == GS_TEXFMT_BC3) {
+                    unsigned ai = (unsigned)((alphaBits >> (3 * (row * 4 + col))) & 7u);
+                    dst[3] = alphaTable[ai];
+                }
+            }
+            src += blockBytes;
+        }
+    }
+    return out;
+}
+static int sDxtFallbackLogged[4];
+static int gl_tex_upload_level(GLuint texture, int level, uint32_t w, uint32_t h,
+                               int format, const void *px, uint32_t bytes) {
+    if (format != GS_TEXFMT_RGBA8 && !tex_format_supported(format)) {
+        uint8_t *rgba = dxt_decode_rgba(px, w, h, format, bytes);
+        if (rgba == NULL) return 0;
+        if (!sDxtFallbackLogged[format & 3]) {
+            fprintf(stderr, "bt3: gl: DXT%d unsupported; decoding texture levels to RGBA8 on CPU\n",
+                    format == GS_TEXFMT_BC1 ? 1 : format == GS_TEXFMT_BC2 ? 3 : 5);
+            sDxtFallbackLogged[format & 3] = 1;
+        }
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        free(rgba);
+        return glGetError() == GL_NO_ERROR;
+    }
+    if (format == GS_TEXFMT_RGBA8) {
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    } else {
+        GLenum ifmt = format == GS_TEXFMT_BC1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT :
+                      format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+        glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
+    }
+    return glGetError() == GL_NO_ERROR;
+}
+
 /* Makes a texture; its levels come with tex_upload. GL_TEXTURE_MAX_LEVEL bounds the chain so that a mipmapped
    replacement is complete even if the pack's chain stops short of 1x1. */
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
@@ -692,15 +808,11 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
     if (diag) {
         bindErrors = gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
     }
-    if (format == GS_TEXFMT_RGBA8) {
-        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    } else {
-        GLenum ifmt = format == GS_TEXFMT_BC1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT :
-                      format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
-        glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
+    if (!gl_tex_upload_level(t, level, w, h, format, px, bytes)) {
+        uploadErrors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+        if (uploadErrors == 0) uploadErrors = 1;
     }
     if (diag) {
-        uploadErrors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
         errors = bindErrors + uploadErrors;
         gl_tex_upload_count(errors != 0);
     }
@@ -719,15 +831,11 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     if (diag) errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
-    if (format == GS_TEXFMT_RGBA8) {
-        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    } else {
-        GLenum ifmt = format == GS_TEXFMT_BC1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT :
-                      format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
-        glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
+    if (!gl_tex_upload_level(t, level, w, h, format, px, bytes)) {
+        unsigned uploadErrors = gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
+        errors += uploadErrors != 0 ? uploadErrors : 1;
     }
     if (diag) {
-        errors += gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
         gl_tex_upload_count(errors != 0);
     }
     /* Borrowed pack pixels remain owned by TexPack; OpenGL has consumed them synchronously. */
