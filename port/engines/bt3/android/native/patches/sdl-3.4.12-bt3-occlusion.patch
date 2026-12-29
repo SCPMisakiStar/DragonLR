@@ -53,7 +53,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    VulkanCommandBuffer *commandBuffer;
 +    VulkanRenderer *renderer;
 +
-+    if (renderPass == NULL || !renderPass->in_progress || renderPass->command_buffer == NULL) {
++    if (renderPass == NULL || renderPass->command_buffer == NULL) {
 +        return;
 +    }
 +    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
