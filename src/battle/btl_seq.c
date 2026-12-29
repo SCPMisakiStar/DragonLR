@@ -1422,7 +1422,7 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
     switch (ctx->step) {
     case 0:
         if (Ramp_Step(&ctx->timer)) {
-            HudNotice_Show(0);
+            /* Ready is intentionally skipped; keep the original timing before Fight. */
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
             Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
             Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
