@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <atomic>
 #include "imgui.h"
 #include "imgui_internal.h" // (ShadeVertsLinearColorGradientKeepAlpha)
 #include "fight_panels.h"
@@ -34,6 +35,7 @@
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
+extern "C" void ModernHud_SetVictoryVisible(int visible);
 extern "C" unsigned PortPanels_ReadFailures(void);
 extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" int Mods_HudHidden(void); // gs/mods.c: script HUD pieces being replaced this blank
@@ -835,8 +837,96 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
     }
 }
 
+
+static std::atomic<int> sVictoryVisible{0};
+
+extern "C" void ModernHud_SetVictoryVisible(int visible) {
+    sVictoryVisible.store(visible != 0 ? 1 : 0, std::memory_order_relaxed);
+}
+
+/* The victory card is one anchored composition: dark textured plate, cyan beam and the Win lettering. */
+static void victory_draw(void) {
+    static bool wasVisible = false;
+    static double shownAt = 0.0;
+    const bool visible = sVictoryVisible.load(std::memory_order_relaxed) != 0 && Port_GameplayModern() != 0;
+    if (!visible || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        wasVisible = false;
+        return;
+    }
+
+    const double now = ImGui::GetTime();
+    if (!wasVisible) {
+        shownAt = now;
+        wasVisible = true;
+    }
+    const float u = (float)gUiPresentH / kRefH;
+    const float fade = (float)fmin(1.0, (now - shownAt) / 0.42);
+    const float pulse = 0.88f + 0.12f * (float)(0.5 + 0.5 * sin((now - shownAt) * 3.2));
+    const float alpha = fade * pulse;
+    const float right = (float)(gUiPresentX + gUiPresentW) - 24.0f * u;
+    const float bottom = (float)(gUiPresentY + gUiPresentH) - 28.0f * u;
+    const float width = 500.0f * u;
+    const float height = 188.0f * u;
+    const float left = right - width;
+    const float top = bottom - height;
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
+                     ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
+
+    const ImU32 darkA = IM_COL32(3, 9, 24, (int)(218.0f * alpha));
+    const ImU32 darkB = IM_COL32(5, 19, 43, (int)(178.0f * alpha));
+    dl->AddRectFilledMultiColor(ImVec2(left, top), ImVec2(right, bottom),
+                                darkA, darkB, IM_COL32(2, 7, 18, (int)(226.0f * alpha)),
+                                IM_COL32(2, 8, 20, (int)(226.0f * alpha)));
+    dl->AddRect(ImVec2(left, top), ImVec2(right, bottom),
+                IM_COL32(48, 153, 226, (int)(110.0f * alpha)), 2.0f * u, 0, 1.0f * u);
+
+    /* Fine diagonal grain and sparse blue flecks give the plate a restrained textured finish. */
+    for (int i = 0; i < 34; ++i) {
+        const float x = left + (float)i * width / 34.0f;
+        dl->AddLine(ImVec2(x, top + 5.0f * u), ImVec2(x - 48.0f * u, bottom - 5.0f * u),
+                    IM_COL32(45, 91, 132, (int)(24.0f * alpha)), 0.7f * u);
+    }
+    for (int i = 0; i < 42; ++i) {
+        const unsigned h = (unsigned)(i * 1664525u + 1013904223u);
+        const float x = left + (float)(h % 997u) / 997.0f * width;
+        const float y = top + (float)((h >> 10) % 991u) / 991.0f * height;
+        const float r = (0.7f + (float)(h % 4u) * 0.25f) * u;
+        dl->AddCircleFilled(ImVec2(x, y), r, IM_COL32(90, 183, 242, (int)(55.0f * alpha)), 4);
+    }
+
+    /* The light streak is part of the same group and travels from the left edge into the word. */
+    const float beamY = top + height * 0.59f;
+    dl->AddRectFilled(ImVec2(left - 4.0f * u, beamY - 17.0f * u), ImVec2(right, beamY + 17.0f * u),
+                      IM_COL32(24, 113, 221, (int)(35.0f * alpha)));
+    dl->AddRectFilledMultiColor(ImVec2(left, beamY - 5.0f * u), ImVec2(right, beamY + 5.0f * u),
+                                IM_COL32(22, 105, 220, 0), IM_COL32(49, 172, 255, (int)(220.0f * alpha)),
+                                IM_COL32(7, 83, 192, (int)(170.0f * alpha)), IM_COL32(18, 116, 239, 0));
+    dl->AddLine(ImVec2(left + 12.0f * u, beamY), ImVec2(right - 8.0f * u, beamY),
+                IM_COL32(143, 220, 255, (int)(235.0f * alpha)), 1.6f * u);
+    dl->AddCircleFilled(ImVec2(right - 82.0f * u, beamY), 8.0f * u,
+                        IM_COL32(105, 205, 255, (int)(125.0f * alpha)), 16);
+
+    ImFont *font = game_font();
+    if (font == NULL) {
+        font = ImGui::GetFont();
+    }
+    const char *word = "Win";
+    const float fontSize = 112.0f * u;
+    const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, word);
+    const ImVec2 at(right - 28.0f * u - textSize.x, top + 17.0f * u);
+    for (int i = 0; i < 12; ++i) {
+        const float angle = (float)i * 0.5235988f;
+        dl->AddText(font, fontSize, ImVec2(at.x + cosf(angle) * 2.0f * u, at.y + sinf(angle) * 2.0f * u),
+                    IM_COL32(2, 19, 49, (int)(230.0f * alpha)), word);
+    }
+    dl->AddText(font, fontSize, at, IM_COL32(104, 204, 255, (int)(255.0f * alpha)), word);
+    dl->PopClipRect();
+}
+
 void ModernHud_Draw(void) {
     load();
+    victory_draw();
     const int hudVisibility = Hud_GetModernVisibility();
     // A script HUD replacing gauges, timer, combo or team UI takes priority over the native Modern HUD.
     // Do not use Mods_HudActive(): unrelated Lua overlays may draw without replacing the HUD.
