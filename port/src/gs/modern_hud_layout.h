@@ -526,24 +526,36 @@ struct Painter {
         if (inK > 0.0f) {
             A = keep * inK;
             const float slide = (1.0f - inK) * -40.0f; /* (slides in from its edge, and out back to it) */
-            const Rgba d0 = rgba(5, 12, 32, 0.7f), d1 = rgba(5, 12, 32, 0);
-            const float a[2] = {v.X(x0 + 14 + slide), v.Y(y0)}, b[2] = {v.X(x0 + 236 + slide), v.Y(y0)}, c[2] = {v.X(x0 + 222 + slide), v.Y(y0 + 86)}, d[2] = {v.X(x0 + slide), v.Y(y0 + 86)};
-            plate(a, b, c, d, d0, d1, d1, d0);
-            const Rgba cy = rgba(150, 235, 255, 0.95f);
-            const float e[2] = {v.X(x0 + 20 + slide), v.Y(y0)}, f2[2] = {v.X(x0 + 6 + slide), v.Y(y0 + 86)};
-            plate(a, e, f2, d, cy, cy, cy, cy);
-            const float pop = 1.0f + 0.22f * (1.0f - clamp01((float)((now - an.popAt) / 0.18)));
+            const float pop = 1.0f + 0.18f * (1.0f - clamp01((float)((now - an.popAt) / 0.18)));
             char num[16];
             snprintf(num, sizeof(num), "%d", an.hits > 999 ? 999 : an.hits);
-            text_fx(v, num, x0 + 26 + slide, y0 + 54, 62.0f * pop, rgba(255, 246, 200, 1), rgba(255, 178, 30, 1), rgba(40, 14, 4, 0.95f), 0.07f, false);
-            text_fx(v, wordHits, 8, y0 + 52, 22.0f, rgba(255, 255, 255, 1), rgba(255, 210, 122, 1), rgba(40, 14, 4, 0.95f), 0.0f, true);
+            /* Compact two-line counter: metallic hits, a galaxy-like divider, then damage only. */
+            text_fx(v, num, x0 + 24 + slide, y0 + 38, 43.0f * pop, rgba(245, 247, 255, 1), rgba(132, 145, 174, 1), rgba(8, 12, 30, 0.95f), 0.055f, false);
+            text_fx(v, wordHits, 7, y0 + 35, 19.0f, rgba(245, 248, 255, 1), rgba(174, 190, 220, 1), rgba(8, 12, 30, 0.95f), 0.045f, true);
+
+            const float lineY = v.Y(y0 + 48);
+            const float lineL = v.X(x0 + slide), lineR = v.X(x0 + 232 + slide);
+            const float line[4] = {lineL, lineY, lineR, lineY};
+            s.path(line, 2, rgba(45, 83, 160, 0.52f), 5.0f * u, false);
+            s.path(line, 2, rgba(105, 157, 255, 0.9f), 2.2f * u, false);
+            s.path(line, 2, rgba(238, 244, 255, 0.98f), 0.8f * u, false);
+            const float flareX = v.X(x0 + 116 + slide);
+            s.glow(flareX, lineY, 17.0f * u, rgba(185, 218, 255, 0.85f), rgba(100, 125, 255, 0.0f));
+            s.disc(flareX, lineY, 2.2f * u, rgba(255, 255, 255, 0.98f));
+
             if (an.dmgTo > 0.0f) {
                 int dmg = (int)floorf(shown_damage(an, now) + 0.5f);
                 dmg = dmg > 99999 ? 99999 : dmg;
                 char t[24];
                 damage_text(t, sizeof(t), dmg, dot);
-                text_fx(v, t, x0 + 30 + slide, y0 + 80, 24.0f, rgba(255, 255, 255, 1), rgba(169, 226, 255, 1), rgba(4, 10, 28, 0.95f), 0.0f, false);
-                text_fx(v, wordDamage, 8, y0 + 79, 15.0f, rgba(207, 232, 255, 1), rgba(143, 184, 232, 1), rgba(4, 10, 28, 0.95f), 0.0f, true);
+                TextOpts damageOpts;
+                damageOpts.grad = true;
+                damageOpts.bottom = rgba(125, 145, 180, 1);
+                damageOpts.outline = rgba(5, 9, 24, 0.98f);
+                damageOpts.outlineSize = 2.0f * u;
+                damageOpts.lean = 0.10f;
+                damageOpts.baseline = true;
+                s.text(v.X(x0 + 116 + slide), v.Y(y0 + 82), t, 34.0f * u, rgba(246, 248, 255, 1), 1, damageOpts);
             }
         }
         if (msgOn) { /* the event banner: in 0.1 s, held 1.2 s, out 0.1 s (as the game's) */
