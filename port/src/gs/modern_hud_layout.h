@@ -538,8 +538,8 @@ struct Painter {
             const float lineY = v.Y(y0 + 48);
             const float lineL = x0 + slide + 41.0f, lineW = 150.0f;
             const float phase = (float)now;
-            for (int i = 0; i <= 18; ++i) {
-                const float t = (float)i / 18.0f;
+            for (int i = 0; i <= 26; ++i) {
+                const float t = (float)i / 26.0f;
                 const float x = lineL + lineW * t;
                 const float wave = sinf(t * 17.0f + phase * 0.72f) * 3.0f
                                  + sinf(t * 31.0f - phase * 0.43f) * 1.6f;
@@ -548,13 +548,20 @@ struct Painter {
                 const float envelope = 0.55f + 0.45f * sinf(t * 3.1415926f);
                 const float pulse = 0.82f + 0.18f * sinf(phase * 1.8f + t * 13.0f);
                 const float cloud = envelope * pulse;
-                const float radius = (13.0f + 5.0f * (0.5f + 0.5f * sinf(t * 23.0f + 1.0f))) * u;
+                const float radius = (14.0f + 6.0f * (0.5f + 0.5f * sinf(t * 23.0f + 1.0f))) * u;
                 s.glow(px, y, radius * 1.65f,
-                       rgba(65, 55, 190, 0.195f * cloud), rgba(35, 20, 105, 0.0f));
+                       rgba(65, 55, 190, 0.26f * cloud), rgba(35, 20, 105, 0.0f));
                 s.glow(px, y, radius,
-                       rgba(80, 145, 255, 0.315f * cloud), rgba(90, 55, 205, 0.0f));
+                       rgba(80, 145, 255, 0.42f * cloud), rgba(90, 55, 205, 0.0f));
                 s.glow(px, y, radius * 0.48f,
-                       rgba(155, 205, 255, 0.36f * cloud), rgba(125, 105, 245, 0.0f));
+                       rgba(155, 205, 255, 0.48f * cloud), rgba(125, 105, 245, 0.0f));
+                /* Secondary offset wisps add depth without widening the divider. */
+                const float wisp = 0.5f + 0.5f * sinf(t * 39.0f - phase * 0.91f);
+                s.glow(v.X(x + 1.8f * sinf(phase + t * 8.0f)),
+                       v.Y(y0 + 48.0f + wave + (wisp - 0.5f) * 8.0f),
+                       radius * (0.72f + 0.22f * wisp),
+                       rgba(105, 85, 235, 0.22f * cloud),
+                       rgba(55, 35, 155, 0.0f));
             }
             /* A thin, broken-looking core prevents the cloud from reading as a bar. */
             for (int i = 0; i < 13; ++i) {
@@ -601,7 +608,7 @@ struct Painter {
                 damageOpts.outlineSize = 2.0f * u;
                 damageOpts.lean = 0.10f;
                 damageOpts.baseline = true;
-                s.text(v.X(x0 + 116 + slide), v.Y(y0 + 82), t, 55.0f * u, rgba(246, 248, 255, 1), 1, damageOpts);
+                s.text(v.X(x0 + 116 + slide), v.Y(y0 + 82), t, 50.0f * u, rgba(246, 248, 255, 1), 1, damageOpts);
             }
         }
         if (msgOn) { /* the event banner: in 0.1 s, held 1.2 s, out 0.1 s (as the game's) */
@@ -656,7 +663,7 @@ struct Painter {
         View v = view(right);
         const float baseU = u;
         if (!gauges) {
-            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale * 1.08f; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth * 1.08f, offsets.comboHeight * 1.08f), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -997,7 +1004,7 @@ struct Painter {
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
         }
         if (stats) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; set_tint(offsets.statsColor); draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU, offsets.statsWidth, offsets.statsHeight), f, an, dt); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
-        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale * 1.08f; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth * 1.08f, offsets.comboHeight * 1.08f), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
     }
 };
 
