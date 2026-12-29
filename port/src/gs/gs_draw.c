@@ -2506,7 +2506,8 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     /* VU4 is the stage's static geometry. Cull only opaque draws that both test and write depth:
        depth-disabled / ALWAYS-depth passes can contain overlays or two-sided surfaces. Fighters,
        sprites, effects, shadows and blended layers keep both sides. */
-    if (vu == 2 && zte && (ztst == 2 || ztst == 3) && zwrite &&
+    if (vu == 2 && (topo == 0 || topo == 2) && !shadow &&
+        zte && (ztst == 2 || ztst == 3) && zwrite &&
         !(bkey & 1u) && backface_culling_on()) {
         key |= 1u << 27;
     }
