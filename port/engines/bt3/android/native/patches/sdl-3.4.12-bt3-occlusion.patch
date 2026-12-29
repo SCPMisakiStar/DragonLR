@@ -18,8 +18,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
-@@ -3187,2 +3187,6 @@
+@@ -3187,3 +3187,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
+ 
 +        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
 +            renderer->vkDestroyQueryPool(renderer->logicalDevice, commandBuffer->bt3OccPool, NULL);
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
@@ -84,7 +85,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
 +    }
      if (renderer->bt3.pool != VK_NULL_HANDLE && renderer->bt3.nextQuery + 2 <= BT3_QUERIES) {
-@@ -9765,6 +9765,11 @@
+@@ -9765,7 +9765,12 @@
      if (commandBuffer->bt3Query != SDL_MAX_UINT32) {
          renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, renderer->bt3.pool, commandBuffer->bt3Query, 2);
          renderer->vkCmdWriteTimestamp(commandBuffer->commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
@@ -95,9 +96,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
 +        commandBuffer->bt3OccActive = false;
 +    }
+ 
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10660,2 +10660,24 @@
+@@ -10660,3 +10660,25 @@
      commandBuffer->bt3Frame = false;
+ 
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
 +        renderer->vkGetQueryPoolResults != NULL) {
 +        Uint64 samples[BT3_OCCLUSION_QUERIES];
