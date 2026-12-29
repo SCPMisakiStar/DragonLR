@@ -1007,7 +1007,7 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
     const bool unlimitedClock = g->battle && g->timerSet && g->timerClock != 0 && g->timer < 0;
     if (o.timer && !unlimitedClock) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
-        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha, o.offsets.timerWidth, o.offsets.timerHeight, o.offsets.timerColor);
+        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u + 20.0f, o.offsets.timerScale, o.offsets.timerAlpha, o.offsets.timerWidth, o.offsets.timerHeight, o.offsets.timerColor);
     }
     return true;
 }
