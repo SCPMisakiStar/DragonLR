@@ -175,10 +175,11 @@ def main():
         if shutil.which("glslc") is None and spv.exists() and spv.stat().st_mtime >= src.stat().st_mtime:
             pass  # no shader compiler here (the release container): the compiled shader that was put in place is current
         else:
+            include_args = [f"-I{ROOT / 'port/src/gs'}"] if src.name == "fsr.frag" else []
             if shutil.which("glslc") is not None:
-                r = subprocess.run(["glslc", f"-fshader-stage={stage}", str(src), "-o", str(spv)], capture_output=True, text=True)
+                r = subprocess.run(["glslc", *include_args, f"-fshader-stage={stage}", str(src), "-o", str(spv)], capture_output=True, text=True)
             else:  # the reference compiler of the same language (package glslang-tools)
-                r = subprocess.run(["glslangValidator", "-V", "-S", stage, str(src), "-o", str(spv)], capture_output=True, text=True)
+                r = subprocess.run(["glslangValidator", "-V", *include_args, "-S", stage, str(src), "-o", str(spv)], capture_output=True, text=True)
             if r.returncode:
                 print("FAILED shader", src.name, r.stderr[:300])
                 continue
@@ -190,7 +191,17 @@ def main():
             continue
         stage = src.suffix[1:]
         name = "k" + src.stem.capitalize() + stage.capitalize() + "Glsl"
-        data = src.read_bytes() + b"\0"
+        if src.name == "fsr.frag":
+            # Expand AMD's GLSL headers for the OpenGL runtime compiler.
+            r = subprocess.run(["glslangValidator", "-E", "-S", stage,
+                                f"-I{ROOT / 'port/src/gs'}", str(src)],
+                               capture_output=True, text=True)
+            if r.returncode:
+                raise RuntimeError("FAILED preprocessing fsr.frag: " + r.stderr[:500])
+            glsl = re.sub(r"^#extension GL_GOOGLE_include_directive[^\\n]*\\n", "", r.stdout, flags=re.M)
+            data = glsl.encode("utf-8") + b"\\0"
+        else:
+            data = src.read_bytes() + b"\\0"
         arrays.append(f"static const unsigned char {name}[] = {{" + ",".join(str(b) for b in data) + "};\n")
     # the side bars' two pictures (port/assets/bars), as bytes in the program: nothing to ship beside it
     bars = "".join(f"static const unsigned char kBars{n.capitalize()}Png[] = {{" + ",".join(str(b) for b in (ROOT / "port/assets/bars" / (n + ".png")).read_bytes()) + "};\n"

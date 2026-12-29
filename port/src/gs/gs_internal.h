@@ -121,4 +121,8 @@ const char *Port_GetEnv(const char *name);
    change while the game runs). Asked in the middle of drawing, the search in Port_GetEnv was 3% of a frame. */
 #define getenv(name) (__extension__({ static const char *v_; static int k_; if (!k_) { v_ = Port_GetEnv(name); k_ = 1; } v_; }))
 
+/* AMD FidelityFX FSR 1 CPU constant setup shared by both renderers. */
+void GsFsr1_Constants(float viewportW, float viewportH, float inputW, float inputH,
+                      float outputW, float outputH, float sharpness,
+                      uint32_t easu[16], uint32_t rcas[4]);
 #endif
