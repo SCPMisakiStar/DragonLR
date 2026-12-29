@@ -1024,15 +1024,11 @@ static void video_tab(PortVideo &v) {
         if (saturation < 0) saturation = Port_Setting("color_saturation", 100);
         if (contrast < 0) contrast = Port_Setting("color_contrast", 100);
         if (brightness < -100) brightness = Port_Setting("color_brightness", 0);
-        bool changed = false;
-        changed |= ImGui::SliderInt("Saturation", &saturation, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-        changed |= ImGui::SliderInt("Contrast", &contrast, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-        changed |= ImGui::SliderInt("Brightness", &brightness, -50, 50, "%d", ImGuiSliderFlags_AlwaysClamp);
-        if (changed) {
-            Port_SettingSave("color_saturation", saturation);
-            Port_SettingSave("color_contrast", contrast);
-            Port_SettingSave("color_brightness", brightness);
-        }
+        if (ImGui::SliderInt("Saturation", &saturation, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp)) Port_SettingSave("color_saturation", saturation);
+        if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
+        if (ImGui::SliderInt("Contrast", &contrast, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp)) Port_SettingSave("color_contrast", contrast);
+        if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
+        if (ImGui::SliderInt("Brightness", &brightness, -50, 50, "%d", ImGuiSliderFlags_AlwaysClamp)) Port_SettingSave("color_brightness", brightness);
         if (ImGui::IsItemDeactivatedAfterEdit()) Port_SettingsWrite();
         if (!ImGui::IsAnyItemActive()) {
             saturation = Port_Setting("color_saturation", 100);
