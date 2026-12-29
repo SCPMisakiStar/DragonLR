@@ -139,7 +139,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
  VULKAN_DEVICE_FUNCTION(vkAcquireNextImageKHR)
 --- a/src/gpu/SDL_sysgpu.h
 +++ b/src/gpu/SDL_sysgpu.h
-@@ -84,1 +84,4 @@
+@@ -84,3 +84,5 @@
  } RenderPass;
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
