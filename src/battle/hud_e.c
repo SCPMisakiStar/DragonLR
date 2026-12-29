@@ -1,4 +1,7 @@
 #include "common.h"
+#ifdef PORT
+extern int Port_GameplayModern(void);
+#endif
 #include "battle/hud_e.h"
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
@@ -171,7 +174,11 @@ void HudNotice_Show(s32 id) {
         case 1:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateFight;
-            node->draw = NULL; /* Keep the announcer's Fight voice, but hide its visual announcement. */
+#ifdef PORT
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawFight;
+#else
+            node->draw = HudNotice_DrawFight;
+#endif
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 1);
             break;
         case 2:
