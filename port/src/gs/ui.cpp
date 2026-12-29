@@ -1026,6 +1026,15 @@ static void video_tab(PortVideo &v) {
             ImGui::SetItemTooltip("Rejects back-facing triangles only in opaque, depth-writing VU4 stage geometry. It does not affect fighters, HUD, particles or blended effects. Some two-sided stage surfaces may disappear; turn it off if that happens. Applies after restarting the game.");
         }
         {
+            bool probe = Port_Setting("gpu_occlusion_probe", 0) != 0;
+            if (ImGui::Checkbox("Occlusion query probe (experimental)", &probe)) {
+                Port_SettingSave("gpu_occlusion_probe", probe ? 1 : 0);
+                Port_SettingsWrite();
+                sRestartNeeded = true;
+            }
+            ImGui::SetItemTooltip("Vulkan only. Measures how many selected VU4 stage objects pass the depth test; it does not skip or hide any draws yet. Adds GPU query overhead. Applies after restarting the game.");
+        }
+        {
             bool thr = Port_Setting("render_thread", 1) != 0;
             if (ImGui::Checkbox("Render on a second processor core (experimental)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
