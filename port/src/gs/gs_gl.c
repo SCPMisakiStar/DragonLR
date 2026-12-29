@@ -1,16 +1,16 @@
 /*
- * Graphics Synthesizer, OpenGL back end (GL 3.3 core: SDL3 window + a core context).
+ * Graphics Synthesizer, OpenGL back end (OpenGL ES 3.1: SDL3 window + ES context).
  *
  * gs_draw.c records the frame (every primitive as a GsDraw, the vertices, the decoded textures) and installs
  * this file as the sGlBackend. It owns the GL objects (programs translated from the Vulkan GLSL at run time,
  * vertex buffers, textures, sampler objects, one framebuffer per GS frame-buffer address) and replays the list.
  *
- * Written from the ground up against the canonical OpenGL 3.3 core patterns (learnopengl.com):
+ * Written from the ground up against the canonical OpenGL ES 3.1 patterns (learnopengl.com):
  *   - one VAO per vertex layout, configured once with the VBO bound;
  *   - a framebuffer per target: colour (GL_RGBA8) + aux (GL_R8) + depth/stencil (GL_DEPTH32F_STENCIL8), complete, and
  *     used through GL_FRAMEBUFFER;
  *   - depth/colour state set explicitly before every draw, exactly like a pipeline object would be.
- * The GL floor is 3.3 core.
+ * The GL floor is OpenGL ES 3.1.
  */
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -307,7 +307,7 @@ static void gl_diag_blit_window(void) {
 static int load_gl(void) {
 #define LOAD(name, ret, args, callargs) \
     name = (ret (*) args)SDL_GL_GetProcAddress(#name); \
-    if (!name) { fprintf(stderr, "bt3: gl: missing OpenGL ES 3.1 entry point %s\\n", #name); return 0; }
+    if (!name) { fprintf(stderr, "bt3: gl: missing OpenGL ES 3.1 entry point %s\n", #name); return 0; }
     GL_FUNCS(LOAD)
 #undef LOAD
 #define LOAD_OPTIONAL(name, ret, args, callargs) name = (ret (*) args)SDL_GL_GetProcAddress(#name);
