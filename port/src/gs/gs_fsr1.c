@@ -1,4 +1,5 @@
 #define A_CPU 1
+#define A_GCC 1
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
