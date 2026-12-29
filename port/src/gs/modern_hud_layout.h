@@ -536,7 +536,7 @@ struct Painter {
             /* Nebula divider: overlapping, softly coloured clouds with a faint
                irregular stellar core. Keep it inside the existing divider band. */
             const float lineY = v.Y(y0 + 48);
-            const float lineL = x0 + slide, lineW = 232.0f;
+            const float lineL = x0 + slide + 41.0f, lineW = 150.0f;
             const float phase = (float)now;
             for (int i = 0; i <= 18; ++i) {
                 const float t = (float)i / 18.0f;
