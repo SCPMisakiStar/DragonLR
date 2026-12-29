@@ -587,7 +587,7 @@ static int hle_program1(void) {
    quadwords each (position, colour as floats, texture coordinates). One batch is one strip. */
 static int sP4Batches; /* MSCNTs since the last MSCALF */
 static uint32_t sP4ObjectId; /* stable identity shared by every batch after one MSCALF */
-static uint16_t sP4MeshToken; /* VIF MARK attached to this program-4 MSCALF */
+static uint16_t sP4CellToken; /* VIF MARK cell token attached to this program-4 MSCALF */
 
 static int hle_program4(void) {
     uint64_t tag[2];
@@ -600,7 +600,7 @@ static int hle_program4(void) {
     }
     Gs_Gif(&vu.mem[top * 16], 2);
     Gs_RegWrite(0, (tag[0] >> 47) & 0x7FF);
-    GsGpu_DrawVu4Tagged((int)((tag[0] >> 56) & 1), sP4ObjectId, sP4MeshToken, (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
+    GsGpu_DrawVu4Tagged((int)((tag[0] >> 56) & 1), sP4ObjectId, sP4CellToken, (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
     sStatKicks++;
     return 1;
 }

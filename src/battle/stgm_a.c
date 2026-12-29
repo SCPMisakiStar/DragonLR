@@ -16,6 +16,7 @@
 #include "sys/gfx.h"
 #include "sys/vu1_packet.h"
 #include "battle/stgm_a.h"
+#include <stdlib.h>
 
 /* Offset table of the stage file (StgOfsTable in battle/stg_a.h). */
 typedef struct StgMOfsTable StgMOfsTable;
@@ -200,6 +201,167 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
     }
 }
 
+/* Map MAIN meshes to their owning octree cell. A mesh referenced by more than one cell is
+   deliberately left untagged: the occlusion result would otherwise be ambiguous. */
+typedef struct StgMOccEntry {
+    StgMMesh *mesh;
+    StgMCell *cell;
+    u16 cellToken;
+    u8 duplicate;
+    u8 ambiguous;
+} StgMOccEntry;
+
+static StgMOccEntry *sStgOccEntries;
+static size_t sStgOccCapacity;
+static const void *sStgOccStage, *sStgOccData, *sStgOccModel, *sStgOccRoot, *sStgOccVis, *sStgOccAlways;
+static u32 sStgOccVisSize;
+static f32 sStgOccSize;
+
+static size_t stgm_occ_hash(const StgMMesh *mesh) {
+    size_t p = (size_t)(uintptr_t)mesh;
+    p ^= p >> 4;
+    p *= (size_t)0x9E3779B1u;
+    p ^= p >> 16;
+    return p & (sStgOccCapacity - 1);
+}
+
+static StgMOccEntry *stgm_occ_find(StgMMesh *mesh) {
+    size_t at, start;
+    if (mesh == NULL || sStgOccEntries == NULL || sStgOccCapacity == 0) {
+        return NULL;
+    }
+    at = stgm_occ_hash(mesh);
+    start = at;
+    while (sStgOccEntries[at].mesh != NULL) {
+        if (sStgOccEntries[at].mesh == mesh) {
+            return &sStgOccEntries[at];
+        }
+        at = (at + 1) & (sStgOccCapacity - 1);
+        if (at == start) {
+            break;
+        }
+    }
+    return NULL;
+}
+
+static void stgm_occ_assign_cell(StgMCell *cell, u32 *nextToken) {
+    u16 token = 0;
+    s32 i, j, k;
+    if (cell == NULL) {
+        return;
+    }
+    for (i = 0; i < cell->partCount; i++) {
+        StgMPart *part = cell->parts != NULL ? cell->parts[i] : NULL;
+        if (part == NULL || !(part->flags & 1) ||
+            (part->node != NULL && (part->node->keyCount != 0 || part->node->body >= 0)) ||
+            part->meshes == NULL) {
+            continue;
+        }
+        for (j = 0; j < part->count; j++) {
+            StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
+            if (entry == NULL || entry->duplicate || entry->ambiguous || part->meshes[j]->prog != 0) {
+                continue;
+            }
+            if (token == 0) {
+                if (*nextToken >= 0xFFFFu) {
+                    continue;
+                }
+                token = (u16)++(*nextToken);
+            }
+            if (entry->cellToken == 0) {
+                entry->cellToken = token;
+                entry->cell = cell;
+            } else if (entry->cellToken != token) {
+                entry->cellToken = 0;
+                entry->cell = NULL;
+                entry->ambiguous = 1;
+            }
+        }
+    }
+    for (k = 0; k < 2; k++) {
+        for (j = 0; j < 2; j++) {
+            for (i = 0; i < 2; i++) {
+                if (cell->child[k][j][i] != NULL) {
+                    stgm_occ_assign_cell(cell->child[k][j][i], nextToken);
+                }
+            }
+        }
+    }
+}
+
+static void stgm_occ_registry_build(void) {
+    StgMModel *mdl = gBtlStage->mdl;
+    StgMCell *root = gBtlStage->root;
+    StgMMat *mats;
+    size_t count = 0, capacity = 16, at;
+    u32 i, j, nextToken = 0;
+
+    if (sStgOccStage == gBtlStage && sStgOccData == gBtlStage->data && sStgOccModel == mdl &&
+        sStgOccRoot == root && sStgOccVis == gBtlStage->vis && sStgOccVisSize == gBtlStage->visSize &&
+        sStgOccAlways == gBtlStage->always && sStgOccSize == gBtlStage->size) {
+        return;
+    }
+    free(sStgOccEntries);
+    sStgOccEntries = NULL;
+    sStgOccCapacity = 0;
+    sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
+    sStgOccVisSize = 0;
+    if (mdl == NULL || root == NULL || mdl->grp[STGM_GRP_MAIN].mats == NULL) {
+        return;
+    }
+    mats = mdl->grp[STGM_GRP_MAIN].mats;
+    for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
+        if (SIZE_MAX - count < mats[i].count) {
+            return;
+        }
+        count += mats[i].count;
+    }
+    while (capacity < count * 2 && capacity <= SIZE_MAX / 2) {
+        capacity <<= 1;
+    }
+    if (capacity < count || capacity == 0) {
+        return;
+    }
+    sStgOccEntries = (StgMOccEntry *)calloc(capacity, sizeof(*sStgOccEntries));
+    if (sStgOccEntries == NULL) {
+        return;
+    }
+    sStgOccCapacity = capacity;
+    for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
+        for (j = 0; j < mats[i].count; j++) {
+            StgMMesh *mesh = &mats[i].meshes[j];
+            StgMOccEntry *entry;
+            if (mesh->prog != 0) {
+                continue;
+            }
+            at = stgm_occ_hash(mesh);
+            while (sStgOccEntries[at].mesh != NULL && sStgOccEntries[at].mesh != mesh) {
+                at = (at + 1) & (sStgOccCapacity - 1);
+            }
+            entry = &sStgOccEntries[at];
+            if (entry->mesh == mesh) {
+                entry->duplicate = 1;
+            } else {
+                entry->mesh = mesh;
+            }
+        }
+    }
+    stgm_occ_assign_cell(root, &nextToken);
+    sStgOccStage = gBtlStage;
+    sStgOccData = gBtlStage->data;
+    sStgOccModel = mdl;
+    sStgOccRoot = root;
+    sStgOccVis = gBtlStage->vis;
+    sStgOccVisSize = gBtlStage->visSize;
+    sStgOccAlways = gBtlStage->always;
+    sStgOccSize = gBtlStage->size;
+}
+
+static u16 stgm_occ_cell_token(StgMMesh *mesh) {
+    StgMOccEntry *entry = stgm_occ_find(mesh);
+    return entry != NULL && !entry->duplicate && !entry->ambiguous ? entry->cellToken : 0;
+}
+
 /* Builds the visibility table for one view: the culling tree, the always-drawn parts, then the debris. */
 void StgModel_Cull(void *view) {
     StgMFrustum fr;
@@ -216,6 +378,7 @@ void StgModel_Cull(void *view) {
     tbl = gBtlStage->vis;
     list = gBtlStage->always;
     root = gBtlStage->root;
+    stgm_occ_registry_build();
     memset(tbl, 0, gBtlStage->visSize);
     if (gBtlStage->flags & 1) {
         return;
@@ -360,7 +523,6 @@ void StgModel_Draw(void *view) {
     s32 k;
     s32 quality;
     u32 chain;
-    u32 meshToken = 0;
 
     if (Battle_GetWork()->flags & 0x2000) {
         return;
@@ -408,8 +570,6 @@ void StgModel_Draw(void *view) {
             chain = 0;
             mesh = mats[i].meshes;
             for (j = 0; j < mats[i].count; j++) {
-                /* Stable slot number across views: count every MAIN mesh, including currently culled ones. */
-                if (meshToken < 0xFFFFu) { meshToken++; } else { meshToken = 0x10000u; }
                 if (vis[mesh[j].visIdx] == 0) {
                     continue;
                 }
@@ -461,7 +621,7 @@ void StgModel_Draw(void *view) {
                     prog = mesh[j].prog;
                 }
                 if (mesh[j].prog == 0) {
-                    Vu1Pkt_CallProg4Tagged(chain, meshToken <= 0xFFFFu ? (u16)meshToken : 0);
+                    Vu1Pkt_CallProg4Tagged(chain, stgm_occ_cell_token(&mesh[j]));
                 }
             }
         }

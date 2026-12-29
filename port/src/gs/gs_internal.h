@@ -83,7 +83,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v);
 int GsGpu_Enabled(void);
 void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, const float *consts);
 void GsGpu_DrawVu4(int ctx, uint32_t object_id, const float *vertices, uint32_t count, const float *consts);
-void GsGpu_DrawVu4Tagged(int ctx, uint32_t object_id, uint32_t mesh_token, const float *vertices, uint32_t count, const float *consts);
+void GsGpu_DrawVu4Tagged(int ctx, uint32_t object_id, uint32_t cell_token, const float *vertices, uint32_t count, const float *consts);
 void GsGpu_Vu4ObjectFallback(uint32_t object_id);
 void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *consts);
 void Gs_RegWrite(uint32_t addr, uint64_t d);

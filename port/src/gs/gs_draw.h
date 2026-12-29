@@ -101,7 +101,7 @@ typedef struct GsDraw {
     int wall;       /* triangles of the wall at the edge of the map (gs_draw.c, Port_WallMesh): in-between pictures draw it anew */
     int strip;      /* a vertex program's draw kept as a triangle strip: `first`/`count` are a range of gsVuVerts, not of gsVuIdx */
     uint32_t object_id; /* VU4 stage object (one MSCALF); zero for other draws */
-    uint32_t mesh_token; /* stable MAIN material/mesh slot from VIF MARK; zero when not tagged */
+    uint32_t cell_token; /* owning MAIN octree cell from VIF MARK; zero when ambiguous or unregistered */
     uint8_t object_unsafe; /* this VU4 object used the interpreter for at least one batch */
 } GsDraw;
 
