@@ -65,7 +65,7 @@ static int gl_pixels_ensure(uint8_t **pixels, size_t *capacity, size_t required)
     return 1;
 }
 
-/* ---- GL 3.3 core entry points (loaded through SDL_GL_GetProcAddress) ------------------------------ */
+/* ---- OpenGL ES 3.1 entry points (loaded through SDL_GL_GetProcAddress) ------------------------------ */
 typedef unsigned int GLenum; typedef unsigned int GLuint; typedef int GLint; typedef int GLsizei;
 typedef unsigned char GLboolean; typedef char GLchar; typedef float GLfloat; typedef unsigned int GLbitfield;
 typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; typedef unsigned char GLubyte;
@@ -74,8 +74,6 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glGetError, GLenum, (void), ()) \
     X(glEnable, void, (GLenum), (GLenum)) \
     X(glDisable, void, (GLenum), (GLenum)) \
-    X(glEnablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
-    X(glDisablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
     X(glViewport, void, (GLint, GLint, GLsizei, GLsizei), (GLint, GLint, GLsizei, GLsizei)) \
     X(glScissor, void, (GLint, GLint, GLsizei, GLsizei), (GLint, GLint, GLsizei, GLsizei)) \
     X(glClearColor, void, (GLfloat, GLfloat, GLfloat, GLfloat), (GLfloat, GLfloat, GLfloat, GLfloat)) \
@@ -88,7 +86,6 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glBlendFuncSeparate, void, (GLenum, GLenum, GLenum, GLenum), (GLenum, GLenum, GLenum, GLenum)) \
     X(glBlendEquationSeparate, void, (GLenum, GLenum), (GLenum, GLenum)) \
     X(glBlendColor, void, (GLfloat, GLfloat, GLfloat, GLfloat), (GLfloat, GLfloat, GLfloat, GLfloat)) \
-    X(glColorMaski, void, (GLuint, GLboolean, GLboolean, GLboolean, GLboolean), (GLuint, GLboolean, GLboolean, GLboolean, GLboolean)) \
     X(glColorMask, void, (GLboolean, GLboolean, GLboolean, GLboolean), (GLboolean, GLboolean, GLboolean, GLboolean)) \
     X(glDepthFunc, void, (GLenum), (GLenum)) \
     X(glStencilFunc, void, (GLenum, GLint, GLuint), (GLenum, GLint, GLuint)) \
@@ -146,8 +143,14 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glBlitFramebuffer, void, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum), (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
     X(glReadPixels, void, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *), (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *))
 
+#define GL_OPTIONAL_FUNCS(X) \
+    X(glEnablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
+    X(glDisablei, void, (GLenum, GLuint), (GLenum, GLuint)) \
+    X(glColorMaski, void, (GLuint, GLboolean, GLboolean, GLboolean, GLboolean), (GLuint, GLboolean, GLboolean, GLboolean, GLboolean))
+
 #define GL_DECL(name, ret, args, callargs) static ret (*name) args;
 GL_FUNCS(GL_DECL)
+GL_OPTIONAL_FUNCS(GL_DECL)
 #undef GL_DECL
 
 #define GL_FALSE 0
@@ -304,13 +307,16 @@ static void gl_diag_blit_window(void) {
 static int load_gl(void) {
 #define LOAD(name, ret, args, callargs) \
     name = (ret (*) args)SDL_GL_GetProcAddress(#name); \
-    if (!name) { fprintf(stderr, "bt3: gl: missing GL entry point %s\n", #name); return 0; }
+    if (!name) { fprintf(stderr, "bt3: gl: missing OpenGL ES 3.1 entry point %s\\n", #name); return 0; }
     GL_FUNCS(LOAD)
 #undef LOAD
+#define LOAD_OPTIONAL(name, ret, args, callargs) name = (ret (*) args)SDL_GL_GetProcAddress(#name);
+    GL_OPTIONAL_FUNCS(LOAD_OPTIONAL)
+#undef LOAD_OPTIONAL
     return 1;
 }
 
-/* ---- shader translation: Vulkan GLSL 450 -> GL 3.3 core ------------------------------------------ */
+/* ---- shader translation: Vulkan GLSL 450 -> OpenGL ES 3.1 ------------------------------------------ */
 /* The rules port/tools/glprobe.c proved on hardware: #version, strip layout(set/binding) on uniforms and
    samplers, gl_VertexIndex -> gl_VertexID, and layout(location) kept only where GL 3.3 core allows it
    (vertex inputs and fragment outputs). */
@@ -323,7 +329,7 @@ static char *translate(const char *src, int is_vertex) {
     const char *p = src;
     while (*p) {
         if (!strncmp(p, "#version 450", 12)) {
-            PUSH("#version 320 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;");
+            PUSH("#version 310 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;");
             p += 12; continue;
         }
         if (!strncmp(p, "gl_VertexIndex", 14)) { PUSH("gl_VertexID"); p += 14; continue; }
@@ -991,14 +997,14 @@ static int gl_init(void) {
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: the window is there\n"); }
     /* Android exposes OpenGL ES through EGL, not a desktop OpenGL core profile. */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     if (getenv("BT3_GPU_DEBUG") != NULL) { SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG); }
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: window made, creating the context\n"); }
     sCtx = SDL_GL_CreateContext(sWindow);
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: context %p (%s)\n", (void *)sCtx, sCtx == NULL ? SDL_GetError() : "ok"); }
     if (sCtx == NULL || !SDL_GL_MakeCurrent(sWindow, sCtx)) {
-        fprintf(stderr, "bt3: gl: no OpenGL ES 3.2 context: %s\n", SDL_GetError());
+        fprintf(stderr, "bt3: gl: no OpenGL ES 3.1 context: %s\n", SDL_GetError());
         return 0;
     }
     SDL_GL_SetSwapInterval(Port_Setting("vsync", 0) != 0);
@@ -1012,7 +1018,7 @@ static int gl_init(void) {
                 gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
                 renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
     }
-    sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
+    sHasIndexed = glEnablei != NULL && glDisablei != NULL && glColorMaski != NULL;
     /* Depth as the Vulkan back end has it: clip-space z in 0..w stored as z / w, and (SDL GPU's default, depth
        clip off) nothing cut at the near and far planes, the depth clamped to 0..1 instead. */
     if (getenv("BT3_GL_NOCLIPCONTROL") == NULL && SDL_GL_ExtensionSupported("GL_ARB_clip_control")) {
@@ -1020,7 +1026,7 @@ static int gl_init(void) {
     }
     sHasClipControl = glClipControl != NULL;
     if (sHasClipControl) { glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE); }
-    if (!sHasIndexed) { fprintf(stderr, "bt3: gl: no per-attachment blend/mask (GL 3.0 indexed): the aux byte may be wrong\n"); }
+    if (!sHasIndexed) { fprintf(stderr, "bt3: gl: indexed blend/mask unavailable; using shared-state fallback (the aux byte may be wrong)\n"); }
 
     sMainProg[0] = make_program(kGsVertGlsl, kGsFragGlsl, "gs", sGsSamplers, 2);
     sMainProg[1] = make_program(kVu0VertGlsl, kGsFragGlsl, "vu0", sGsSamplers, 2);
