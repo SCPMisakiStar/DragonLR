@@ -960,42 +960,20 @@ static void victory_draw(void) {
     const float beamProgress = fminf(1.0f, fmaxf(0.0f, (float)elapsed / 1.0f));
     const float beamEndX = beamStartX + (beamFullEndX - beamStartX) * beamProgress;
     const float beamEndY = beamStartY + (beamFullEndY - beamStartY) * beamProgress;
-    const float beamDx = beamEndY - beamStartY;
-    const ImVec2 halo[4] = {
-        ImVec2(beamStartX, beamStartY - 25.0f * u),
-        ImVec2(beamEndX, beamEndY - 25.0f * u),
-        ImVec2(beamEndX, beamEndY + 25.0f * u),
-        ImVec2(beamStartX, beamStartY + 25.0f * u)
-    };
-    dl->AddConvexPolyFilled(halo, 4, IM_COL32(15, 105, 224, (int)(23.0f * alpha)));
-    const ImVec2 outerGlow[4] = {
-        ImVec2(beamStartX, beamStartY - 14.0f * u),
-        ImVec2(beamEndX, beamEndY - 14.0f * u),
-        ImVec2(beamEndX, beamEndY + 14.0f * u),
-        ImVec2(beamStartX, beamStartY + 14.0f * u)
-    };
-    dl->AddConvexPolyFilled(outerGlow, 4, IM_COL32(20, 125, 242, (int)(47.0f * alpha)));
-    const ImVec2 beamBody[4] = {
-        ImVec2(beamStartX, beamStartY - 6.0f * u),
-        ImVec2(beamEndX, beamEndY - 6.0f * u),
-        ImVec2(beamEndX, beamEndY + 6.0f * u),
-        ImVec2(beamStartX, beamStartY + 6.0f * u)
-    };
-    dl->AddConvexPolyFilled(beamBody, 4, IM_COL32(34, 139, 250, (int)(112.0f * alpha)));
-    const ImVec2 beamCore[4] = {
-        ImVec2(beamStartX + 5.0f * u, beamStartY - 1.0f * u),
-        ImVec2(beamEndX - 7.0f * u, beamEndY - 1.0f * u),
-        ImVec2(beamEndX - 7.0f * u, beamEndY + 1.0f * u),
-        ImVec2(beamStartX + 5.0f * u, beamStartY + 1.0f * u)
-    };
-    dl->AddConvexPolyFilled(beamCore, 4, IM_COL32(139, 220, 255, (int)(226.0f * alpha)));
-
-    /* A soft hotspot and a few short rays keep the beam from looking like a flat stripe. */
-    const ImVec2 hotspot((beamStartX + beamEndX) * 0.53f, (beamStartY + beamEndY) * 0.53f);
+    /* Use ImGui's antialiased thick-line rasterizer instead of hard-edged quads.
+       The layered strokes preserve the original glow while smoothing both diagonal edges. */
+    dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
+                IM_COL32(15, 105, 224, (int)(23.0f * alpha)), 50.0f * u);
+    dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
+                IM_COL32(20, 125, 242, (int)(47.0f * alpha)), 28.0f * u);
+    dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
+                IM_COL32(34, 139, 250, (int)(112.0f * alpha)), 12.0f * u);
+    dl->AddLine(ImVec2(beamStartX + 5.0f * u, beamStartY), ImVec2(beamEndX - 7.0f * u, beamEndY),
+                IM_COL32(139, 220, 255, (int)(226.0f * alpha)), 2.0f * u);
+    /* Fine highlight along the upper edge adds a little electrical sheen. */
     dl->AddLine(ImVec2(beamStartX + 18.0f * u, beamStartY - 3.0f * u),
                 ImVec2(beamEndX - 12.0f * u, beamEndY - 3.0f * u),
                 IM_COL32(183, 232, 255, (int)(95.0f * alpha)), 0.7f * u);
-    (void)beamDx;
 
     ImFont *font = sVictoryFont != NULL ? sVictoryFont : game_font();
     if (font == NULL) {
