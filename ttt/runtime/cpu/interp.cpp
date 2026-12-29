@@ -1,4 +1,6 @@
 #include "cpu/interp.h"
+#include "cpu/interp_ins.h"
+#include "cpu/jit_a64.h"
 #include "cpu/vfpu_exec.h"
 #include <cstdio>
 #include <cstdlib>
@@ -284,30 +286,21 @@ static inline void after_hook(Ctx& c, uint32_t pc) {
 // "tipo" ya resuelto y los campos extraidos; las instrucciones sin salto ni marca se ejecutan en un bucle cerrado sin volver
 // a decodificar ni consultar marcas. Todo lo demas (saltos, VFPU, syscall, y cualquier direccion con sonda/after/half) es K_SLOW
 // y lo ejecuta el bucle general de interp_exec, que mantiene la semantica exacta. TTT_INTERP_FAST=0 la desactiva.
-enum : uint8_t {
-    K_UNDEC = 0, K_SLOW, K_NOP,
-    K_SLL, K_SRL, K_ROTR, K_SRA, K_SLLV, K_SRLV, K_ROTRV, K_SRAV, K_MOVZ, K_MOVN, K_MFHI, K_MTHI, K_MFLO, K_MTLO, K_CLZ, K_CLO,
-    K_MULT, K_MULTU, K_DIV, K_DIVU, K_MADD, K_MADDU, K_MSUB, K_MSUBU,
-    K_ADD, K_SUB, K_AND, K_OR, K_XOR, K_NOR, K_SLT, K_SLTU, K_MAX, K_MIN,
-    K_ADDI, K_SLTI, K_SLTIU, K_ANDI, K_ORI, K_XORI, K_LUI,
-    K_MFC1, K_CFC1, K_MTC1, K_CTC1, K_FCMP, K_FADD, K_FSUB, K_FMUL, K_FDIV, K_FSQRT, K_FABS, K_FMOV, K_FNEG,
-    K_CVTR, K_CVTT, K_CVTC, K_CVTF, K_CVTN, K_CVTSW,
-    K_EXT, K_INS, K_WSBH, K_WSBW, K_SEB, K_BITREV, K_SEH,
-    K_LB, K_LH, K_LWL, K_LW, K_LBU, K_LHU, K_LWR, K_SB, K_SH, K_SWL, K_SW, K_SWR, K_LWC1, K_SWC1,
-    K_VFPU,  // delega en psp_vfpu (imm = palabra de la instruccion)
-    K_BEQ,   // desde aqui: saltos (imm = destino; st = "likely"; sa = sentido de BC1)
-    K_BNE, K_BLEZ, K_BGTZ, K_BLTZ, K_BGEZ, K_BC1, K_J, K_JAL, K_JALR, K_JRRA,
-};
-struct Ins { uint8_t k, rs, rt, rd, sa, st; uint16_t pad; uint32_t imm, pc; };   // st: la escritura pasa por PSP_ST
 static const uint32_t FAST_PAGE_INS = 1024;
 static Ins* g_pages[(CODE_HI - CODE_LO) >> 12];
+// JIT (TTT_JIT=1, solo ARM64): bloques por instruccion de cada pagina, descartados junto con la pagina.
+static JitBlock* g_jt[(CODE_HI - CODE_LO) >> 12];
+static int g_jit = 0;                        // 1 solo si TTT_JIT=1 y hay JIT para esta arquitectura (se decide en interp_exec)
+static uint32_t g_jit_hot = 16;              // visitas a una cabeza de bloque antes de traducirla
+static bool g_jit_flush = false;             // arena llena: vaciar en el siguiente punto seguro
+static uint32_t g_jit_pg = 0;                // pagina del bloque que se esta traduciendo (los bloques no cruzan paginas)
 static int g_fast = -1;
 
 static void fast_drop(uint32_t lo, uint32_t hi) {   // olvida las paginas que tocan [lo, hi)
     if (hi <= CODE_LO || lo >= CODE_HI) return;
     if (lo < CODE_LO) lo = CODE_LO;
     if (hi > CODE_HI) hi = CODE_HI;
-    for (uint32_t pg = (lo - CODE_LO) >> 12; pg <= (hi - 1 - CODE_LO) >> 12; pg++) { free(g_pages[pg]); g_pages[pg] = nullptr; }
+    for (uint32_t pg = (lo - CODE_LO) >> 12; pg <= (hi - 1 - CODE_LO) >> 12; pg++) { free(g_pages[pg]); g_pages[pg] = nullptr; free(g_jt[pg]); g_jt[pg] = nullptr; }
 }
 
 static void decode_ins(Ins& o, uint32_t pc, uint32_t w) {
@@ -533,6 +526,39 @@ static inline Ins* ins_at(uint32_t pc) {   // pc dentro de CODE_LO..CODE_HI
     return i;
 }
 
+static void jit_exec_helper(Ctx* c, const Ins* i) { run_ins(*c, i); }
+static const Ins* jit_get_ins(uint32_t pc) {
+    if (pc < CODE_LO || pc >= CODE_HI || ((pc - CODE_LO) >> 12) != g_jit_pg) return nullptr;
+    return ins_at(pc);
+}
+// Cabeza de bloque en pc: si ya hay bloque traducido lo ejecuta y devuelve true (pc avanza); si no, cuenta la visita y a las
+// g_jit_hot veces lo traduce. Devuelve false cuando hay que seguir con la ruta rapida normal (sin bloque, o el bloque salio
+// sin avanzar porque psp_st_on esta activo y la escritura debe pasar por PSP_ST).
+static bool jit_head(Ctx& c, uint32_t& pc, Ins* i, uint64_t& n) {
+    const uint32_t pg = (pc - CODE_LO) >> 12, idx = (pc >> 2) & (FAST_PAGE_INS - 1);
+    JitBlock* jt = g_jt[pg];
+    if (!jt || !jt[idx].fn) {
+        if (i->pad == 0xFFFF) return false;
+        if (++i->pad < g_jit_hot) return false;
+        g_jit_pg = pg;
+        JitBlock nb;
+        if (!jit_translate(pc, jit_get_ins, jit_exec_helper, &nb)) {
+            if (jit_arena_full()) g_jit_flush = true; else i->pad = 0xFFFF;   // sin bloque util: no insistir
+            return false;
+        }
+        jt = g_jt[pg];
+        if (!jt) jt = g_jt[pg] = (JitBlock*)calloc(FAST_PAGE_INS, sizeof(JitBlock));
+        jt[idx] = nb;
+    }
+    uint32_t np = jt[idx].fn(&c, psp_mem, psp_mem_mask);
+    if (np & 1) {   // salida anticipada antes de una escritura vigilada (bit bajo): nada de esa instruccion se confirmo
+        np &= ~1u;
+        if (np == pc) return false;
+    } else n += jt[idx].n;
+    pc = np;
+    return true;
+}
+
 // Ejecuta instrucciones simples desde pc; devuelve la direccion de la primera que no lo es (o fuera de rango).
 static uint32_t fast_run(Ctx& c, uint32_t pc, int nlinks, bool* ret) {
     uint64_t n = 0;
@@ -540,11 +566,16 @@ static uint32_t fast_run(Ctx& c, uint32_t pc, int nlinks, bool* ret) {
     for (;;) {
     relook:
         if (pc < CODE_LO || pc >= CODE_HI || (pc & 3)) break;
+        if (g_jit_flush) { g_jit_flush = false; jit_reset(); fast_drop(0, 0xFFFFFFFFu); }   // nada ejecuta codigo del JIT aqui
         const uint32_t pg = (pc - CODE_LO) >> 12;
         Ins* page = g_pages[pg];
         if (!page) page = g_pages[pg] = (Ins*)calloc(FAST_PAGE_INS, sizeof(Ins));
         Ins* i = page + ((pc >> 2) & (FAST_PAGE_INS - 1));
         Ins* const end = page + FAST_PAGE_INS;
+        if (g_jit) {
+            if (!i->k) decode_ins(*i, pc, psp_l32(pc));
+            if (i->k > K_SLOW && jit_head(c, pc, i, n)) goto relook;
+        }
         for (; i != end; i++, pc += 4) {
             if (!i->k) decode_ins(*i, pc, psp_l32(pc));
             if (!i->k) decode_ins(*i, pc, psp_l32(pc));
@@ -590,7 +621,12 @@ out:
 void interp_exec(Ctx& c, uint32_t pc) {
     uint32_t links[16];
     int nlinks = 0;
-    if (g_fast < 0) { const char* e = getenv("TTT_INTERP_FAST"); g_fast = !(e && *e == '0'); }
+    if (g_fast < 0) {
+        const char* e = getenv("TTT_INTERP_FAST"); g_fast = !(e && *e == '0');
+        const char* j = getenv("TTT_JIT"); g_jit = g_fast && j && *j == '1' && jit_supported();
+        if (const char* h = getenv("TTT_JIT_HOT")) { int v = atoi(h); if (v > 0) g_jit_hot = (uint32_t)v; }
+        if (g_jit) fprintf(stderr, "[ttt] JIT ARM64 activo (umbral %u)\n", g_jit_hot);
+    }
     for (;;) {
         if (g_fast) {
             bool done = false;

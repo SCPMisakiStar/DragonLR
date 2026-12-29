@@ -27,6 +27,7 @@ FetchContent_MakeAvailable(SDL3)
 # Android loads a shared object; a static archive cannot be opened by System.loadLibrary.
 add_library(tttrecomp_android SHARED
     ../runtime/cpu/interp.cpp
+    ../runtime/cpu/jit_a64.cpp
     ../runtime/cpu/vfpu.cpp
     ../runtime/core/interp_glue.cpp
     ../runtime/core/boot.cpp

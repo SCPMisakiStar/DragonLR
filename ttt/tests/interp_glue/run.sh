@@ -5,5 +5,5 @@
 set -e
 D=$(cd "$(dirname "$0")" && pwd); T="$D/../.."; R="$T/runtime"
 W=$(mktemp -d)
-g++ -std=c++17 -w -I"$R" -o "$W/glue" "$D/glue_test.cpp" "$R/core/interp_glue.cpp" "$R/cpu/interp.cpp"
+g++ -std=c++17 -w -I"$R" -o "$W/glue" "$D/glue_test.cpp" "$R/core/interp_glue.cpp" "$R/cpu/interp.cpp" "$R/cpu/jit_a64.cpp"
 TTT_RECOMP="$T/games/ttt/recomp.txt" TTT_NIDS="$T/recompiler/psp_nids.json" "$W/glue"

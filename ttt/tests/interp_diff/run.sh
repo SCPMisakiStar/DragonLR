@@ -9,5 +9,5 @@ R="$D/../../runtime"
 W=$(mktemp -d)
 cd "$W"
 python3 "$D/gen.py" "${1:-1}" "${2:-200}"
-g++ -O1 -std=c++17 -w -I"$R" -o difftest "$D/mock.cpp" "$D/harness.cpp" emitted.cpp "$R/cpu/interp.cpp" "$R/cpu/vfpu.cpp"
+g++ -O1 -std=c++17 -w -I"$R" -o difftest "$D/mock.cpp" "$D/harness.cpp" emitted.cpp "$R/cpu/interp.cpp" "$R/cpu/jit_a64.cpp" "$R/cpu/vfpu.cpp"
 ./difftest "${3:-6}"
