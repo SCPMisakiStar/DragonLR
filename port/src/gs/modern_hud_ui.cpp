@@ -878,9 +878,8 @@ static void victory_draw(void) {
     const float fadeIn = (float)fmin(1.0, elapsed / 0.93);
     const float pulse = 0.94f + 0.06f * (float)(0.5 + 0.5 * sin(elapsed * 3.2));
     const float alpha = fadeIn * pulse;
-    /* The atmospheric backdrop starts pronounced, then clears to reveal the stage. */
-    const float backdropFade = 1.0f - (float)fmin(1.0, fmax(0.0, (elapsed - 0.93) / 3.2));
-    const float backdropAlpha = alpha * backdropFade;
+    /* The atmospheric backdrop fades in once, then stays fully visible until the victory card is hidden. */
+    const float backdropAlpha = fadeIn;
     const float right = (float)(gUiPresentX + gUiPresentW) - 24.0f * u;
     const float bottom = (float)(gUiPresentY + gUiPresentH) - 28.0f * u;
     const float width = 500.0f * u;
