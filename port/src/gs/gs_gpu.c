@@ -93,6 +93,9 @@ static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUGraphicsPipeline *sFxaaPipe;
 static SDL_GPUTexture *sFxaaTexture;
 static Uint32 sFxaaWidth, sFxaaHeight;
+static SDL_GPUGraphicsPipeline *sFsrPipe;
+static SDL_GPUTexture *sFsrTexture[2];
+static int sFsrVkPassLogged, sFsrVkPassFailLogged;
 static int sFxaaVkPassLogged, sFxaaVkPassFailLogged;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
@@ -1071,8 +1074,9 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 static int fxaa_texture_resize(void) {
     SDL_GPUTextureCreateInfo ci;
     SDL_GPUTexture *next;
-    Uint32 w = (Uint32)(512.0f * SCALE), h = (Uint32)(448.0f * SCALE);
-    if (w == 0 || h == 0) return 0;
+    /* Post-processing is evaluated at the native PS2 output size. This also lets
+       the same target receive the optional FSR-upscaled image. */
+    Uint32 w = 512, h = 448;
     if (sFxaaTexture != NULL && sFxaaWidth == w && sFxaaHeight == h) return 1;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -1091,7 +1095,67 @@ static int fxaa_texture_resize(void) {
     sFxaaTexture = next;
     sFxaaWidth = w;
     sFxaaHeight = h;
-    fprintf(stderr, "FXAA_VK texture ready: RGBA8 %ux%u, sampler+color-target\n", w, h);
+    fprintf(stderr, "POST_VK texture ready: RGBA8 %ux%u, sampler+color-target\n", w, h);
+    return 1;
+}
+
+static int fsr_textures_create(void) {
+    SDL_GPUTextureCreateInfo ci;
+    int i;
+    SDL_zero(ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ci.width = 512;
+    ci.height = 448;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    for (i = 0; i < 2; i++) {
+        sFsrTexture[i] = SDL_CreateGPUTexture(sDev, &ci);
+        if (sFsrTexture[i] == NULL) {
+            fprintf(stderr, "FSR1_VK texture %d creation failed: %s\n", i, SDL_GetError());
+            while (i > 0) SDL_ReleaseGPUTexture(sDev, sFsrTexture[--i]);
+            sFsrTexture[0] = sFsrTexture[1] = NULL;
+            return 0;
+        }
+    }
+    fprintf(stderr, "FSR1_VK EASU/RCAS targets ready: 512x448 RGBA8\n");
+    return 1;
+}
+
+typedef struct GsFsrParams {
+    uint32_t easu[16];
+    uint32_t rcas[4];
+    uint32_t control[4];
+} GsFsrParams;
+
+static int fsr_draw_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *input,
+                         SDL_GPUTexture *output, const GsFsrParams *params) {
+    SDL_GPUColorTargetInfo target;
+    SDL_GPUTextureSamplerBinding binding;
+    SDL_GPUViewport viewport;
+    SDL_Rect scissor;
+    SDL_GPURenderPass *pass;
+    if (sFsrPipe == NULL || input == NULL || output == NULL) return 0;
+    SDL_zero(target);
+    target.texture = output;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(cmd, &target, 1, NULL);
+    if (pass == NULL) return 0;
+    viewport.x = 0.0f; viewport.y = 0.0f;
+    viewport.w = 512.0f; viewport.h = 448.0f;
+    viewport.min_depth = 0.0f; viewport.max_depth = 1.0f;
+    scissor.x = 0; scissor.y = 0; scissor.w = 512; scissor.h = 448;
+    SDL_SetGPUViewport(pass, &viewport);
+    SDL_SetGPUScissor(pass, &scissor);
+    SDL_BindGPUGraphicsPipeline(pass, sFsrPipe);
+    binding.texture = input;
+    binding.sampler = sSamplers[7];
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(*params));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
     return 1;
 }
 
@@ -1971,8 +2035,18 @@ static int vk_init(void) {
         } else {
             fprintf(stderr, "POST_VK pipeline ready: vertex=ready fragment=ready\n");
             if (!fxaa_texture_resize()) {
-                fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
+                fprintf(stderr, "POST_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
+        }
+        fs = shader(SHADER_CODE(kFsrFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+        ci.fragment_shader = fs;
+        sFsrPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
+        if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
+        if (sFsrPipe == NULL) {
+            fprintf(stderr, "FSR1_VK pipeline creation FAILED: %s\n", SDL_GetError());
+        } else if (!fsr_textures_create()) {
+            SDL_ReleaseGPUGraphicsPipeline(sDev, sFsrPipe);
+            sFsrPipe = NULL;
         }
     }
     copies_create();
@@ -4010,16 +4084,53 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
-        if ((Port_Setting("post_filter", 0) == 1 || Port_Setting("cas_enabled", 0) != 0 || Port_Setting("color_enabled", 0) != 0) && sFxaaPipe != NULL &&
-            sFxaaTexture != NULL && sFxaaWidth == (Uint32)(512.0f * SCALE) &&
-            sFxaaHeight == (Uint32)(448.0f * SCALE)) {
+        int postEnabled = Port_Setting("post_filter", 0) == 1 ||
+                          Port_Setting("cas_enabled", 0) != 0 ||
+                          Port_Setting("color_enabled", 0) != 0;
+        int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 &&
+                         SCALE >= 0.5f && SCALE < 1.0f &&
+                         sFsrPipe != NULL && sFsrTexture[0] != NULL && sFsrTexture[1] != NULL;
+        int nativeSource = 0;
+        if (fsrEnabled) {
+            GsFsrParams fp;
+            memset(&fp, 0, sizeof(fp));
+            GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
+                             GS_W * SCALE, GS_H * SCALE, 512.0f, 448.0f,
+                             (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
+                             fp.easu, fp.rcas);
+            fp.control[0] = 0; fp.control[1] = 512; fp.control[2] = 448;
+            if (fsr_draw_pass(cmd, sTgCol[best], sFsrTexture[0], &fp)) {
+                fp.control[0] = 1;
+                if (fsr_draw_pass(cmd, sFsrTexture[0], sFsrTexture[1], &fp)) {
+                    presentSource = sFsrTexture[1];
+                    nativeSource = 1;
+                    if (!sFsrVkPassLogged) {
+                        fprintf(stderr, "FSR1_VK EASU+RCAS submitted: input=%ux%u output=512x448\n",
+                                (unsigned)(512 * SCALE), (unsigned)(448 * SCALE));
+                        sFsrVkPassLogged = 1;
+                    }
+                } else {
+                    fsrEnabled = 0;
+                }
+            } else {
+                fsrEnabled = 0;
+            }
+            if (!fsrEnabled && !sFsrVkPassFailLogged) {
+                fprintf(stderr, "FSR1_VK pass failed; retaining native renderer output (%s)\n", SDL_GetError());
+                sFsrVkPassFailLogged = 1;
+            }
+        }
+        if (postEnabled && sFxaaPipe != NULL && sFxaaTexture != NULL &&
+            sFxaaWidth == 512 && sFxaaHeight == 448) {
             SDL_GPUColorTargetInfo ft;
             SDL_GPUTextureSamplerBinding binding;
             SDL_GPUViewport viewport;
             SDL_Rect scissor;
             float params[12] = {
-                1.0f / (GS_W * SCALE), 1.0f / (GS_H * SCALE),
-                512.0f / GS_W, 448.0f / GS_H,
+                1.0f / (nativeSource ? 512.0f : GS_W * SCALE),
+                1.0f / (nativeSource ? 448.0f : GS_H * SCALE),
+                nativeSource ? 1.0f : 512.0f / GS_W,
+                nativeSource ? 1.0f : 448.0f / GS_H,
                 (float)(Port_Setting("post_filter", 0) == 1),
                 (float)(Port_Setting("cas_enabled", 0) != 0),
                 (float)Port_Setting("cas_strength", 50) / 100.0f,
@@ -4049,7 +4160,7 @@ static void vk_frame_end(void) {
                 SDL_SetGPUViewport(pass, &viewport);
                 SDL_SetGPUScissor(pass, &scissor);
                 SDL_BindGPUGraphicsPipeline(pass, sFxaaPipe);
-                binding.texture = sTgCol[best];
+                binding.texture = presentSource;
                 binding.sampler = sSamplers[7];
                 SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
                 SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
@@ -4057,6 +4168,7 @@ static void vk_frame_end(void) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
                 presentSource = sFxaaTexture;
+                nativeSource = 1;
                 if (!sFxaaVkPassLogged) {
                     fprintf(stderr, "POST_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\n",
                             (unsigned)(512 * SCALE), (unsigned)(448 * SCALE), sFxaaWidth, sFxaaHeight);
@@ -4066,16 +4178,16 @@ static void vk_frame_end(void) {
                 fprintf(stderr, "FXAA_VK render pass begin FAILED; using original blit (%s)\n", SDL_GetError());
                 sFxaaVkPassFailLogged = 1;
             }
-        } else if ((Port_Setting("post_filter", 0) == 1 || Port_Setting("cas_enabled", 0) != 0 || Port_Setting("color_enabled", 0) != 0) && !sFxaaVkPassFailLogged) {
-            fprintf(stderr, "FXAA_VK requested but pipeline/target unavailable; using original blit (pipeline=%s texture=%s size=%ux%u scale=%u)\n",
+        } else if (postEnabled && !sFxaaVkPassFailLogged) {
+            fprintf(stderr, "POST_VK requested but pipeline/target unavailable; using current source (pipeline=%s texture=%s size=%ux%u)\n",
                     sFxaaPipe ? "ready" : "missing", sFxaaTexture ? "ready" : "missing",
-                    sFxaaWidth, sFxaaHeight, (unsigned)SCALE);
+                    sFxaaWidth, sFxaaHeight);
             sFxaaVkPassFailLogged = 1;
         }
         SDL_zero(bl);
         bl.source.texture = presentSource;
-        bl.source.w = 512 * SCALE;
-        bl.source.h = 448 * SCALE;
+        bl.source.w = nativeSource ? 512 : 512 * SCALE;
+        bl.source.h = nativeSource ? 448 : 448 * SCALE;
         bl.destination.texture = swap;
         {
             /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
@@ -4770,6 +4882,8 @@ static void vk_destroy(void) {
     sFxaaPipe = NULL;
     sFxaaTexture = NULL;
     sFxaaWidth = sFxaaHeight = 0;
+    sFsrPipe = NULL;
+    sFsrTexture[0] = sFsrTexture[1] = NULL;
     memset(sSamplers, 0, sizeof(sSamplers));
     memset(sTgCol, 0, sizeof(sTgCol));
     memset(sTgAux, 0, sizeof(sTgAux));
