@@ -297,7 +297,6 @@ s32 StgModel_DrawDebris(s32 drawn, u8 *vis) {
     s32 i;
     s32 j;
     u32 chain;
-    u32 meshToken = 0;
 
     if (mdl->grp[STGM_GRP_DEBRIS].count != 0) {
         Vu1Pkt_LoadProg7();
@@ -361,6 +360,7 @@ void StgModel_Draw(void *view) {
     s32 k;
     s32 quality;
     u32 chain;
+    u32 meshToken = 0;
 
     if (Battle_GetWork()->flags & 0x2000) {
         return;
