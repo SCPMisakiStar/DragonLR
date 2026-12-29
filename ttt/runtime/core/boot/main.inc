@@ -109,6 +109,24 @@ static void graphics_load() {
         if (w) { fputs(out.c_str(), w); fclose(w); remove("graficos.cfg"); }
     }
     printf("graphics: ajustes de graphics.cfg%s%s, %d valores predeterminados agregados\n", !f ? " (nuevo)" : "", reset ? " (el de la primera alpha se reemplazo)" : "", added);
+    // TTT_AJUSTES_FILE (Android: ttt_ajustes.cfg next to the logs folder, editable by the user): KEY=value lines (TTT_*)
+    // that win over graphics.cfg and the patch defaults, to switch a port patch off while looking for a bug. Nothing is written back.
+    if (const char* af = getenv("TTT_AJUSTES_FILE")) {
+        if (FILE* a = fopen(af, "r")) {
+            char b[512]; int n = 0;
+            while (fgets(b, sizeof b, a)) {
+                std::string l = b;
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+                size_t ig = l.find('=');
+                if (ig == std::string::npos || l.compare(0, 4, "TTT_")) continue;
+                env_set(l.substr(0, ig).c_str(), l.substr(ig + 1).c_str());
+                printf("ajustes: %s (de ttt_ajustes.cfg)\n", l.c_str());
+                n++;
+            }
+            fclose(a);
+            printf("ajustes: ttt_ajustes.cfg aplicado, %d valores\n", n);
+        } else printf("ajustes: sin ttt_ajustes.cfg (opcional)\n");
+    }
 }
 
 void psp_disc_warm();

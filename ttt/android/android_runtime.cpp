@@ -150,6 +150,11 @@ int ttt_sdl_main(int argc, char** argv) {
     if (argc > 7 && argv[7] && *argv[7]) setenv("TTT_TOUCH_ALPHA", argv[7], 1);
     if (argc > 8 && argv[8] && *argv[8]) setenv("TTT_TOUCH_SCALE", argv[8], 1);
     if (argc > 9 && argv[9] && *argv[9]) setenv("TTT_MUSIC_VOL", argv[9], 1);   // music volume 0..100
+    if (argc > 5 && argv[5] && *argv[5]) {   // ttt_ajustes.cfg lives in the app's external files dir, the parent of logs_ttt/
+        std::string lp = argv[5];
+        for (int up = 0; up < 2; up++) { size_t sl = lp.find_last_of('/'); if (sl == std::string::npos) { lp.clear(); break; } lp.resize(sl); }
+        if (!lp.empty()) setenv("TTT_AJUSTES_FILE", (lp + "/ttt_ajustes.cfg").c_str(), 1);
+    }
     if (argc > 10 && argv[10] && *argv[10] == '1') setenv("TTT_JIT", "1", 1);   // experimental MIPS->ARM64 JIT (launcher setting)
     const int rc = ttt_android_run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : nullptr, argc > 4 ? argv[4] : nullptr);
 #if defined(__ANDROID__)
