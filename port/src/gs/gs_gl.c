@@ -726,7 +726,7 @@ static uint8_t *dxt_decode_rgba(const void *source, uint32_t w, uint32_t h, int 
     return out;
 }
 static int sDxtFallbackLogged[4];
-static int gl_tex_upload_level(GLuint texture, int level, uint32_t w, uint32_t h,
+static int gl_tex_upload_level(int level, uint32_t w, uint32_t h,
                                int format, const void *px, uint32_t bytes) {
     while (glGetError() != GL_NO_ERROR) { } /* isolate this upload from errors left by earlier GL work */
     if (format != GS_TEXFMT_RGBA8 && !tex_format_supported(format)) {
@@ -810,21 +810,17 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
     if (diag) (void)gl_tex_upload_errors("before", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    if (diag) {
-        bindErrors = gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
-    }
-    if (!gl_tex_upload_level(t, level, w, h, format, px, bytes)) {
+    bindErrors = gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
+    if (!gl_tex_upload_level(level, w, h, format, px, bytes)) {
         uploadErrors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
         if (uploadErrors == 0) uploadErrors = 1;
     }
-    if (diag) {
-        errors = bindErrors + uploadErrors;
-        gl_tex_upload_count(errors != 0);
-    }
+    errors = bindErrors + uploadErrors;
+    if (diag) gl_tex_upload_count(errors != 0);
     free((void *)px);
     /* PowerVR diagnostics are enabled automatically on that renderer. Report a failed
        GL upload to the GS texture cache instead of caching an undefined image. */
-    return !diag || errors == 0;
+    return errors == 0;
 }
 
 /* OpenGL uploads synchronously, so borrowed pack-cache pixels need no retained ownership. */
@@ -835,7 +831,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
     if (diag) (void)gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    if (diag) errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
+    errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
     if (!gl_tex_upload_level(t, level, w, h, format, px, bytes)) {
         unsigned uploadErrors = gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
         errors += uploadErrors != 0 ? uploadErrors : 1;
@@ -844,7 +840,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
         gl_tex_upload_count(errors != 0);
     }
     /* Borrowed pack pixels remain owned by TexPack; OpenGL has consumed them synchronously. */
-    return !diag || errors == 0;
+    return errors == 0;
 }
 
 static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; glDeleteTextures(1, &t); }
