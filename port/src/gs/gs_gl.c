@@ -832,7 +832,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
-    if (!gl_tex_upload_level(t, level, w, h, format, px, bytes)) {
+    if (!gl_tex_upload_level(level, w, h, format, px, bytes)) {
         unsigned uploadErrors = gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
         errors += uploadErrors != 0 ? uploadErrors : 1;
     }
