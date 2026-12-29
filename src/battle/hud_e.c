@@ -171,7 +171,7 @@ void HudNotice_Show(s32 id) {
         case 1:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateFight;
-            node->draw = HudNotice_DrawFight;
+            node->draw = NULL; /* Keep the announcer's Fight voice, but hide its visual announcement. */
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 1);
             break;
         case 2:
