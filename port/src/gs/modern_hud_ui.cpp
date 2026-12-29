@@ -992,14 +992,38 @@ static void victory_draw(void) {
     }
     const char *word = "Win";
     const float fontSize = 112.0f * u;
-    const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, word);
-    const ImVec2 at(right - 28.0f * u - textSize.x, top + 17.0f * u);
-    for (int i = 0; i < 12; ++i) {
-        const float angle = (float)i * 0.5235988f;
-        dl->AddText(font, fontSize, ImVec2(at.x + cosf(angle) * 2.0f * u, at.y + sinf(angle) * 2.0f * u),
-                    IM_COL32(2, 19, 49, (int)(230.0f * alpha)), word);
+    const float letterGap = 8.0f * u;
+    float glyphWidths[3] = { 0.0f, 0.0f, 0.0f };
+    float wordWidth = letterGap * 2.0f;
+    for (int i = 0; i < 3; ++i) {
+        char glyph[2] = { word[i], '\\0' };
+        glyphWidths[i] = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, glyph).x;
+        wordWidth += glyphWidths[i];
     }
-    dl->AddText(font, fontSize, at, IM_COL32(104, 204, 255, (int)(255.0f * alpha)), word);
+    const ImVec2 at(right - 28.0f * u - wordWidth, top + 17.0f * u);
+    float glyphX = at.x;
+    for (int i = 0; i < 3; ++i) {
+        char glyph[2] = { word[i], '\\0' };
+        const ImVec2 glyphAt(glyphX, at.y);
+        /* Deep blue outline and a restrained cyan outer glow, rendered per glyph. */
+        for (int ring = 0; ring < 2; ++ring) {
+            const float radius = (ring == 0 ? 2.2f : 3.8f) * u;
+            const int steps = ring == 0 ? 8 : 12;
+            for (int j = 0; j < steps; ++j) {
+                const float angle = (float)j * (6.2831853f / (float)steps);
+                const ImVec2 offset(cosf(angle) * radius, sinf(angle) * radius);
+                const ImU32 shade = ring == 0
+                    ? IM_COL32(2, 19, 49, (int)(238.0f * alpha))
+                    : IM_COL32(35, 151, 235, (int)(38.0f * alpha));
+                dl->AddText(font, fontSize, ImVec2(glyphAt.x + offset.x, glyphAt.y + offset.y), shade, glyph);
+            }
+        }
+        const int topBlue = 224 - i * 9;
+        const int bottomBlue = 255 - i * 5;
+        dl->AddText(font, fontSize, glyphAt,
+                    IM_COL32(91 + i * 8, 191 + i * 5, topBlue, (int)(255.0f * alpha)), glyph);
+        glyphX += glyphWidths[i] + letterGap;
+    }
     dl->PopClipRect();
 }
 
