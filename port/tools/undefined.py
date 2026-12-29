@@ -201,7 +201,7 @@ def main():
             glsl = re.sub(r"^#extension GL_GOOGLE_include_directive[^\n]*\n", "", r.stdout, flags=re.M)
             data = glsl.encode("utf-8") + b"\0"
         else:
-            data = src.read_bytes() + b"\\0"
+            data = src.read_bytes() + b"\0"
         arrays.append(f"static const unsigned char {name}[] = {{" + ",".join(str(b) for b in data) + "};\n")
     # the side bars' two pictures (port/assets/bars), as bytes in the program: nothing to ship beside it
     bars = "".join(f"static const unsigned char kBars{n.capitalize()}Png[] = {{" + ",".join(str(b) for b in (ROOT / "port/assets/bars" / (n + ".png")).read_bytes()) + "};\n"
