@@ -184,19 +184,19 @@ void HudNotice_Show(s32 id) {
         case 2:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateKo;
-            node->draw = HudNotice_DrawKo;
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawKo;
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 2);
             break;
         case 3:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateBandA;
-            node->draw = HudNotice_DrawBandA;
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawBandA;
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 3);
             break;
         case 4:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateSpinA;
-            node->draw = HudNotice_DrawSpin;
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawSpin;
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 4);
             break;
         case 5:
@@ -208,7 +208,7 @@ void HudNotice_Show(s32 id) {
         case 6:
             HudNode_SetPos(node, 256, 352);
             node->update = HudNotice_UpdateTrail;
-            node->draw = HudNotice_DrawTrail;
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawTrail;
             break;
         case 7:
             HudNode_SetPos(node, 256, 352);
