@@ -93,6 +93,7 @@ static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUGraphicsPipeline *sFxaaPipe;
 static SDL_GPUTexture *sFxaaTexture;
 static Uint32 sFxaaWidth, sFxaaHeight;
+static int sFxaaVkPassLogged, sFxaaVkPassFailLogged;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
 /* The attachments of gsTargets[i]: what the shared table holds is GS state only, this is the GPU side of it. */
@@ -1082,11 +1083,15 @@ static int fxaa_texture_resize(void) {
     ci.layer_count_or_depth = 1;
     ci.num_levels = 1;
     next = SDL_CreateGPUTexture(sDev, &ci);
-    if (next == NULL) return 0;
+    if (next == NULL) {
+        fprintf(stderr, "FXAA_VK texture create failed: %s\\n", SDL_GetError());
+        return 0;
+    }
     if (sFxaaTexture != NULL) SDL_ReleaseGPUTexture(sDev, sFxaaTexture);
     sFxaaTexture = next;
     sFxaaWidth = w;
     sFxaaHeight = h;
+    fprintf(stderr, "FXAA_VK texture ready: RGBA8 %ux%u, sampler+color-target\\n", w, h);
     return 1;
 }
 
@@ -1962,9 +1967,12 @@ static int vk_init(void) {
         sFxaaPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
         if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
         if (sFxaaPipe == NULL) {
-            fprintf(stderr, "bt3: FXAA pipeline unavailable; Vulkan will use the original blit (%s)\\n", SDL_GetError());
-        } else if (!fxaa_texture_resize()) {
-            fprintf(stderr, "bt3: FXAA target unavailable; Vulkan will use the original blit (%s)\\n", SDL_GetError());
+            fprintf(stderr, "FXAA_VK pipeline creation FAILED: %s\\n", SDL_GetError());
+        } else {
+            fprintf(stderr, "FXAA_VK pipeline ready: vertex=%s fragment=%s\\n", sFxVs ? "ready" : "missing", fs ? "ready" : "missing");
+            if (!fxaa_texture_resize()) {
+                fprintf(stderr, "FXAA_VK target unavailable; original blit retained (%s)\\n", SDL_GetError());
+            }
         }
     }
     copies_create();
@@ -4002,7 +4010,7 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
-        if (0 && Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
+        if (Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
             sFxaaTexture != NULL && sFxaaWidth == (Uint32)(512.0f * SCALE) &&
             sFxaaHeight == (Uint32)(448.0f * SCALE)) {
             SDL_GPUColorTargetInfo ft;
@@ -4026,7 +4034,20 @@ static void vk_frame_end(void) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
                 presentSource = sFxaaTexture;
+                if (!sFxaaVkPassLogged) {
+                    fprintf(stderr, "FXAA_VK pass submitted: input=%ux%u output=%ux%u sampler-slot=0 uniform-slot=0\\n",
+                            (unsigned)(512 * SCALE), (unsigned)(448 * SCALE), sFxaaWidth, sFxaaHeight);
+                    sFxaaVkPassLogged = 1;
+                }
+            } else if (!sFxaaVkPassFailLogged) {
+                fprintf(stderr, "FXAA_VK render pass begin FAILED; using original blit (%s)\\n", SDL_GetError());
+                sFxaaVkPassFailLogged = 1;
             }
+        } else if (Port_Setting("post_filter", 0) == 1 && !sFxaaVkPassFailLogged) {
+            fprintf(stderr, "FXAA_VK requested but pipeline/target unavailable; using original blit (pipeline=%s texture=%s size=%ux%u scale=%u)\\n",
+                    sFxaaPipe ? "ready" : "missing", sFxaaTexture ? "ready" : "missing",
+                    sFxaaWidth, sFxaaHeight, (unsigned)SCALE);
+            sFxaaVkPassFailLogged = 1;
         }
         SDL_zero(bl);
         bl.source.texture = presentSource;
