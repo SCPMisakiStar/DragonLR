@@ -2482,6 +2482,12 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    1x sampling of a work buffer (gswb.frag). */
 extern uint64_t gPipeCacheHits, gPipeCacheMisses;
 
+static int backface_culling_on(void) {
+    static int on = -1;
+    if (on < 0) { on = Port_Setting("gpu_backface_culling", 0) != 0; }
+    return on;
+}
+
 static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     uint64_t test = gGs.test[ctx], zb = gGs.zbuf[ctx];
     int zte = (test >> 16) & 1, ztst = (test >> 17) & 3, zwrite = !((zb >> 32) & 1);
@@ -2497,6 +2503,11 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
             ((m & 0xFF0000) != 0xFF0000 ? GS_CC_B : 0) | ((m & 0xFF000000u) != 0xFF000000u ? GS_CC_A : 0);
     key = bkey | (uint32_t)ztst << 10 | (uint32_t)zwrite << 12 | (uint32_t)topo << 13 | wmask << 16 | (uint32_t)vu << 20 |
           (uint32_t)shadow << 24;
+    /* VU4 is the stage's static geometry. Restrict optional back-face rejection to opaque,
+       depth-writing VU4 draws; fighters, sprites, effects, shadows and blended layers keep both sides. */
+    if (vu == 2 && zwrite && !(bkey & 1u) && backface_culling_on()) {
+        key |= 1u << 27;
+    }
     {   /* Bit 23: the fragment shader without its own depth output (gsnz.frag; see the end of gs.frag for why
            writing depth in the shader costs). Taken where it changes nothing: a draw that does not write depth
            and tests with "greater or equal" (or not at all). What is in the depth buffer was written through
