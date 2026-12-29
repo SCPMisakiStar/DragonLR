@@ -318,7 +318,7 @@ static int load_gl(void) {
 
 /* ---- shader translation: Vulkan GLSL 450 -> OpenGL ES 3.1 ------------------------------------------ */
 /* The rules port/tools/glprobe.c proved on hardware: #version, strip layout(set/binding) on uniforms and
-   samplers, gl_VertexIndex -> gl_VertexID, and layout(location) kept only where GL 3.3 core allows it
+   samplers, gl_VertexIndex -> gl_VertexID, and layout(location) kept only where OpenGL ES 3.1 allows it
    (vertex inputs and fragment outputs). */
 static char *translate(const char *src, int is_vertex) {
     size_t cap = strlen(src) + 128, len = 0;
