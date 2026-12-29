@@ -875,13 +875,16 @@ static void victory_draw(void) {
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
 
-    const ImU32 darkA = IM_COL32(3, 9, 24, (int)(218.0f * alpha));
-    const ImU32 darkB = IM_COL32(5, 19, 43, (int)(178.0f * alpha));
-    dl->AddRectFilledMultiColor(ImVec2(left, top), ImVec2(right, bottom),
-                                darkA, darkB, IM_COL32(2, 7, 18, (int)(226.0f * alpha)),
-                                IM_COL32(2, 8, 20, (int)(226.0f * alpha)));
-    dl->AddRect(ImVec2(left, top), ImVec2(right, bottom),
-                IM_COL32(48, 153, 226, (int)(110.0f * alpha)), 2.0f * u, 0, 1.0f * u);
+    /* Slanted parallelogram silhouette: the right edge rises, matching the reference banner. */
+    const float slant = 24.0f * u;
+    const ImVec2 panel[4] = {
+        ImVec2(left + slant, top + slant * 0.45f),
+        ImVec2(right, top),
+        ImVec2(right - slant, bottom - slant * 0.45f),
+        ImVec2(left, bottom)
+    };
+    dl->AddConvexPolyFilled(panel, 4, IM_COL32(4, 14, 34, (int)(202.0f * alpha)));
+    dl->AddPolyline(panel, 4, IM_COL32(48, 153, 226, (int)(110.0f * alpha)), ImDrawFlags_Closed, 1.0f * u);
 
     /* Fine diagonal grain and sparse blue flecks give the plate a restrained textured finish. */
     for (int i = 0; i < 34; ++i) {
