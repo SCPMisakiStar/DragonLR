@@ -3643,6 +3643,7 @@ static void gpu_draw_vu4_full(int ctx, uint32_t object_id, const float *vertices
     d.vu = 2;
     d.strip = 1;
     d.object_id = object_id;
+    d.object_unsafe = object_id != 0 && object_id == sVu4UnsafeObjectId;
     base = gsVuVertCount;
     d.first = base;
     d.count = count;
@@ -3697,6 +3698,19 @@ typedef struct Vu4StateCache {
     GsDraw d;
 } Vu4StateCache;
 static Vu4StateCache sV4Cache;
+static uint32_t sVu4UnsafeObjectId;
+
+/* A VU4 object can contain several strips. If one batch falls back to the interpreter,
+   exclude every strip of that object from future object-level occlusion decisions. */
+void GsGpu_Vu4ObjectFallback(uint32_t object_id) {
+    uint32_t i;
+    if (object_id == 0) return;
+    sVu4UnsafeObjectId = object_id;
+    for (i = gsDrawCount; i != 0; ) {
+        GsDraw *d = &gsDraws[--i];
+        if (d->object_id == object_id) d->object_unsafe = 1;
+    }
+}
 int gsStateCache; /* the setting "gpu_state_cache" */
 
 static void vu4_cache_regs(int ctx, uint64_t *r) {
