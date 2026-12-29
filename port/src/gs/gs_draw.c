@@ -3878,7 +3878,7 @@ void GsGpu_DrawVu4Proxy(int ctx, uint32_t cell_token, const float *center_half, 
 
 int GsGpu_OcclusionProbeShouldSample(uint32_t cell_token) {
     return cell_token != 0 && GsGpu_Enabled() &&
-           (Port_Setting("gpu_occlusion_probe", 0) != 0 || getenv("BT3_GL_OCCLUSION_PROBE") != NULL) &&
+           (Port_Setting("gpu_occlusion_probe", 0) != 0 || getenv("BT3_GL_OCCLUSION_PROBE") != NULL || getenv("BT3_VULKAN_OCCLUSION_PROBE") != NULL) &&
            ((cell_token & 31u) == (gGsFrame & 31u));
 }
 

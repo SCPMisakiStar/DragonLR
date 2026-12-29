@@ -213,19 +213,19 @@ void Vu1Pkt_DrawOcclusionProxy(u16 cellToken, f32 x, f32 y, f32 z, f32 half, f32
     p[2] = VU1_VIF_FLUSHE;
     p[3] = 0x07000000u | (0x8000u | cellToken);
     p[4] = VU1_VIF_UNPACK_V4_32(2, 0x3F0);
-    p[5] = p[6] = p[7] = VU1_VIF_NOP;
-    memcpy(&p[8], &x, sizeof(f32));
-    memcpy(&p[9], &y, sizeof(f32));
-    memcpy(&p[10], &z, sizeof(f32));
-    memcpy(&p[11], &half, sizeof(f32));
-    memcpy(&p[12], &camX, sizeof(f32));
-    memcpy(&p[13], &camY, sizeof(f32));
-    memcpy(&p[14], &camZ, sizeof(f32));
-    memcpy(&p[15], &nearZ, sizeof(f32));
-    p[16] = VU1_VIF_MSCALF(0);
-    p[17] = VU1_VIF_BASE(0x8D);
-    p[18] = VU1_VIF_OFFSET(0x1B4);
-    p[19] = VU1_VIF_NOP;
+    /* UNPACK data immediately follows its command: do not pad to a quadword boundary. */
+    memcpy(&p[5], &x, sizeof(f32));
+    memcpy(&p[6], &y, sizeof(f32));
+    memcpy(&p[7], &z, sizeof(f32));
+    memcpy(&p[8], &half, sizeof(f32));
+    memcpy(&p[9], &camX, sizeof(f32));
+    memcpy(&p[10], &camY, sizeof(f32));
+    memcpy(&p[11], &camZ, sizeof(f32));
+    memcpy(&p[12], &nearZ, sizeof(f32));
+    p[13] = VU1_VIF_MSCALF(0);
+    p[14] = VU1_VIF_BASE(0x8D);
+    p[15] = VU1_VIF_OFFSET(0x1B4);
+    p[16] = p[17] = p[18] = p[19] = VU1_VIF_NOP;
 }
 
 /* Program 4 setup: uploads the microprogram, the two camera matrices and the given matrix. */

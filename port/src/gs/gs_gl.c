@@ -16,6 +16,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+extern int Port_Setting(const char *name, int def);
 #include <stddef.h>
 #include <string.h>
 #include "gs_internal.h"
@@ -458,8 +459,8 @@ static int gso_init(void) {
     const char *version;
     int major = 0, minor = 0, isEs = 0;
     if (sGsoState >= 0) return sGsoState == 1;
+    if (getenv("BT3_GL_OCCLUSION_PROBE") == NULL && Port_Setting("gpu_occlusion_probe", 0) == 0) return 0;
     sGsoState = 0;
-    if (getenv("BT3_GL_OCCLUSION_PROBE") == NULL) return 0;
     version = (const char *)glGetString(GL_VERSION);
     if (version == NULL) return 0;
     if (strncmp(version, "OpenGL ES ", 10) == 0) {

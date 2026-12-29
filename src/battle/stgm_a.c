@@ -398,7 +398,8 @@ static void stgm_occ_emit_proxies(StgMCell *cell, const StgMView *view) {
         for (j = 0; j < part->count; j++) {
             StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
             if (entry != NULL && !entry->duplicate && !entry->ambiguous &&
-                entry->cell == cell && entry->cellToken != 0) {
+                entry->cell == cell && entry->cellToken != 0 &&
+                gBtlStage->vis[part->meshes[j]->visIdx] != 0) {
                 token = entry->cellToken;
                 break;
             }
@@ -436,8 +437,13 @@ static void stgm_occ_emit_proxies(StgMCell *cell, const StgMView *view) {
             if (extent > half) half = extent;
         }
         half = half * 1.05f + 1.0f;
-        Vu1Pkt_DrawOcclusionProxy(token, cell->x, cell->y, cell->z, half,
-                                  view->pos.x, view->pos.y, view->pos.z, view->nearZ);
+        if (!(half > 0.0f) || !(half == half)) {
+            half = 0.0f;
+        }
+        if (half > 0.0f) {
+            Vu1Pkt_DrawOcclusionProxy(token, cell->x, cell->y, cell->z, half,
+                                      view->pos.x, view->pos.y, view->pos.z, view->nearZ);
+        }
     }
     for (k = 0; k < 2; k++) {
         for (j = 0; j < 2; j++) {
