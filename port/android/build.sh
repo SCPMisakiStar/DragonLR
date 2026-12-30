@@ -36,7 +36,7 @@ if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     fi
     tar -xzf port/build/android/sdl.tar.gz -C port/build/android
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
-    patch -p1 --forward --fuzz=3 -d "$SDL_SRC" -i "$SDL_OCCLUSION_PATCH"
+    patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_OCCLUSION_PATCH"
     cmake -S "$SDL_SRC" -B port/build/android/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
         -DANDROID_PLATFORM=android-29 -DCMAKE_INSTALL_PREFIX="$SDL_OUT" -DCMAKE_INSTALL_LIBDIR=lib \
