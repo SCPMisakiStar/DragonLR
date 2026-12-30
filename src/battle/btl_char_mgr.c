@@ -1637,6 +1637,9 @@ void BtlChar_AllocAll(s32 count) {
 /* Frees the roster. */
 void BtlChar_FreeAll(void) {
 #ifdef PORT
+    if (sBtlTheWorldTarget >= 0 || sBtlTheWorldFrames > 0) {
+        BtlTheWorld_Clear();
+    }
     Bt3Gameplay_EndMatch();
 #endif
     Heap_Free(gBtlChars->unkC);
