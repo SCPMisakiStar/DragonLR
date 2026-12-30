@@ -297,7 +297,7 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     to_present.image=s->images[index]; to_present.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     barrier(s->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,nullptr,0,nullptr,1,&to_present);
     if(end(s->command)!=VK_SUCCESS) return false;
-    const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TRANSFER_BIT;
+    const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO}; si.waitSemaphoreCount=1; si.pWaitSemaphores=&s->acquired; si.pWaitDstStageMask=&stage;
     si.commandBufferCount=1; si.pCommandBuffers=&s->command; si.signalSemaphoreCount=1; si.pSignalSemaphores=&s->complete;
     if(submit(s->queue,1,&si,s->fence)!=VK_SUCCESS) return false;
