@@ -67,6 +67,8 @@ extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, cons
    independently of whether the native menu draw callback runs this frame. */
 static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     const u16 *labels[8];
+    s32 visibleCount = 0;
+    s32 visibleCursor = -1;
     s32 i;
 
     if (menu == NULL || pad < 0 || pad > 1 || menu->count <= 0 || menu->count > 8) {
@@ -86,17 +88,31 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
 
     for (i = 0; i < menu->count; i++) {
         s32 text = menu->items[i].text[pad];
+
+        /* Negative text IDs are sprite-only headings (the hidden 1P / 2P PAUSE art),
+           not rows. They must not invalidate the actual selectable result options. */
         if (text < 0) {
+            continue;
+        }
+        if (visibleCount >= 8) {
+            break;
+        }
+        labels[visibleCount] = BtlMenu_GetItemText(text);
+        if (labels[visibleCount] == NULL) {
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
-        labels[i] = BtlMenu_GetItemText(text);
-        if (labels[i] == NULL) {
-            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
-            return;
+        if (menu->cursor == i) {
+            visibleCursor = visibleCount;
         }
+        visibleCount++;
     }
-    ModernHud_SetDuelResultMenu(1, menu->count, menu->cursor, labels);
+
+    if (visibleCount == 0) {
+        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+        return;
+    }
+    ModernHud_SetDuelResultMenu(1, visibleCount, visibleCursor, labels);
 }
 #endif
 extern s32 BattleSide_GetObjId(s32 side);
