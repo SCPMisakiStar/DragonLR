@@ -919,7 +919,7 @@ static void duel_result_menu_draw(void) {
 
     const float u = (float)gUiPresentH / 448.0f;
     const float left = (float)gUiPresentX + 8.0f * u;
-    const float bottom = (float)(gUiPresentY + gUiPresentH) - 95.0f * u;
+    const float bottom = (float)(gUiPresentY + gUiPresentH) - 68.0f * u;
     /* Match the native menu's 28-unit line advance so every label sits inside its capsule. */
     const float rowHeight = 28.0f * u;
     const float rowGap = 0.0f;
