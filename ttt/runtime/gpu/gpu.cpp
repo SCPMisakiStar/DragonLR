@@ -3343,6 +3343,9 @@ struct Census2D {
     int n = 0, tex = 0, flat = 0, out = 0, bad = 0, tl = 0, big = 0, col[3] = {0, 0, 0}, row[3] = {0, 0, 0};
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     int lastsig = -1, lastline = -1000, lines = 0, shown_patches = 0;
+    // sprite prims whose first corner lands in the top-left of the screen: the raw guest data, to tell whether the game itself wrote zeros
+    struct Sample { uint32_t vt, va, tex, w[6]; int n, type; float x0, y0, x1, y1; } ps[4];
+    int pn = 0, ptotal = 0;
 };
 static Census2D g_c2d;
 static void census2d_sprite(const Vert& a, const Vert& b, bool texture, uint32_t fbdir) {
@@ -3380,6 +3383,11 @@ static void census2d_frame() {
             printf("censo 2D: cuadro %llu modo 0x%X | %d sprites en pantalla (%d con textura, %d planos, %d fuera, %d invalidos, %d a pantalla completa) | caja (%.0f,%.0f)-(%.0f,%.0f) | columnas %d/%d/%d filas %d/%d/%d | esquina sup-izq %d | ventana %dx%d asp_x %.3f asp_y %.3f\n",
                    (unsigned long long)alt_frame, md, c.n, c.tex, c.flat, c.out, c.bad, c.big, placed ? c.x0 : 0.f, placed ? c.y0 : 0.f, placed ? c.x1 : 0.f, placed ? c.y1 : 0.f,
                    c.col[0], c.col[1], c.col[2], c.row[0], c.row[1], c.row[2], c.tl, ww, wh, asp_x, asp_y);
+            if (pile) for (int i = 0; i < c.pn; i++) {
+                const Census2D::Sample& m = c.ps[i];
+                printf("censo 2D: muestra %d de %d prims en la esquina: tipo %d n=%d vtype 0x%06X vertices 0x%08X textura 0x%08X | esquinas (%.1f,%.1f)-(%.1f,%.1f) | palabras crudas del primer vertice %08X %08X %08X %08X %08X %08X\n",
+                       i + 1, c.ptotal, m.type, m.n, m.vt, m.va, m.tex, m.x0, m.y0, m.x1, m.y1, m.w[0], m.w[1], m.w[2], m.w[3], m.w[4], m.w[5]);
+            }
             if (pile) printf("censo 2D: pista: %d de %d sprites caen en la esquina superior izquierda (x<96, y<64): las posiciones 2D salen casi en (0,0); revisar que el calculo de coordenadas del juego (flotantes/VFPU) o un parche de HUD no este dejando la posicion en cero\n", c.tl, placed);
             else if (placed >= 6 && c.x1 < 300 && c.y1 < 120) printf("censo 2D: pista: toda la escena ocupa solo (%.0f,%.0f)-(%.0f,%.0f) de la pantalla 480x272: escala o anclaje 2D demasiado chicos\n", c.x0, c.y0, c.x1, c.y1);
             else if (c.bad || c.out * 3 > c.n) printf("censo 2D: pista: %d sprites con coordenadas invalidas y %d fuera de pantalla: posiciones calculadas mal (NaN o fuera de rango)\n", c.bad, c.out);
@@ -3389,6 +3397,7 @@ static void census2d_frame() {
     c.n = c.tex = c.flat = c.out = c.bad = c.tl = c.big = 0;
     for (int i = 0; i < 3; i++) c.col[i] = c.row[i] = 0;
     c.x0 = c.y0 = 1e9f; c.x1 = c.y1 = -1e9f;
+    c.pn = c.ptotal = 0;
 }
 static void prepare_tex_state_sp(TexState& e, bool texture, bool cleared);
 static void sprite(const Vert& a, const Vert& b, bool texture, bool cleared) {
@@ -6255,6 +6264,23 @@ static int pm_mode() {
 }
 static bool pm_check() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_PART_MEMO_CHECK"); v = e && *e ? atoi(e) : 0; } return v > 0; }
 
+// census: a through-mode sprite prim whose first two corners are in the top-left of the screen is kept with the raw words of its first vertex
+static void census2d_prim(const Fmt& fm, int type, int n) {
+    if (type != 6 || !fm.through || !fm.pos || n < 2) return;
+    uint32_t d0 = vert_addr(fm, 0), d1 = vert_addr(fm, 1);
+    float x0 = read_num(d0 + fm.o_pos, fm.pos, true), y0 = read_num(d0 + fm.o_pos + (fm.pos == 1 ? 1 : fm.pos == 2 ? 2 : 4), fm.pos, true);
+    float x1 = read_num(d1 + fm.o_pos, fm.pos, true), y1 = read_num(d1 + fm.o_pos + (fm.pos == 1 ? 1 : fm.pos == 2 ? 2 : 4), fm.pos, true);
+    if (!(x0 < 96.f && y0 < 64.f && x0 > -1.f && y0 > -1.f)) return;
+    Census2D& c = g_c2d;
+    std::lock_guard<std::mutex> g(c.mx);
+    c.ptotal++;
+    if (c.pn >= 4) return;
+    Census2D::Sample& m = c.ps[c.pn++];
+    m.vt = R[0x12] & 0xFFFFFF; m.va = d0; m.tex = (R[0xA0] & 0xFFFFFF) | ((R[0xA8] & 0xFF0000u) << 8); m.n = n; m.type = type;
+    m.x0 = x0; m.y0 = y0; m.x1 = x1; m.y1 = y1;
+    for (int i = 0; i < 6; i++) m.w[i] = psp_l32(d0 + 4 * i);
+}
+
 static void primitive_one(uint32_t arg) {
     PERF_N(PC_PRIM, 1);
     uint64_t pq0 = cp_on() ? perf_clock() : 0, pqt = pq0;
@@ -6279,6 +6305,7 @@ static void primitive_one(uint32_t arg) {
     int type = (arg >> 16) & 7, n = arg & 0xFFFF;
     Fmt fm = format(R[0x12]);
     bool cleared = R[0xD3] & 1;
+    census2d_prim(fm, type, n);
 #if TTT_DIAG
     if (cleared && n > 0) note_clear(read_vert(fm, vert_addr(fm, 0)).color);
 #endif
