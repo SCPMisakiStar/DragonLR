@@ -95,9 +95,15 @@ s32 BtlTheWorld_PollInput(void) {
                        (rawButtons & chord) == chord;
             s32 pressed = held && !sBtlTheWorldInputLatched[i];
             sBtlTheWorldInputLatched[i] = held;
-            if (pressed && !BtlChars_IsTimeStopped() && sBtlTheWorldFrames <= 0 &&
-                sBtlTheWorldPollSide == 0) {
-                sBtlTheWorldPollSide = i + 1;
+            if (pressed && sBtlTheWorldPollSide == 0) {
+                if (sBtlTheWorldFrames > 0) {
+                    /* During stopped time only the unfrozen attacker may request an early resume. */
+                    if (i != sBtlTheWorldTarget) {
+                        sBtlTheWorldPollSide = i + 1;
+                    }
+                } else if (!BtlChars_IsTimeStopped()) {
+                    sBtlTheWorldPollSide = i + 1;
+                }
             }
         }
     } else {
