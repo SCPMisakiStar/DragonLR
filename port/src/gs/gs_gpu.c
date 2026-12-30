@@ -34,13 +34,13 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c: the save
 extern int Port_AspectMilli(void);
 
 #if defined(__ANDROID__)
-extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t cellToken, uint32_t frameId);
+extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t cellToken, uint32_t frameId, uint32_t viewId);
 extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
-extern bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, uint32_t *cellToken, uint32_t *issueFrame, bool *visible);
+extern bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, uint32_t *cellToken, uint32_t *issueFrame, uint32_t *viewId, bool *visible);
 #else
-#define SDL_BT3_BeginGPUOcclusionQuery(pass, cellToken, frameId) (false)
+#define SDL_BT3_BeginGPUOcclusionQuery(pass, cellToken, frameId, viewId) ((void)(viewId), false)
 #define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
-#define SDL_BT3_PollGPUOcclusionResult(device, cellToken, issueFrame, visible) ((void)(device), (void)(cellToken), (void)(issueFrame), (void)(visible), false)
+#define SDL_BT3_PollGPUOcclusionResult(device, cellToken, issueFrame, viewId, visible) ((void)(device), (void)(cellToken), (void)(issueFrame), (void)(viewId), (void)(visible), false)
 #endif
 
 /* CPU scratch for pass merging; released by Android transient-memory trim. */
@@ -55,10 +55,10 @@ static SDL_GPUDevice *sDev;
 /* Consume only results whose GPU command buffer has completed. The shared cache keeps
    their cell identity and issue/completion frames; no draw is culled from these samples yet. */
 static void vk_occlusion_results_poll(void) {
-    uint32_t cellToken, issueFrame;
+    uint32_t cellToken, issueFrame, viewId;
     bool visible;
-    while (sDev != NULL && SDL_BT3_PollGPUOcclusionResult(sDev, &cellToken, &issueFrame, &visible)) {
-        GsGpu_OcclusionResultStore(cellToken, issueFrame, gGsFrame, visible);
+    while (sDev != NULL && SDL_BT3_PollGPUOcclusionResult(sDev, &cellToken, &issueFrame, &viewId, &visible)) {
+        GsGpu_OcclusionResultStore(cellToken, issueFrame, gGsFrame, viewId, visible);
         if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
             fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\n",
                     cellToken, issueFrame, gGsFrame, gGsFrame - issueFrame, visible ? 1 : 0);
@@ -3935,7 +3935,7 @@ static void vk_frame_end(void) {
                     (occKey & (1u << 12)) == 0 && (occKey & (15u << 16)) == 0 &&
                     ((occKey >> 13) & 3u) == 2u &&
                     (occKey & ((1u << 22) | (1u << 23) | (1u << 24) | (1u << 25))) == 0;
-                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass, d->cell_token, gGsFrame);
+                const int occStarted = occEligible && SDL_BT3_BeginGPUOcclusionQuery(pass, d->cell_token, gGsFrame, d->view_id);
                 if (((occKey >> 13) & 3u) == 2u) {
                     BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, sVuStorageOn ? d->uniform : 0));
                 } else {
