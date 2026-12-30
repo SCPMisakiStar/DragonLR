@@ -946,7 +946,8 @@ static void duel_result_menu_draw(void) {
     if (!snapshot.visible || !Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
 
     const float u = (float)gUiPresentH / 448.0f;
-    const float left = (float)gUiPresentX + 8.0f * u;
+    /* Anchor the capsules to the left edge of the gameplay viewport, like they emerge from it. */
+    const float left = (float)gUiPresentX;
     const float bottom = (float)(gUiPresentY + gUiPresentH) - 68.0f * u;
     /* Match the native menu's 28-unit line advance so every label sits inside its capsule. */
     const float rowHeight = 28.0f * u;
