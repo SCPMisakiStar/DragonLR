@@ -4934,3 +4934,73 @@ void GsGpu_FrameEnd(void) {
         }
     }
 }
+
+/* Recent asynchronous occlusion results shared by the GPU back ends. Results are advisory only:
+   callers must validate age and scene/camera coherence before ever using them to skip geometry. */
+#define GS_OCCLUSION_RESULT_SLOTS 256
+typedef struct {
+    uint32_t cell_token;
+    uint32_t issue_frame;
+    uint32_t completed_frame;
+    uint8_t visible;
+    uint8_t valid;
+} GsOcclusionResultSlot;
+static GsOcclusionResultSlot sOcclusionResults[GS_OCCLUSION_RESULT_SLOTS];
+static unsigned sOcclusionResultNext;
+static pthread_mutex_t sOcclusionResultLock = PTHREAD_MUTEX_INITIALIZER;
+
+void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, int visible) {
+    unsigned i, slot = GS_OCCLUSION_RESULT_SLOTS;
+    if (cell_token == 0) return;
+    pthread_mutex_lock(&sOcclusionResultLock);
+    for (i = 0; i < GS_OCCLUSION_RESULT_SLOTS; i++) {
+        GsOcclusionResultSlot *entry = &sOcclusionResults[i];
+        if (entry->valid && entry->cell_token == cell_token && entry->issue_frame == issue_frame) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == GS_OCCLUSION_RESULT_SLOTS) {
+        slot = sOcclusionResultNext++ % GS_OCCLUSION_RESULT_SLOTS;
+        sOcclusionResults[slot].cell_token = cell_token;
+        sOcclusionResults[slot].issue_frame = issue_frame;
+        sOcclusionResults[slot].visible = 0;
+        sOcclusionResults[slot].valid = 1;
+    }
+    sOcclusionResults[slot].completed_frame = completed_frame;
+    sOcclusionResults[slot].visible = (uint8_t)(sOcclusionResults[slot].visible || visible);
+    pthread_mutex_unlock(&sOcclusionResultLock);
+}
+
+int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t current_frame, uint32_t max_age,
+                              uint32_t *issue_frame, uint32_t *completed_frame, int *visible) {
+    unsigned i, best = GS_OCCLUSION_RESULT_SLOTS;
+    uint32_t best_age = UINT32_MAX;
+    if (cell_token == 0) return 0;
+    pthread_mutex_lock(&sOcclusionResultLock);
+    for (i = 0; i < GS_OCCLUSION_RESULT_SLOTS; i++) {
+        GsOcclusionResultSlot *entry = &sOcclusionResults[i];
+        uint32_t age;
+        if (!entry->valid || entry->cell_token != cell_token) continue;
+        age = current_frame - entry->issue_frame;
+        if (age <= max_age && age < best_age) {
+            best = i;
+            best_age = age;
+        }
+    }
+    if (best != GS_OCCLUSION_RESULT_SLOTS) {
+        GsOcclusionResultSlot *entry = &sOcclusionResults[best];
+        if (issue_frame != NULL) *issue_frame = entry->issue_frame;
+        if (completed_frame != NULL) *completed_frame = entry->completed_frame;
+        if (visible != NULL) *visible = entry->visible != 0;
+    }
+    pthread_mutex_unlock(&sOcclusionResultLock);
+    return best != GS_OCCLUSION_RESULT_SLOTS;
+}
+
+void GsGpu_OcclusionResultsClear(void) {
+    pthread_mutex_lock(&sOcclusionResultLock);
+    memset(sOcclusionResults, 0, sizeof(sOcclusionResults));
+    sOcclusionResultNext = 0;
+    pthread_mutex_unlock(&sOcclusionResultLock);
+}
