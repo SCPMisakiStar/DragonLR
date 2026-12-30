@@ -54,15 +54,27 @@ static SDL_GPUDevice *sDev;
 
 /* Consume only results whose GPU command buffer has completed. The shared cache keeps
    their cell identity and issue/completion frames; no draw is culled from these samples yet. */
+static uint32_t sVkOccCompleted;
+static uint32_t sVkOccVisible;
+static uint32_t sVkOccLastSummaryFrame = UINT32_MAX;
+
 static void vk_occlusion_results_poll(void) {
     uint32_t cellToken, issueFrame, viewId;
     bool visible;
     while (sDev != NULL && SDL_BT3_PollGPUOcclusionResult(sDev, &cellToken, &issueFrame, &viewId, &visible)) {
         GsGpu_OcclusionResultStore(cellToken, issueFrame, gGsFrame, viewId, visible);
+        sVkOccCompleted++;
+        if (visible) sVkOccVisible++;
         if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
-            fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\n",
+            fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\\n",
                     cellToken, issueFrame, gGsFrame, gGsFrame - issueFrame, visible ? 1 : 0);
         }
+    }
+    if (gGsFrame != 0 && gGsFrame % 120u == 0 && sVkOccLastSummaryFrame != gGsFrame) {
+        fprintf(stderr, "gpu-vk: occlusion probe: %u/%u sampled octree-cell proxies passed depth; draws were not skipped\\n",
+                sVkOccVisible, sVkOccCompleted);
+        sVkOccVisible = sVkOccCompleted = 0;
+        sVkOccLastSummaryFrame = gGsFrame;
     }
 }
 static int sWindowClaimed;
