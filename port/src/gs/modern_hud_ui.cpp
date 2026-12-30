@@ -882,6 +882,7 @@ static bool duel_result_menu_active(void) {
 
 static void duel_result_utf8(char *out, size_t capacity, const unsigned short *in) {
     size_t used = 0;
+    bool leading = true;
     if (capacity == 0) return;
     out[0] = '\0';
     if (in == NULL) return;
@@ -892,6 +893,14 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
         } else if (cp >= 0xD800u && cp <= 0xDFFFu) {
             cp = 0xFFFDu;
         }
+        /* Battle menu labels begin with a gamepad-button glyph from the game's private-use
+           font range. ImGui's font does not contain that glyph and displays it as '?'. */
+        const bool privateUse = (cp >= 0xE000u && cp <= 0xF8FFu) ||
+                                (cp >= 0xF0000u && cp <= 0xFFFFDu) ||
+                                (cp >= 0x100000u && cp <= 0x10FFFDu);
+        const bool control = cp < 0x20u || (cp >= 0x7Fu && cp <= 0x9Fu);
+        if (leading && (privateUse || control)) continue;
+        leading = false;
         if (cp < 0x80u) {
             out[used++] = (char)cp;
         } else if (cp < 0x800u) {
