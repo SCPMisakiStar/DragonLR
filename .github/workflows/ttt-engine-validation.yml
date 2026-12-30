@@ -4,8 +4,7 @@ on:
   push:
     branches: [integration/android-reconstruction, refactor/engine-isolation, integration/android-ttt-integrado]
     paths:
-      - "scripts/fetch_ttt_engine.sh"
-      - "port/engines/ttt/engine.lock"
+      - "ttt/**"
       - "port/engines/ttt/android/java/**"
       - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/android/app/src/main/AndroidManifest.xml"
@@ -35,11 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch pinned TTT engine source
-        run: bash scripts/fetch_ttt_engine.sh
-
       - name: Verify interpreter import glue
-        run: sh port/engines/ttt/source/ttt/tests/interp_glue/run.sh
+        run: sh ttt/tests/interp_glue/run.sh
 
       - name: Verify MIPS interpreter differential behavior
-        run: sh port/engines/ttt/source/ttt/tests/interp_diff/run.sh 7 200 6
+        run: sh ttt/tests/interp_diff/run.sh 7 200 6

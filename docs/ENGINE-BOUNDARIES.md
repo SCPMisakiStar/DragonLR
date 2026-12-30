@@ -9,7 +9,7 @@ Keep one Android application and one APK, with two independently maintained game
 - `port/` is the established BT3 implementation and Android host. It still contains BT3 native build logic, assets, launcher UI, and Android packaging.
 - `port/android/app/src/main/java/com/dragonlr/ttt/` now owns the TTT-specific Android integration: game Activity, runtime installer, boot/ISO file store, and diagnostics.
 - `port/android/app/src/main/java/com/dragonlr/bt3/` retains BT3's launcher and game-side Android code. The launcher currently calls the TTT integration through an explicit package boundary.
-- `third_party/ttt-engine.lock` and `scripts/fetch_ttt_engine.sh` pin and fetch the TTT native engine source independently of BT3. TTT runtime binaries are installed into app-private storage and are not bundled into the base APK.
+- `ttt/` holds the TTT native engine source (runtime, Android glue, tables, tests; no game data), independent of BT3. `port/android/build.sh` builds it into `libtttrecomp.so` against the APK's own SDL3 and bundles it with its tables; the Java side is `port/engines/ttt/android/java`. Engine work is done in this repository.
 - The manifest registers the TTT Activity by its fully qualified class name. It runs in a separate Android process from BT3.
 - `scripts/check_ttt_runtime_packaging.py` guards the downloadable-runtime invariant: the base build may package BT3 and shared SDL, but must not package `libtttrecomp.so`; the TTT installer must fetch the ARM64 Release asset, verify its published SHA-256, and install it under `getFilesDir()`.
 

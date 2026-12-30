@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds everything Gradle packages into the APK, on Linux, from the repository alone (no disc image):
 #   libSDL3.so, libbt3.so (the game), libmain.so (loader and installer), bt3.dat, bt3.mem, SDL's Java sources,
-#   and libtttrecomp.so (the Tenkaichi Tag Team engine, built from the pinned source in port/engines/ttt/engine.lock)
+#   and libtttrecomp.so (the Tenkaichi Tag Team engine, built from its source in ttt/)
 #   with its two tables in assets/ttt/.
 # Needs: ANDROID_NDK_HOME, LLVM 20 (clang, opt, llc, llvm-config, its headers), lld, glslangValidator, cmake,
 # ninja, python3 with the libclang module.
@@ -69,9 +69,8 @@ echo "== loader (libmain.so)"
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
 
 echo "== Tag Team engine (libtttrecomp.so)"
-# Source only (no game data): the pinned engine revision. It links against this build's libSDL3.so, so the APK has one SDL.
-bash scripts/fetch_ttt_engine.sh
-TTT_SRC=$ROOT/port/engines/ttt/source/ttt
+# The engine source lives in this repository (ttt/, no game data). It links against this build's libSDL3.so, so the APK has one SDL.
+TTT_SRC=$ROOT/ttt
 TTT_BUILD=$ROOT/port/build/android/ttt-build
 rm -rf "$TTT_BUILD"
 cmake -S "$TTT_SRC/android" -B "$TTT_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
