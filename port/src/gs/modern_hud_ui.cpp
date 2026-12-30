@@ -1193,15 +1193,21 @@ static bool result_draw(void) {
             for (int j = 0; j < steps; ++j) {
                 const float angle = (float)j * (6.2831853f / (float)steps);
                 const ImVec2 offset(cosf(angle) * radius, sinf(angle) * radius);
-                const ImU32 shade = ring == 0
-                    ? IM_COL32(139, 218, 255, (int)(218.0f * alpha))
-                    : IM_COL32(35, 151, 235, (int)(48.0f * alpha));
+                const ImU32 shade = result == 2
+                    ? (ring == 0
+                        ? IM_COL32(220, 190, 255, (int)(218.0f * alpha))
+                        : IM_COL32(151, 91, 224, (int)(58.0f * alpha)))
+                    : (ring == 0
+                        ? IM_COL32(139, 218, 255, (int)(218.0f * alpha))
+                        : IM_COL32(35, 151, 235, (int)(48.0f * alpha)));
                 dl->AddText(font, fontSize, ImVec2(glyphAt.x + offset.x, glyphAt.y + offset.y), shade, glyph);
             }
         }
 
         /* Slight horizontal overdraw thickens the glyphs without changing the font or height. */
-        const ImU32 fill = IM_COL32(105, 195, 245, (int)(238.0f * alpha));
+        const ImU32 fill = result == 2
+            ? IM_COL32(202, 164, 255, (int)(238.0f * alpha))
+            : IM_COL32(105, 195, 245, (int)(238.0f * alpha));
         dl->AddText(font, fontSize, ImVec2(glyphAt.x - 0.65f * u, glyphAt.y), fill, glyph);
         dl->AddText(font, fontSize, glyphAt, fill, glyph);
         dl->AddText(font, fontSize, ImVec2(glyphAt.x + 0.65f * u, glyphAt.y), fill, glyph);
