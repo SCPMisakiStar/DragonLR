@@ -936,17 +936,12 @@ static void duel_result_menu_draw(void) {
         const float width = fminf((float)gUiPresentW - 48.0f * u, fmaxf(142.0f * u, measured + 42.0f * u));
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
-        const bool selected = i == snapshot.cursor;
-        const ImU32 fill = selected ? IM_COL32(5, 8, 13, 238) : IM_COL32(3, 6, 11, 218);
-        const ImU32 edge = selected ? IM_COL32(244, 205, 54, 180) : IM_COL32(95, 151, 190, 82);
-        const ImU32 ink = selected ? IM_COL32(255, 224, 74, 255) : IM_COL32(218, 232, 244, 245);
+        const ImU32 fill = IM_COL32(3, 6, 11, 218);
+        const ImU32 edge = IM_COL32(95, 151, 190, 82);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
         dl->AddRect(a, b, edge, 11.0f * u,
                     ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight, 1.0f * u);
-        const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
-        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - textSize.y) * 0.5f);
-        dl->AddText(font, fontSize, textAt, ink, label);
     }
     dl->PopClipRect();
 }
