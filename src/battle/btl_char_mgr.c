@@ -40,6 +40,8 @@ extern void PortAdx_TheWorldPauseBgm(s32 on);
 static s32 sBtlTheWorldLastHitLine = -1;
 static s32 sBtlTheWorldLastHitKind = -1;
 static s32 sBtlTheWorldLastHitValid;
+static s32 sBtlTheWorldReplayLine = -1;
+static s32 sBtlTheWorldReplayPending;
 
 extern void BtlCharSnd_PlayOwn(BtlMgrChr *chr, s32 id);
 
@@ -70,7 +72,8 @@ static void BtlTheWorld_Clear(void) {
         PortAdx_TheWorldPauseBgm(0);
         Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldLastHitValid) {
-            BtlCharSnd_PlayOwn(target, sBtlTheWorldLastHitLine);
+            sBtlTheWorldReplayLine = sBtlTheWorldLastHitLine;
+            sBtlTheWorldReplayPending = 1;
         }
     }
     sBtlTheWorldLastHitLine = -1;
@@ -82,18 +85,22 @@ static void BtlTheWorld_Clear(void) {
 
 static void BtlTheWorld_Update(void) {
     BtlMgrChr *target;
-    if (sBtlTheWorldFrames <= 0) {
-        return;
+    if (sBtlTheWorldFrames > 0) {
+        if (--sBtlTheWorldFrames <= 0) {
+            BtlTheWorld_Clear();
+        } else if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+            target = BtlChar_Get(sBtlTheWorldTarget);
+            target->freeze = 1;
+            target->freezeNext = 0;
+            target->freezeDelay = 0;
+        }
     }
-    if (--sBtlTheWorldFrames <= 0) {
-        BtlTheWorld_Clear();
-        return;
-    }
-    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
-        target = BtlChar_Get(sBtlTheWorldTarget);
-        target->freeze = 1;
-        target->freezeNext = 0;
-        target->freezeDelay = 0;
+    /* This runs after the frame's request queue is cleared, so the reaction survives to playback. */
+    if (sBtlTheWorldReplayPending && sBtlTheWorldTarget < 0 &&
+        sBtlTheWorldReplayLine >= 0 && BtlChar_GetCount() == 2) {
+        BtlCharSnd_PlayOwn(BtlChar_Get(1), sBtlTheWorldReplayLine);
+        sBtlTheWorldReplayLine = -1;
+        sBtlTheWorldReplayPending = 0;
     }
 }
 
@@ -1741,10 +1748,10 @@ void BtlChars_UpdateInput(void) {
     }
     BtlChars_CheckRoundReset();
     BtlChars_UpdateFreeze();
+    BtlCharSnd_ClearRequests();
 #ifdef PORT
     BtlTheWorld_Update();
 #endif
-    BtlCharSnd_ClearRequests();
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_BeginFrame(BtlChar_Get(i));
     }
