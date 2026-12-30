@@ -4156,8 +4156,8 @@ static void vk_frame_end(void) {
             SDL_GPUViewport viewport;
             SDL_Rect scissor;
             float params[12] = {
-                1.0f / (float)outputW,
-                1.0f / (float)outputH,
+                1.0f / (float)(fsrApplied ? outputW : (GS_W * SCALE)),
+                1.0f / (float)(fsrApplied ? outputH : (GS_H * SCALE)),
                 fsrApplied ? 1.0f : 512.0f / GS_W,
                 fsrApplied ? 1.0f : 448.0f / GS_H,
                 (float)(Port_Setting("post_filter", 0) == 1),
