@@ -3019,7 +3019,7 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
 /* Two draws can be merged into one call when everything they need is the same. `scissor` is compared as
    four ints (the scissor a draw has recorded). */
 static int same_state(const GsDraw *a, const GsDraw *b) {
-    return !a->native && a->vu == b->vu && a->object_id == b->object_id && a->cell_token == b->cell_token && a->occlusion_proxy == b->occlusion_proxy && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
+    return !a->native && a->vu == b->vu && a->object_id == b->object_id && a->cell_token == b->cell_token && a->occlusion_proxy == b->occlusion_proxy && a->view_id == b->view_id && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
            memcmp(a->mode, b->mode, sizeof(a->mode)) == 0 && a->misc[0] == b->misc[0] && a->misc[1] == b->misc[1] &&
            a->misc[2] == b->misc[2] && a->misc[3] == b->misc[3] && a->blendc == b->blendc &&
            memcmp(a->rect, b->rect, sizeof(a->rect)) == 0 && memcmp(a->orig, b->orig, sizeof(a->orig)) == 0 &&
@@ -3650,6 +3650,7 @@ static void gpu_draw_vu4_full(int ctx, uint32_t object_id, uint32_t cell_token, 
     d.vu = 2;
     d.strip = 1;
     d.object_id = object_id;
+    d.view_id = (uint8_t)(ctx & 1);
     d.object_unsafe = object_id != 0 && object_id == sVu4UnsafeObjectId;
     d.cell_token = cell_token;
     d.occlusion_proxy = (uint8_t)(occlusion_proxy != 0);
