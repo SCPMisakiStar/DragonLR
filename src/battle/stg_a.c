@@ -65,6 +65,9 @@ extern void BtlCharApi_ShakeCamsNear(Vec4 *pos, f32 near, f32 far, f32 power, f3
 extern s32 BtlCharApi_IsInputInjected(s32 objId);
 
 /* Stage model code (0x114C60..0x115DE0) and stage code after this file. */
+#ifdef PORT
+extern void StgModel_OccRegistryClear(void);
+#endif
 extern void BtlStage_Relocate(void *arg);
 extern void StgModel_InitStage(void);
 extern void StgModel_ResetAnims(void);
@@ -184,6 +187,9 @@ void BtlStage_Reset(void) {
 
 /* Sets the stage object, builds its model and rigid bodies, then resets it. */
 void BtlStage_Init(BtlStage *stage, void *arg) {
+#ifdef PORT
+    StgModel_OccRegistryClear();
+#endif
     gBtlStage = stage;
     BtlStage_Relocate(arg);
     ColMesh_SetBase(arg);
@@ -196,6 +202,9 @@ void BtlStage_Init(BtlStage *stage, void *arg) {
 
 /* Drops the stage object. */
 void BtlStage_Term(void) {
+#ifdef PORT
+    StgModel_OccRegistryClear();
+#endif
     StgRigid_Term();
     gBtlStage = NULL;
     StgAmb_Stop();
