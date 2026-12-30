@@ -78,6 +78,9 @@ static void BtlTheWorld_Clear(void) {
             sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
             sBtlTheWorldReplayPending = 1;
         }
+        /* The frozen hit has now been consumed; do not replay it again next activation. */
+        sBtlTheWorldLastHitKind[sBtlTheWorldTarget] = -1;
+        sBtlTheWorldLastHitValid[sBtlTheWorldTarget] = 0;
     }
     /* Restore audio even if the battle roster has already been torn down. */
     PortAdx_TheWorldPauseBgm(0);
