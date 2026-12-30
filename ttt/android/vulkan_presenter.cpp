@@ -265,7 +265,7 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     auto present=reinterpret_cast<PFN_vkQueuePresentKHR>(fn("vkQueuePresentKHR"));
     auto queue_wait=reinterpret_cast<PFN_vkQueueWaitIdle>(fn("vkQueueWaitIdle"));
     if(!wait||!reset||!acquire||!begin||!end||!barrier||!copy||!submit||!present||!queue_wait) return false;
-    if(wait(s->device,1,&s->fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS) return false;
+    if(wait(s->device,1,&s->fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS) { presenter->suspended=true; return false; }
     const uint32_t w=s->extent.width,h=s->extent.height;
     const bool bgra=s->format==VK_FORMAT_B8G8R8A8_UNORM || s->format==VK_FORMAT_B8G8R8A8_SRGB;
     std::memset(s->mapped,0,s->bytes);
@@ -286,7 +286,8 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     }
     uint32_t index=0; VkResult ar=acquire(s->device,s->swapchain,UINT64_MAX,s->acquired,VK_NULL_HANDLE,&index);
     if(ar==VK_ERROR_OUT_OF_DATE_KHR) { presenter->suspended=true; return false; }
-    if(ar!=VK_SUCCESS && ar!=VK_SUBOPTIMAL_KHR) return false;
+    if(ar!=VK_SUCCESS && ar!=VK_SUBOPTIMAL_KHR) { presenter->suspended=true; return false; }
+    const bool acquired_suboptimal=(ar==VK_SUBOPTIMAL_KHR);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if(begin(s->command,&bi)!=VK_SUCCESS) { presenter->suspended=true; return false; }
     VkImageMemoryBarrier to_copy{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
@@ -304,7 +305,7 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     to_present.image=s->images[index]; to_present.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     barrier(s->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,nullptr,0,nullptr,1,&to_present);
     if(end(s->command)!=VK_SUCCESS) { presenter->suspended=true; return false; }
-    reset(s->device,1,&s->fence);
+    if(reset(s->device,1,&s->fence)!=VK_SUCCESS) { presenter->suspended=true; return false; }
     const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO}; si.waitSemaphoreCount=1; si.pWaitSemaphores=&s->acquired; si.pWaitDstStageMask=&stage;
     si.commandBufferCount=1; si.pCommandBuffers=&s->command; si.signalSemaphoreCount=1; si.pSignalSemaphores=&s->complete;
@@ -316,6 +317,7 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     if(pr==VK_ERROR_OUT_OF_DATE_KHR || pr==VK_SUBOPTIMAL_KHR) { presenter->suspended=true; return false; }
     if(pr!=VK_SUCCESS) { presenter->suspended=true; return false; }
     if(queue_wait(s->queue)!=VK_SUCCESS) { presenter->suspended=true; return false; }
+    if(acquired_suboptimal) { presenter->suspended=true; return false; }
     return true;
 }
 
