@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <math.h>
+#include <stdio.h>
 #endif
 
 /* Offset table of the stage file (StgOfsTable in battle/stg_a.h). */
@@ -313,7 +314,7 @@ static void stgm_occ_registry_build(void) {
     StgMModel *mdl = gBtlStage->mdl;
     StgMCell *root = gBtlStage->root;
     StgMMat *mats;
-    u32 visSize, i, j, nextToken = 0;
+    u32 visSize, i, j, nextToken = 0, indexedMeshes = 0, duplicateIndices = 0;
 
     if (sStgOccStage == gBtlStage && sStgOccData == gBtlStage->data && sStgOccModel == mdl &&
         sStgOccRoot == root && sStgOccVis == gBtlStage->vis && sStgOccVisSize == (u32)gBtlStage->visSize &&
@@ -355,8 +356,10 @@ static void stgm_occ_registry_build(void) {
                 entry->ambiguous = 1;
                 entry->cell = NULL;
                 entry->cellToken = 0;
+                duplicateIndices++;
             } else {
                 entry->mainMesh = 1;
+                indexedMeshes++;
             }
         }
     }
@@ -368,6 +371,8 @@ static void stgm_occ_registry_build(void) {
     sStgOccVis = gBtlStage->vis;
     sStgOccAlways = gBtlStage->always;
     sStgOccSize = gBtlStage->size;
+    fprintf(stderr, "bt3-occ-registry: %u main meshes, %u duplicate visibility indices, %u cell tokens\\n",
+            indexedMeshes, duplicateIndices, nextToken);
     return;
 
 invalid_stage:
