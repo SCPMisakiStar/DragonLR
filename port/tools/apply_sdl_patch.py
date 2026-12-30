@@ -58,10 +58,15 @@ def apply_patch(root: Path, patch_path: Path, write: bool):
                     matches.append(start)
 
             if len(matches) != 1:
-                preview = "\\n".join(old[:4])
+                preview = "\n".join(old[:4])
+                candidates = [
+                    f"{index + 1}: {line!r}"
+                    for index, line in enumerate(lines)
+                    if any(token in line for token in ("VulkanCommandBuffer", "RenderPass", "extra symbols go here"))
+                ][:8]
                 raise ValueError(
                     f"{patch_path}: expected one exact context match in {relative}, "
-                    f"found {len(matches)}. Context:\\n{preview}"
+                    f"found {len(matches)}. Context:\n{preview}\nNearby candidates:\n" + "\n".join(candidates)
                 )
 
             start = matches[0]
@@ -72,7 +77,7 @@ def apply_patch(root: Path, patch_path: Path, write: bool):
     if write:
         for relative in changed:
             target = root / relative
-            target.write_text("\\n".join(staged[relative]) + "\\n", encoding="utf-8")
+            target.write_text("\n".join(staged[relative]) + "\n", encoding="utf-8")
 
     mode = "Applied" if write else "Validated"
     print(f"{mode} {hunk_count} hunks across {len(changed)} files from {patch_path.name}")
