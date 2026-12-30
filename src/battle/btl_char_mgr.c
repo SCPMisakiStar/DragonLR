@@ -41,6 +41,7 @@ static s32 sBtlTheWorldLastHitLine = -1;
 static s32 sBtlTheWorldLastHitKind = -1;
 static s32 sBtlTheWorldLastHitValid;
 static s32 sBtlTheWorldReplayLine = -1;
+static s32 sBtlTheWorldReplayPlayer = -1;
 static s32 sBtlTheWorldReplayPending;
 
 extern void BtlCharSnd_PlayOwn(BtlMgrChr *chr, s32 id);
@@ -73,6 +74,7 @@ static void BtlTheWorld_Clear(void) {
         Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldLastHitValid) {
             sBtlTheWorldReplayLine = sBtlTheWorldLastHitLine;
+            sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
             sBtlTheWorldReplayPending = 1;
         }
     }
@@ -97,9 +99,11 @@ static void BtlTheWorld_Update(void) {
     }
     /* This runs after the frame's request queue is cleared, so the reaction survives to playback. */
     if (sBtlTheWorldReplayPending && sBtlTheWorldTarget < 0 &&
-        sBtlTheWorldReplayLine >= 0 && BtlChar_GetCount() == 2) {
-        BtlCharSnd_PlayOwn(BtlChar_Get(1), sBtlTheWorldReplayLine);
+        sBtlTheWorldReplayLine >= 0 && sBtlTheWorldReplayPlayer >= 0 &&
+        sBtlTheWorldReplayPlayer < BtlChar_GetCount()) {
+        BtlCharSnd_PlayOwn(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayLine);
         sBtlTheWorldReplayLine = -1;
+        sBtlTheWorldReplayPlayer = -1;
         sBtlTheWorldReplayPending = 0;
     }
 }
