@@ -3888,15 +3888,9 @@ int GsGpu_OcclusionProbeEnabled(void) {
              getenv("BT3_GL_OCCLUSION_PROBE") != NULL ||
              getenv("BT3_VULKAN_OCCLUSION_PROBE") != NULL);
 #if defined(__ANDROID__)
-        /* Safety interlock: the current Android proxy/query path can crash during stage
-           initialization on real devices. Keep the experimental path out of the renderer
-           until its Vulkan/GL command-buffer lifetime is validated on hardware. */
-        static int warned;
-        if (requested && !warned) {
-            fprintf(stderr, "bt3: GPU occlusion probe temporarily disabled on Android (stability guard)\n");
-            warned = 1;
-        }
-        sOccProbeSettingsEnabled = 0;
+        /* Diagnostic stage: allow the VIF cube proxy path, while the Vulkan query path
+           remains disabled independently in gs_gpu.c. This isolates proxy submission. */
+        sOccProbeSettingsEnabled = requested;
 #else
         sOccProbeSettingsEnabled = requested;
 #endif
