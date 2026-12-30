@@ -37,8 +37,18 @@ extern BtlMenuWork *gBtlMenu;
 extern void *gCommonRes;
 #ifdef PORT
 extern BtlMenu gPauseMenuResultVersus;
+extern s32 gPauseMenuWhich;
+extern s32 Battle_GetMode(void);
+extern s32 BattleReplay_IsActive(void);
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
+
+/* PauseMenu_Update records which menu is being processed before the draw pass.
+   Use that authoritative state instead of relying on the menu-tree pointer during
+   recursive drawing, where the active child can differ from the root. */
+static s32 BtlMenu_IsModernDuelResult(void) {
+    return gPauseMenuWhich == 1 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern();
+}
 #endif
 
 extern void *memset(void *dst, s32 c, u32 n);
@@ -410,7 +420,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 x;
     s32 y;
 #ifdef PORT
-    s32 hideFrame = gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern();
+    s32 hideFrame = BtlMenu_IsModernDuelResult();
     if (!hideFrame && menu == gBtlMenu->top) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
     } else if (hideFrame) {
@@ -453,7 +463,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
         y = (0x1C0 - h) >> 1;
 #ifdef PORT
         /* In Remaster, keep only the Duel result tree in the lower-left, just above the victory beam. */
-        if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
+        if (BtlMenu_IsModernDuelResult()) {
             x = 0x08;
             y = 0x17C - h - 0x2A;
         }
@@ -470,7 +480,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
             y = (0x1C0 - BtlMenu_GetHeight(menu)) >> 1;
 #ifdef PORT
             /* Match the result menu's lower-left placement throughout its opening and active states. */
-            if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
+            if (BtlMenu_IsModernDuelResult()) {
                 x = 0x08;
                 /* Match the first native text baseline to the top row of the ImGui capsule stack. */
                 y = 0x17C - h - 0x2A;
