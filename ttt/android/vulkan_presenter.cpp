@@ -175,13 +175,10 @@ bool ttt_vulkan_presenter_init(TttVulkanPresenter* presenter, SDL_Window* window
     // make vkCmdCopyBufferToImage invalid on devices with other formats.
     for (const auto& f : formats) {
         if (f.format == VK_FORMAT_R8G8B8A8_UNORM ||
-            f.format == VK_FORMAT_R8G8B8A8_SRGB ||
-            f.format == VK_FORMAT_B8G8R8A8_UNORM ||
-            f.format == VK_FORMAT_B8G8R8A8_SRGB) {
+            f.format == VK_FORMAT_B8G8R8A8_UNORM) {
             chosen = f;
             format_supported = true;
-            if (f.format == VK_FORMAT_R8G8B8A8_UNORM ||
-                f.format == VK_FORMAT_B8G8R8A8_UNORM) break;
+            break;
         }
     }
     if (!format_supported) {
