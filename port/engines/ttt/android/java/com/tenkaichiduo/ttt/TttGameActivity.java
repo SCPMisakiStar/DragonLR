@@ -14,24 +14,23 @@ import org.libsdl.app.SDLActivity;
 import java.io.File;
 
 /**
- * Runs the downloaded TTTRecomp engine (libtttrecomp.so, kept in app-private storage, not in the APK).
+ * Runs the TTTRecomp engine that ships inside the APK (libtttrecomp.so in the native library folder).
  * SDLActivity dlopens the engine and calls ttt_sdl_main(EBOOT, game dir, recomp.txt, psp_nids.json).
  * Runs in its own process so its SDL state never mixes with the Budokai Tenkaichi 3 game process.
  */
 public class TttGameActivity extends SDLActivity {
-    private static final String ENGINE_DIR = "tttrecomp-engine/current";
-
     /** Everything the engine needs, or null (with the reason in {@code error[0]}) when something is missing. */
     public static String[] resolvePaths(Context context, String[] error) {
         File files = context.getFilesDir();
-        File engine = new File(files, ENGINE_DIR + "/lib/libtttrecomp.so");
+        File engine = TttEngine.library(context);
         File eboot = new File(files, "ttt/boot/decrypted/EBOOT.ELF");
-        File recomp = new File(files, ENGINE_DIR + "/share/tttrecomp/recomp.txt");
-        File nids = new File(files, ENGINE_DIR + "/share/tttrecomp/psp_nids.json");
         File gameDir = new File(files, "ttt/game");
-        if (!TttEngineInstaller.isInstalled(context)) { error[0] = "El motor TTTRecomp no está instalado."; return null; }
+        if (!TttEngine.isAvailable(context)) { error[0] = "Esta versión de la app no incluye el motor de Tag Team (libtttrecomp.so)."; return null; }
         if (!eboot.isFile()) { error[0] = "Falta el EBOOT ELF descifrado (importación manual)."; return null; }
-        if (!recomp.isFile() || !nids.isFile()) { error[0] = "El paquete del motor no incluye las tablas (recomp.txt / psp_nids.json). Actualiza el motor."; return null; }
+        File[] tables = TttEngine.tables(context);
+        if (tables == null) { error[0] = "La app no incluye las tablas del motor (recomp.txt / psp_nids.json)."; return null; }
+        File recomp = tables[0];
+        File nids = tables[1];
         if (!gameDir.isDirectory() && !gameDir.mkdirs()) { error[0] = "No se pudo crear la carpeta de datos del juego."; return null; }
         return new String[] {engine.getAbsolutePath(), eboot.getAbsolutePath(), gameDir.getAbsolutePath(),
                 recomp.getAbsolutePath(), nids.getAbsolutePath()};
@@ -40,6 +39,7 @@ public class TttGameActivity extends SDLActivity {
     static final String EXTRA_LOG = "ttt.log.path";
 
     public static boolean start(Context context, String[] error) {
+        TttEngine.removeLegacyDownload(context);
         if (resolvePaths(context, error) == null) return false;
         java.io.File log = TttDiagnostics.beginRun(context);
         String logPath = log != null ? log.getAbsolutePath() : "";

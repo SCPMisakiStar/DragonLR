@@ -2,11 +2,11 @@ name: Android integration validation
 
 on:
   push:
-    branches: [integration/android-reconstruction]
+    branches: [integration/android-reconstruction, integration/android-ttt-integrado]
     paths:
       - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttBootFileStore.java"
-      - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttEngineInstaller.java"
+      - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttEngine.java"
       - "port/engines/bt3/android/native/**"
       - "port/engines/bt3/android/java/**"
       - "port/engines/ttt/engine.lock"

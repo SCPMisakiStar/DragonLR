@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds everything Gradle packages into the APK, on Linux, from the repository alone (no disc image):
-#   libSDL3.so, libbt3.so (the game), libmain.so (loader and installer), bt3.dat, bt3.mem, SDL's Java sources.
+#   libSDL3.so, libbt3.so (the game), libmain.so (loader and installer), bt3.dat, bt3.mem, SDL's Java sources,
+#   and libtttrecomp.so (the Tenkaichi Tag Team engine, built from the pinned source in port/engines/ttt/engine.lock)
+#   with its two tables in assets/ttt/.
 # Needs: ANDROID_NDK_HOME, LLVM 20 (clang, opt, llc, llvm-config, its headers), lld, glslangValidator, cmake,
 # ninja, python3 with the libclang module.
 # Then: gradle -p port/android assembleRelease
@@ -65,6 +67,23 @@ echo "== loader (libmain.so)"
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
+
+echo "== Tag Team engine (libtttrecomp.so)"
+# Source only (no game data): the pinned engine revision. It links against this build's libSDL3.so, so the APK has one SDL.
+bash scripts/fetch_ttt_engine.sh
+TTT_SRC=$ROOT/port/engines/ttt/source/ttt
+TTT_BUILD=$ROOT/port/build/android/ttt-build
+rm -rf "$TTT_BUILD"
+cmake -S "$TTT_SRC/android" -B "$TTT_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
+    -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static -DTTT_SDL3_PREFIX="$SDL_OUT"
+cmake --build "$TTT_BUILD"
+TTT_SO=$(find "$TTT_BUILD" -name libtttrecomp.so | head -n 1)
+test -s "$TTT_SO"
+"$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libtttrecomp.so" "$TTT_SO"
+rm -rf "$APP/src/main/assets/ttt"
+mkdir -p "$APP/src/main/assets/ttt"
+cp "$TTT_SRC/games/ttt/recomp.txt" "$TTT_SRC/recompiler/psp_nids.json" "$APP/src/main/assets/ttt/"
 "$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3.so" port/build/libbt3.so
 cp port/build/libbt3.so.dat "$APP/src/main/assets/bt3.dat"
 cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"

@@ -11,7 +11,7 @@ MANIFEST = ROOT / "port/android/app/src/main/AndroidManifest.xml"
 errors = []
 expected = {
     "TttGameActivity.java": "package com.tenkaichiduo.ttt;",
-    "TttEngineInstaller.java": "package com.tenkaichiduo.ttt;",
+    "TttEngine.java": "package com.tenkaichiduo.ttt;",
     "TttBootFileStore.java": "package com.tenkaichiduo.ttt;",
     "TttDiagnostics.java": "package com.tenkaichiduo.ttt;",
     "TttSettings.java": "package com.tenkaichiduo.ttt;",
@@ -28,7 +28,7 @@ for filename, package_line in expected.items():
         errors.append(f"{filename} imports or references BT3 implementation classes")
 
 launcher = BT3_LAUNCHER.read_text(encoding="utf-8")
-for name in ("TttGameActivity", "TttEngineInstaller", "TttBootFileStore", "TttDiagnostics"):
+for name in ("TttGameActivity", "TttBootFileStore", "TttDiagnostics"):
     if f"import com.tenkaichiduo.ttt.{name};" not in launcher:
         errors.append(f"LauncherActivity is missing explicit TTT boundary import: {name}")
 

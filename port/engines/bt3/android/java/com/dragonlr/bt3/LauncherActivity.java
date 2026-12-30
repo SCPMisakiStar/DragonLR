@@ -1,7 +1,6 @@
 package com.dragonlr.bt3;
 import com.tenkaichiduo.ttt.TttBootFileStore;
 import com.tenkaichiduo.ttt.TttDiagnostics;
-import com.tenkaichiduo.ttt.TttEngineInstaller;
 import com.tenkaichiduo.ttt.TttGameActivity;
 import com.tenkaichiduo.ttt.TttSettings;
 import android.app.Activity;
@@ -256,7 +255,6 @@ public class LauncherActivity extends Activity {
     private int activePanel = 0;
     private FrameLayout activeSidePanel;
     private boolean isoExtracting;
-    private boolean tttEngineDownloadRunning;
     private static final java.util.concurrent.atomic.AtomicBoolean DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean dragonEnvironmentDownloadRunning;
@@ -753,7 +751,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Jugar", true);
         addMenuOption(currentMenuColumn, "Importar ISO", true);
         addMenuOption(currentMenuColumn, "Importar EBOOT", true);
-        addMenuOption(currentMenuColumn, "Instalar/Actualizar motor", true);
         currentMenuRoot = root;
         menuScreen = 13;
         activePanel = 0;
@@ -816,10 +813,10 @@ public class LauncherActivity extends Activity {
 
     /**
      * Right-hand panel of the Tag Team menus (same frame and artwork as the BT3 panels).
-     * 1 Jugar, 2 Importar ISO, 3 Importar EBOOT, 4 Motor, 5 Pantalla, 6 Controles, 7 Sonido, 8 Rendimiento, 9 Historial.
+     * 1 Jugar, 2 Importar ISO, 3 Importar EBOOT, 4 Pantalla, 5 Controles, 6 Sonido, 7 Rendimiento, 8 Historial.
      */
     private void showTttPanel(int panel) {
-        if (transitioning || menuScreen < 13 || menuScreen > 15 || panel < 1 || panel > 9) return;
+        if (transitioning || menuScreen < 13 || menuScreen > 15 || panel < 1 || panel > 8) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
 
@@ -844,12 +841,11 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        final String[] titles = {"", "JUGAR", "IMPORTAR ISO", "IMPORTAR EBOOT", "MOTOR", "PANTALLA", "CONTROLES", "SONIDO", "RENDIMIENTO", "HISTORIAL"};
+        final String[] titles = {"", "JUGAR", "IMPORTAR ISO", "IMPORTAR EBOOT", "PANTALLA", "CONTROLES", "SONIDO", "RENDIMIENTO", "HISTORIAL"};
         final String[] subtitles = {"",
                 "Inicia Tenkaichi Tag Team con el motor y los archivos importados.",
                 "Importa la imagen ISO de tu propio juego PSP.",
                 "Importa el EBOOT descifrado (ELF MIPS) de tu propio juego.",
-                "Descarga, actualiza o elimina el motor TTTRecomp para Android.",
                 "Cómo se muestra la imagen. Se aplica al iniciar Tag Team.",
                 "Controles táctiles en pantalla. Con un mando conectado se ocultan.",
                 "Volumen de la música del juego.",
@@ -882,27 +878,20 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, (TttBootFileStore.hasElf(this) ? "✓ EBOOT importado." : "Todavía no hay EBOOT importado.")
                     + " Debe estar descifrado (ELF MIPS). El descifrado automático aún no existe.");
         } else if (panel == 4) {
-            addPanelAction(content, "INSTALAR / ACTUALIZAR MOTOR", true, this::requestTttEngineDownload);
-            addPanelAction(content, "ESTADO DEL MOTOR", true, this::showTttEngineStatus);
-            addPanelAction(content, "ELIMINAR MOTOR", true, this::confirmTttRemoveEngine);
-            String version = TttEngineInstaller.installedVersion(this);
-            addSettingNote(content, version == null ? "El motor no está instalado." : "Motor instalado: " + version + ".");
-            addSettingNote(content, "El motor se descarga fuera de la APK y se verifica con SHA-256. El EBOOT y los datos del juego nunca se descargan.");
-        } else if (panel == 5) {
-            addTttToggle(content, "Estirar a toda la pantalla", TttSettings.stretch(this), () -> TttSettings.toggleStretch(this), 5);
+            addTttToggle(content, "Estirar a toda la pantalla", TttSettings.stretch(this), () -> TttSettings.toggleStretch(this), 4);
             addSettingNote(content, "Desactivado: imagen proporcional con barras negras.");
-            addTttToggle(content, "API gráfica Vulkan (experimental)", TttSettings.vulkan(this), () -> TttSettings.toggleVulkan(this), 5);
-            addSettingNote(content, "Por defecto se usa GLES. Vulkan presenta la imagen y los controles táctiles por Vulkan; si no se puede iniciar, el motor vuelve solo a GLES. Requiere el motor actualizado.");
-        } else if (panel == 6) {
-            addTttToggle(content, "Controles táctiles", TttSettings.touch(this), () -> TttSettings.toggleTouch(this), 6);
-            addTttCycle(content, TttSettings.alphaLabel(this), () -> TttSettings.cycleAlpha(this), 6);
-            addTttCycle(content, TttSettings.sizeLabel(this), () -> TttSettings.cycleSize(this), 6);
+            addTttToggle(content, "API gráfica Vulkan (experimental)", TttSettings.vulkan(this), () -> TttSettings.toggleVulkan(this), 4);
+            addSettingNote(content, "Por defecto se usa GLES. Vulkan presenta la imagen y los controles táctiles por Vulkan; si no se puede iniciar, el motor vuelve solo a GLES.");
+        } else if (panel == 5) {
+            addTttToggle(content, "Controles táctiles", TttSettings.touch(this), () -> TttSettings.toggleTouch(this), 5);
+            addTttCycle(content, TttSettings.alphaLabel(this), () -> TttSettings.cycleAlpha(this), 5);
+            addTttCycle(content, TttSettings.sizeLabel(this), () -> TttSettings.cycleSize(this), 5);
             addSettingNote(content, "Toca la opacidad o el tamaño para cambiar de valor.");
-        } else if (panel == 7) {
-            addTttCycle(content, TttSettings.musicLabel(this), () -> TttSettings.cycleMusic(this), 7);
+        } else if (panel == 6) {
+            addTttCycle(content, TttSettings.musicLabel(this), () -> TttSettings.cycleMusic(this), 6);
             addSettingNote(content, "Toca para cambiar el volumen de la música (0, 25, 50, 75 o 100 %).");
-        } else if (panel == 8) {
-            addTttToggle(content, "Compilador JIT (experimental)", TttSettings.jit(this), () -> TttSettings.toggleJit(this), 8);
+        } else if (panel == 7) {
+            addTttToggle(content, "Compilador JIT (experimental)", TttSettings.jit(this), () -> TttSettings.toggleJit(this), 7);
             addSettingNote(content, "Acelera la emulación del código del juego. Es experimental: si el juego falla o se comporta raro, déjalo desactivado.");
         } else {
             File[] logs = TttDiagnostics.listLogs(this);
@@ -911,7 +900,7 @@ public class LauncherActivity extends Activity {
             } else {
                 addPanelAction(content, "BORRAR REGISTROS DE TTT", true, () -> {
                     Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
-                    refreshTttPanel(9);
+                    refreshTttPanel(8);
                 });
                 for (File log : logs) {
                     String label = log.getName().replace("ttt_", "").replace(".txt", "")
@@ -930,29 +919,12 @@ public class LauncherActivity extends Activity {
 
     /** One line saying what is still missing before the game can be started. */
     private String tttReadinessSummary() {
-        String version = TttEngineInstaller.installedVersion(this);
         StringBuilder missing = new StringBuilder();
-        if (version == null) missing.append("motor");
-        if (!TttBootFileStore.hasElf(this)) missing.append(missing.length() > 0 ? ", " : "").append("EBOOT ELF");
+        if (!TttBootFileStore.hasElf(this)) missing.append("EBOOT ELF");
         if (!TttBootFileStore.hasIso(this)) missing.append(missing.length() > 0 ? ", " : "").append("ISO");
         return missing.length() == 0
-                ? "Listo para iniciar (motor " + version + ", alpha sin verificar en dispositivo)."
-                : "Falta: " + missing + ".";
-    }
-
-    private void confirmTttRemoveEngine() {
-        if (tttEngineDownloadRunning) return;
-        new AlertDialog.Builder(this)
-                .setTitle("Eliminar motor")
-                .setMessage("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.")
-                .setPositiveButton("Eliminar", (d, w) -> {
-                    boolean ok = TttEngineInstaller.remove(this);
-                    TttDiagnostics.record(this, "Motor eliminado: " + ok);
-                    Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
-                    if (menuScreen == 13 && activePanel == 4) refreshTttPanel(4);
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                ? "Listo para iniciar (motor alpha integrado en la app, sin verificar en dispositivo)."
+                : "Falta importar: " + missing + ".";
     }
 
     private void confirmTttClearFiles() {
@@ -1044,51 +1016,6 @@ public class LauncherActivity extends Activity {
                 .setTitle("Archivos del juego")
                 .setMessage(TttBootFileStore.status(this))
                 .setPositiveButton("Aceptar", null)
-                .show();
-    }
-
-    private void showTttEngineStatus() {
-        boolean installed = TttEngineInstaller.isInstalled(this);
-        String status = installed
-                ? "Motor TTTRecomp " + TttEngineInstaller.installedVersion(this) + " instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."
-                : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
-        status += "\n\n" + TttBootFileStore.status(this)
-                + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
-        new AlertDialog.Builder(this)
-                .setTitle("Estado de TTTRecomp")
-                .setMessage(status)
-                .setPositiveButton("Aceptar", null)
-                .show();
-    }
-
-    private void requestTttEngineDownload() {
-        if (tttEngineDownloadRunning) return;
-        new AlertDialog.Builder(this)
-                .setTitle("Motor TTTRecomp para Android")
-                .setMessage("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan.")
-                .setPositiveButton("Continuar", (dialog, which) -> {
-                    tttEngineDownloadRunning = true;
-                    AlertDialog progress = new AlertDialog.Builder(this)
-                            .setTitle("TTTRecomp")
-                            .setMessage("Comprobando publicación y preparando la descarga…")
-                            .setCancelable(false)
-                            .create();
-                    progress.show();
-                    new Thread(() -> {
-                        TttEngineInstaller.Result result = TttEngineInstaller.install(this);
-                        runOnUiThread(() -> {
-                            tttEngineDownloadRunning = false;
-                            progress.dismiss();
-                            new AlertDialog.Builder(this)
-                                    .setTitle(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible")
-                                    .setMessage(result.message)
-                                    .setPositiveButton("Aceptar", null)
-                                    .show();
-                            TttDiagnostics.record(this, "Instalador del motor: " + result.message);
-                        });
-                    }, "TTTRecomp-Engine-Installer").start();
-                })
-                .setNegativeButton("Cancelar", null)
                 .show();
     }
 
@@ -4055,14 +3982,13 @@ public class LauncherActivity extends Activity {
             if ("Jugar".contentEquals(selectedText)) showTttPanel(1);
             else if ("Importar ISO".contentEquals(selectedText)) showTttPanel(2);
             else if ("Importar EBOOT".contentEquals(selectedText)) showTttPanel(3);
-            else if ("Instalar/Actualizar motor".contentEquals(selectedText)) showTttPanel(4);
         } else if (menuScreen == 14) {
-            if ("Pantalla".contentEquals(selectedText)) showTttPanel(5);
-            else if ("Controles".contentEquals(selectedText)) showTttPanel(6);
-            else if ("Sonido".contentEquals(selectedText)) showTttPanel(7);
-            else if ("Rendimiento".contentEquals(selectedText)) showTttPanel(8);
+            if ("Pantalla".contentEquals(selectedText)) showTttPanel(4);
+            else if ("Controles".contentEquals(selectedText)) showTttPanel(5);
+            else if ("Sonido".contentEquals(selectedText)) showTttPanel(6);
+            else if ("Rendimiento".contentEquals(selectedText)) showTttPanel(7);
         } else if (menuScreen == 15) {
-            if ("Historial".contentEquals(selectedText)) showTttPanel(9);
+            if ("Historial".contentEquals(selectedText)) showTttPanel(8);
         } else if (menuScreen == 1
                 && "Empezar".contentEquals(selectedText)) {
             transitionToEmpezarMenu();

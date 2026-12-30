@@ -2,7 +2,7 @@ name: TTT engine dependency validation
 
 on:
   push:
-    branches: [integration/android-reconstruction, refactor/engine-isolation]
+    branches: [integration/android-reconstruction, refactor/engine-isolation, integration/android-ttt-integrado]
     paths:
       - "scripts/fetch_ttt_engine.sh"
       - "port/engines/ttt/engine.lock"
@@ -10,7 +10,7 @@ on:
       - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/android/app/src/main/AndroidManifest.xml"
       - "scripts/check_ttt_android_boundary.py"
-      - "scripts/check_ttt_runtime_packaging.py"
+      - "scripts/check_ttt_bundled_packaging.py"
       - "port/android/build.sh"
       - "port/android/app/build.gradle"
       - ".github/workflows/ttt-engine-validation.yml"
@@ -26,8 +26,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify TTT Android package isolation
         run: python3 scripts/check_ttt_android_boundary.py
-      - name: Verify downloadable TTT runtime stays out of the APK
-        run: python3 scripts/check_ttt_runtime_packaging.py
+      - name: Verify the TTT engine is bundled in the APK
+        run: python3 scripts/check_ttt_bundled_packaging.py
 
   engine-source:
     runs-on: ubuntu-24.04

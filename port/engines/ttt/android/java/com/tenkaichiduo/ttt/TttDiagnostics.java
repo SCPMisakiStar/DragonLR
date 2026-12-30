@@ -36,11 +36,11 @@ public final class TttDiagnostics {
         String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
         File file = new File(dir, "ttt_" + stamp + ".txt");
         for (int n = 2; file.exists() && n < 100; n++) file = new File(dir, "ttt_" + stamp + "_" + n + ".txt");
-        String version = TttEngineInstaller.installedVersion(context);
+        String version = TttEngine.isAvailable(context) ? TttEngine.version(context) : null;
         append(file, "DRAGONLR - REGISTRO DE TENKAICHI TAG TEAM\nInicio: " + now() + "\n\n"
                 + deviceInfo(context) + "\n" + appInfo(context)
                 + "\n=== MOTOR Y ARCHIVOS ===\n"
-                + "Motor TTTRecomp: " + (version == null ? "no instalado" : version) + "\n"
+                + "Motor TTTRecomp: " + (version == null ? "no encontrado en la app" : version) + "\n"
                 + TttBootFileStore.status(context) + "\n\n=== EJECUCION ===\n");
         current = file;
         currentHasRun = false;
