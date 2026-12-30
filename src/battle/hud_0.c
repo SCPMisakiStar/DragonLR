@@ -59,6 +59,46 @@ extern s32 BtlSeq_IsFighting(void);
 extern s32 Battle_GetMode(void);
 extern s32 BattleReplay_IsActive(void);
 extern s32 BattleReplay_IsLoaded(void);
+#ifdef PORT
+extern int Port_GameplayModern(void);
+extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
+
+/* Publish from the update path: the active menu tree and cursor are authoritative here,
+   independently of whether the native menu draw callback runs this frame. */
+static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
+    const u16 *labels[8];
+    s32 i;
+
+    if (menu == NULL || pad < 0 || pad > 1 || menu->count <= 0 || menu->count > 8) {
+        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+        return;
+    }
+
+    /* Only the deepest open submenu is visible; parents are suppressed by BtlMenu_Draw. */
+    while (menu->open >= 0 && menu->open < menu->count &&
+           menu->items[menu->open].sub != NULL) {
+        menu = menu->items[menu->open].sub;
+        if (menu == NULL || menu->count <= 0 || menu->count > 8) {
+            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+            return;
+        }
+    }
+
+    for (i = 0; i < menu->count; i++) {
+        s32 text = menu->items[i].text[pad];
+        if (text < 0) {
+            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+            return;
+        }
+        labels[i] = BtlMenu_GetItemText(text);
+        if (labels[i] == NULL) {
+            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+            return;
+        }
+    }
+    ModernHud_SetDuelResultMenu(1, menu->count, menu->cursor, labels);
+}
+#endif
 extern s32 BattleSide_GetObjId(s32 side);
 extern PauseMenuObj *BtlObj_Get(s32 id);
 extern void BattleResult_Set(s32 flags, s32 reason);
@@ -417,6 +457,13 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
         return 0;
     }
     BtlMenu_SetTop(menu);
+#ifdef PORT
+    if (which == 1 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern()) {
+        PauseMenu_PublishModernDuelResult(menu, pad);
+    } else {
+        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+    }
+#endif
     item = BtlMenu_FindResult(NULL, menu);
     if (item != NULL) {
         Snd_PlaySe(1, 1);
