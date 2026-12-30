@@ -35,6 +35,7 @@ static s32 sBtlTheWorldPollValid;
 
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
+extern void PortAdx_TheWorldPauseBgm(s32 on);
 
 static s32 sBtlTheWorldLastHitLine = -1;
 static s32 sBtlTheWorldLastHitKind = -1;
@@ -65,7 +66,8 @@ static void BtlTheWorld_Clear(void) {
         target->freeze = 0;
         target->freezeNext = 0;
         target->freezeDelay = 0;
-        /* Resume P2's effects only after discarding all sounds that were active at freeze time. */
+        /* Restore BGM and P2's effects before replaying the stored hit reaction. */
+        PortAdx_TheWorldPauseBgm(0);
         Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldLastHitValid) {
             BtlCharSnd_PlayOwn(target, sBtlTheWorldLastHitLine);
@@ -174,7 +176,8 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
     target->freeze = 1;
     target->freezeNext = 0;
     target->freezeDelay = 0;
-    /* Stop existing P2 effects, then hold its bank muted for the duration of the freeze. */
+    /* Pause the general BGM and silence existing P2 effects for the freeze. */
+    PortAdx_TheWorldPauseBgm(1);
     Snd_StopBank(SND_BANK_SIDE_1);
     Snd_SetPause(SND_BANK_SIDE_1, 1);
     return 1;
