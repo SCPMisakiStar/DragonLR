@@ -249,7 +249,7 @@ bool ttt_vulkan_presenter_init(TttVulkanPresenter* presenter, SDL_Window* window
 }
 
 bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba,int sw,int sh) {
-    if (!presenter || !presenter->initialized || !presenter->impl || !rgba || sw<=0 || sh<=0) return false;
+    if (!presenter || !presenter->initialized || !presenter->impl || presenter->suspended || !rgba || sw<=0 || sh<=0) return false;
     State* s=static_cast<State*>(presenter->impl);
     auto gipa=reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
     auto gdpa=reinterpret_cast<PFN_vkGetDeviceProcAddr>(gipa(s->instance,"vkGetDeviceProcAddr"));
