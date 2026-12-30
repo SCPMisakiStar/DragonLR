@@ -33,6 +33,7 @@
 #include "ui.h"
 #include "modern_hud_layout.h"
 #include "modern_hud_art.h"
+#include "../port_addr.h"
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
@@ -911,7 +912,7 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
 }
 }
 
-extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const unsigned short *const *labels) {
+extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const uint32_t *labels) {
     std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
     sDuelResultMenu.visible = visible != 0 && labels != NULL && count > 0 && count <= 8;
     sDuelResultMenu.count = sDuelResultMenu.visible ? count : 0;
@@ -919,7 +920,10 @@ extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, 
     for (int i = 0; i < 8; ++i) {
         sDuelResultMenu.labels[i][0] = '\0';
         if (sDuelResultMenu.visible && i < count) {
-            duel_result_utf8(sDuelResultMenu.labels[i], sizeof(sDuelResultMenu.labels[i]), labels[i]);
+            /* The game stores pointers as 32-bit offsets in the 4 GB window. The outer array pointer
+               is a host pointer, but each element must be expanded before the UTF-16 text is read. */
+            const unsigned short *text = (const unsigned short *)Port_Ptr(labels[i]);
+            duel_result_utf8(sDuelResultMenu.labels[i], sizeof(sDuelResultMenu.labels[i]), text);
         }
     }
 }
