@@ -975,8 +975,8 @@ static void duel_result_menu_draw(void) {
         const float width = capsuleWidth;
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
-        const ImU32 fill = IM_COL32(3, 6, 11, 255);
-        const ImU32 edge = IM_COL32(95, 171, 220, 190);
+        const ImU32 fill = IM_COL32(3, 6, 11, 128);
+        const ImU32 edge = IM_COL32(95, 171, 220, 128);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
         dl->AddRect(a, b, edge, 11.0f * u,
