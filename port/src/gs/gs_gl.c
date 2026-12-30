@@ -568,7 +568,7 @@ static int target_ensure(int i) {
     if (sDepth24 < 0) {
         const char *e = getenv("BT3_GL_D24S8");
         sDepth24 = e != NULL && atoi(e) != 0;
-        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\\n"); }
+        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
     }
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
@@ -1246,7 +1246,7 @@ static int fsr_gl_targets_resize(GLsizei w, GLsizei h) {
         glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFsrTex[i], 0);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-            fprintf(stderr, "FSR1_GL resize target %d incomplete at %dx%d\\n", i, w, h);
+            fprintf(stderr, "FSR1_GL resize target %d incomplete at %dx%d\n", i, w, h);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             return 0;
         }
@@ -1567,21 +1567,21 @@ static void frame_end(void) {
                         presentTex = sFsrTex[1];
                         nativeSource = 1;
                         if (!sFsrGlPassLogged) {
-                            fprintf(stderr, "FSR1_GL %s submitted: input=%ux%u output=%dx%d\\n",
+                            fprintf(stderr, "FSR1_GL %s submitted: input=%ux%u output=%dx%d\n",
                                     useEasu ? "EASU+RCAS" : "RCAS-only", sourceW, sourceH, outputW, outputH);
                             sFsrGlPassLogged = 1;
                         }
                     } else {
                         outputW = (int)sourceW; outputH = (int)sourceH;
                         if (!sFsrGlPassFailLogged) {
-                            fprintf(stderr, "FSR1_GL pass failed; retaining original renderer output\\n");
+                            fprintf(stderr, "FSR1_GL pass failed; retaining original renderer output\n");
                             sFsrGlPassFailLogged = 1;
                         }
                     }
                 } else {
                     outputW = (int)sourceW; outputH = (int)sourceH;
                     if (!sFsrGlPassFailLogged) {
-                        fprintf(stderr, "FSR1_GL target resize failed; retaining original renderer output\\n");
+                        fprintf(stderr, "FSR1_GL target resize failed; retaining original renderer output\n");
                         sFsrGlPassFailLogged = 1;
                     }
                 }
