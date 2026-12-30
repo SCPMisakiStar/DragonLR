@@ -36,7 +36,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8273,0 +8285,66 @@
+@@ -8273 +8285,69 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -140,7 +140,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10765,51 @@
+@@ -10693,3 +10765,50 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -151,7 +151,6 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
 +            Uint32 visibleCells = 0, zeroSampleCells = 0;
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+                        (unsigned long long)samples[i]);
 +            }
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
 +                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
