@@ -516,7 +516,6 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 }
                 Font_SetScale(menu->scale);
                 Font_SetSpacing(0, 0x1C - Font_GetGlyphHeight());
-                Font_SetAlign(1);
                 Font_SetShadowMode(2);
                 Font_SetShadowColorRGBA(0, 0, 0, 0x40);
                 Font_SetShadowOffset(1, 2);
