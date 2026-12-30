@@ -214,6 +214,16 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
 }
 
 #ifdef PORT
+/* Android safety gate: the experimental CPU registry currently crashes while probing its
+   hash table on Adreno devices. Keep the entire stage-proxy path off there until fixed. */
+static int stgm_occ_probe_active(void) {
+#if defined(__ANDROID__)
+    return 0;
+#else
+    return GsGpu_OcclusionProbeEnabled();
+#endif
+}
+
 /* Map MAIN meshes to their owning octree cell. A mesh referenced by more than one cell is
    deliberately left untagged: the occlusion result would otherwise be ambiguous. */
 typedef struct StgMOccEntry {
@@ -475,7 +485,7 @@ void StgModel_Cull(void *view) {
     list = gBtlStage->always;
     root = gBtlStage->root;
 #ifdef PORT
-    if (GsGpu_OcclusionProbeEnabled()) stgm_occ_registry_build();
+    if (stgm_occ_probe_active()) stgm_occ_registry_build();
 #endif
     memset(tbl, 0, gBtlStage->visSize);
     if (gBtlStage->flags & 1) {
@@ -636,7 +646,7 @@ void StgModel_Draw(void *view) {
     vis = gBtlStage->vis;
     quality = StgModel_GetQuality();
 #ifdef PORT
-    occProbeEnabled = GsGpu_OcclusionProbeEnabled();
+    occProbeEnabled = stgm_occ_probe_active();
     if (occProbeEnabled) stgm_occ_registry_build();
 #endif
     StgModel_SetDrawEnv();
