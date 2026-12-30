@@ -867,7 +867,7 @@ static DuelResultMenuSnapshot sDuelResultMenu = {};
 static void duel_result_utf8(char *out, size_t capacity, const unsigned short *in) {
     size_t used = 0;
     if (capacity == 0) return;
-    out[0] = '\\0';
+    out[0] = '\0';
     if (in == NULL) return;
     while (*in != 0 && used + 4 < capacity) {
         unsigned int cp = *in++;
@@ -892,7 +892,7 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
             out[used++] = (char)(0x80u | (cp & 0x3Fu));
         }
     }
-    out[used] = '\\0';
+    out[used] = '\0';
 }
 }
 
@@ -902,7 +902,7 @@ extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, 
     sDuelResultMenu.count = sDuelResultMenu.visible ? count : 0;
     sDuelResultMenu.cursor = cursor;
     for (int i = 0; i < 8; ++i) {
-        sDuelResultMenu.labels[i][0] = '\\0';
+        sDuelResultMenu.labels[i][0] = '\0';
         if (sDuelResultMenu.visible && i < count) {
             duel_result_utf8(sDuelResultMenu.labels[i], sizeof(sDuelResultMenu.labels[i]), labels[i]);
         }
