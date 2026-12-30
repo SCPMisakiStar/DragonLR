@@ -20,13 +20,14 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1172 +1177,6 @@
+@@ -1172 +1177,7 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
 +    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
 +    Uint32 bt3OccResultHead, bt3OccResultCount;
++    SDL_Mutex *bt3OccResultLock;
 @@ -3214,3 +3222,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
  
@@ -35,7 +36,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8273 +8285,63 @@
+@@ -8273,0 +8285,66 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -86,7 +87,12 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        return false;
 +    }
 +    renderer = (VulkanRenderer *)device->driverData;
++    if (renderer->bt3OccResultLock == NULL) {
++        return false;
++    }
++    SDL_LockMutex(renderer->bt3OccResultLock);
 +    if (renderer->bt3OccResultCount == 0) {
++        SDL_UnlockMutex(renderer->bt3OccResultLock);
 +        return false;
 +    }
 +    result = &renderer->bt3OccResults[renderer->bt3OccResultHead];
@@ -95,8 +101,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    *visible = result->visible;
 +    renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
 +    renderer->bt3OccResultCount -= 1;
++    SDL_UnlockMutex(renderer->bt3OccResultLock);
 +    return true;
-+}
+}
 +
  static void VULKAN_EndRenderPass(
 @@ -9471 +9480,2 @@
@@ -133,7 +140,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10765,51 @@
+@@ -10693,3 +10765,53 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -158,8 +165,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
 +                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && samples[j] != 0) { cellHasSamples = true; break; }
 +                }
-+                if (cellToken != 0) {
++                if (cellToken != 0 && renderer->bt3OccResultLock != NULL) {
 +                    Uint32 resultSlot;
++                    SDL_LockMutex(renderer->bt3OccResultLock);
 +                    if (renderer->bt3OccResultCount == BT3_OCCLUSION_RESULTS) {
 +                        renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
 +                        renderer->bt3OccResultCount -= 1;
@@ -169,6 +177,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                    renderer->bt3OccResults[resultSlot].issueFrame = commandBuffer->bt3OccIssueFrames[i];
 +                    renderer->bt3OccResults[resultSlot].visible = cellHasSamples;
 +                    renderer->bt3OccResultCount += 1;
++                    SDL_UnlockMutex(renderer->bt3OccResultLock);
 +                }
 +                if (cellHasSamples) { visibleCells += 1; } else { zeroSampleCells += 1; }
 +            }
@@ -203,6 +212,14 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    renderer->bt3OccReports = 0;
 +    fprintf(stderr, "bt3-vk-occlusion: probe %s; occlusionQuery %s\n",
 +            renderer->bt3OccOn ? "enabled" : "disabled", renderer->bt3OccSupported ? "supported" : "unsupported");
+@@ -5052,2 +5060,3 @@
+     SDL_DestroyMutex(renderer->allocatorLock);
++    if (renderer->bt3OccResultLock != NULL) SDL_DestroyMutex(renderer->bt3OccResultLock);
+     SDL_DestroyMutex(renderer->disposeLock);
+@@ -12924,2 +12933,3 @@
+     renderer->windowLock = SDL_CreateMutex();
++    renderer->bt3OccResultLock = SDL_CreateMutex();
+ 
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 @@ -168,6 +168,8 @@
