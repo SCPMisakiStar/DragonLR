@@ -13,7 +13,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    bool visible;
 +} Bt3OccResult;
  typedef struct VulkanCommandBuffer
-@@ -1089,8 +1096,20 @@
+@@ -1089,2 +1096,8 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
@@ -22,6 +22,19 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
+@@ -1172,6 +1195,12 @@
+ 
+     VkQueue unifiedQueue;
+     bool bt3LogOn;     // BT3
+     Bt3FrameLog bt3;   // BT3
+ 
++    bool bt3OccOn;
++    Uint64 bt3OccVisible, bt3OccOccluded;
++    Uint32 bt3OccReports;
++    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
++    Uint32 bt3OccResultHead, bt3OccResultCount;
++    SDL_Mutex *bt3OccResultLock;
+     VulkanCommandBuffer **submittedCommandBuffers;
  
      VkQueue unifiedQueue;
      bool bt3LogOn;     // BT3
