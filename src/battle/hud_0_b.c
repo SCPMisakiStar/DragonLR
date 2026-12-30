@@ -38,6 +38,7 @@ extern void *gCommonRes;
 #ifdef PORT
 extern BtlMenu gPauseMenuResultVersus;
 extern int Port_GameplayModern(void);
+extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
 #endif
 
 extern void *memset(void *dst, s32 c, u32 n);
@@ -410,6 +411,26 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 y;
 #ifdef PORT
     s32 hideFrame = gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern();
+    s32 useImGuiMenu = hideFrame && menu == gBtlMenu->top && menu->state == BTL_MENU_STATE_ACTIVE &&
+                       !BtlMenu_HasOpenSub(menu);
+    if (menu == gBtlMenu->top && gBtlMenu->top == &gPauseMenuResultVersus) {
+        if (useImGuiMenu && menu->count > 0 && menu->count <= 8) {
+            const u16 *labels[8];
+            s32 valid = 1;
+            for (i = 0; i < menu->count; i++) {
+                s32 text = menu->items[i].text[pad];
+                if (text < 0) {
+                    valid = 0;
+                    break;
+                }
+                labels[i] = BtlMenu_GetItemText(text);
+            }
+            ModernHud_SetDuelResultMenu(valid, valid ? menu->count : 0, menu->cursor, valid ? labels : NULL);
+            useImGuiMenu = valid;
+        } else {
+            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+        }
+    }
 #else
     s32 hideFrame = 0;
 #endif
@@ -497,8 +518,15 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                     }
                     text = menu->items[i].text[pad];
                     if (text >= 0) {
+#ifdef PORT
+                        if (!useImGuiMenu) {
+                            Font_Print(BtlMenu_GetItemText(text));
+                            Font_NewLine();
+                        }
+#else
                         Font_Print(BtlMenu_GetItemText(text));
                         Font_NewLine();
+#endif
                     } else {
                         BtlMenu_DrawPart(pkt, x + w / 2, ty + 0xE, 0x100, 0x20, 0, ~text, 1);
                     }
