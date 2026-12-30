@@ -217,17 +217,9 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
 }
 
 #ifdef PORT
-/* Android safety gate: the experimental CPU registry currently crashes while probing its
-   hash table on Adreno devices. Keep the entire stage-proxy path off there until fixed. */
 /* CPU registry construction can be tested independently from GPU query/proxy submission. */
 static int stgm_occ_registry_active(void) {
-#if defined(__ANDROID__)
-    /* The CPU registry still faults on Android during stage setup. Keep the
-       experimental registry disabled there until its pointer model is verified. */
-    return 0;
-#else
     return GsGpu_OcclusionProbeEnabled();
-#endif
 }
 
 /* Keep the actual GPU probe disabled on Android until the CPU-only stage test passes. */
