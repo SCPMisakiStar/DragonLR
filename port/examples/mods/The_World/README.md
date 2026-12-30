@@ -17,9 +17,10 @@ En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 
 1. El tiempo se detiene inmediatamente y comienza `Activacion.mp3`.
 2. Cuando termina el audio de activación, transcurren 10 segundos más con el tiempo detenido.
-3. El audio `Desactivacion.mp3` comienza 8.163 segundos después de terminar la activación.
-4. La desactivación dura 1.837 segundos; al terminar, se reanuda el tiempo exactamente 10 segundos después del final de la activación.
-5. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
+3. Antes de la reanudación automática, puedes volver a pulsar **L1 + Círculo** para iniciar inmediatamente el audio de desactivación.
+4. Si no haces esa pulsación, `Desactivacion.mp3` comienza con el tiempo original: su final coincide con los 10 segundos posteriores al final de la activación.
+5. El tiempo se reanuda cuando termina el audio de desactivación, tanto en el caso manual como en el automático.
+6. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
 La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
