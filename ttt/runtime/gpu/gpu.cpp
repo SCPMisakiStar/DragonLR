@@ -3346,7 +3346,8 @@ struct Census2D {
 };
 static Census2D g_c2d;
 static void census2d_sprite(const Vert& a, const Vert& b, bool texture, uint32_t fbdir) {
-    if (!is_disp(fbdir)) return;
+    // disp_dir is only filled by the GL rasterizer path (not on Android): the two PSP display buffers are 0x04000000 and 0x04088000
+    { uint32_t nd = norm_dir(fbdir); if (nd != 0x04000000u && nd != 0x04088000u) return; }
     Census2D& c = g_c2d;
     std::lock_guard<std::mutex> g(c.mx);
     c.n++; texture ? c.tex++ : c.flat++;
