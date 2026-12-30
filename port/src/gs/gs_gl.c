@@ -454,6 +454,7 @@ static GLuint sGsoQueries[GSO_SLOTS];
 static uint8_t sGsoBusy[GSO_SLOTS];
 static uint32_t sGsoCellToken[GSO_SLOTS];
 static unsigned sGsoIssueFrame[GSO_SLOTS];
+static uint8_t sGsoViewId[GSO_SLOTS];
 static int sGsoState = -1; /* -1 not initialized, 0 unavailable/off, 1 active */
 static unsigned sGsoNext, sGsoIssuedFrame, sGsoCompleted, sGsoVisible;
 
@@ -519,7 +520,7 @@ static void gso_poll(void) {
         sGsoBusy[i] = 0;
         sGsoCompleted++;
         if (samples != 0) sGsoVisible++;
-        GsGpu_OcclusionResultStore(sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame, samples != 0);
+        GsGpu_OcclusionResultStore(sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame, sGsoViewId[i], samples != 0);
         if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
             fprintf(stderr, "gpu-gl-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u samples=%u\n",
                     sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame,
@@ -527,6 +528,7 @@ static void gso_poll(void) {
         }
         sGsoCellToken[i] = 0;
         sGsoIssueFrame[i] = 0;
+        sGsoViewId[i] = 0;
     }
     if (gGsFrame != 0 && gGsFrame % 120 == 0) {
         fprintf(stderr, "gpu-gl: occlusion probe: %u/%u sampled octree-cell proxies passed depth; draws were not skipped\n",
@@ -550,6 +552,7 @@ static int gso_begin(const GsDraw *d) {
             sGsoNext = (slot + 1) % GSO_SLOTS;
             sGsoCellToken[slot] = d->cell_token;
             sGsoIssueFrame[slot] = gGsFrame;
+            sGsoViewId[slot] = d->view_id;
             sGsoBegin(GSO_ANY_SAMPLES_PASSED, sGsoQueries[slot]);
             sGsoIssuedFrame++;
             return (int)slot;
