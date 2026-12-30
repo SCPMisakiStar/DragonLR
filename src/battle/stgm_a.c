@@ -371,7 +371,7 @@ static void stgm_occ_registry_build(void) {
     sStgOccVis = gBtlStage->vis;
     sStgOccAlways = gBtlStage->always;
     sStgOccSize = gBtlStage->size;
-    fprintf(stderr, "bt3-occ-registry: %u main meshes, %u duplicate visibility indices, %u cell tokens\\n",
+    fprintf(stderr, "bt3-occ-registry: %u main meshes, %u duplicate visibility indices, %u cell tokens\n",
             indexedMeshes, duplicateIndices, nextToken);
     return;
 
