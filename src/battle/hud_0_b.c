@@ -411,11 +411,11 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 y;
 #ifdef PORT
     s32 hideFrame = gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern();
-    if (menu == gBtlMenu->top && !hideFrame) {
+    if (!hideFrame && menu == gBtlMenu->top) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
-    } else if (menu == gBtlMenu->top && hideFrame) {
-        /* Publish the row layout independently of the menu's animation/submenu state.
-           The original game remains responsible for drawing all labels and selection colors. */
+    } else if (hideFrame) {
+        /* The visible menu may be a child of the result tree. Publish the exact menu
+           being drawn, rather than requiring it to be the tree root. */
         if (menu->count > 0 && menu->count <= 8) {
             const u16 *labels[8];
             s32 valid = 1;
