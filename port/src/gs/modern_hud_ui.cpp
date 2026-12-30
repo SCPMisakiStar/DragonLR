@@ -1084,7 +1084,7 @@ static bool result_draw(void) {
     /* Win keeps the original deep-blue atmosphere; Lose uses a separate dark-violet palette. */
     const bool isLose = result == 2;
     const ImU32 backdropSolid = isLose
-        ? backdropSolid
+        ? IM_COL32(23, 9, 43, (int)(232.0f * backdropAlpha))
         : IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha));
     const ImU32 backdropTopLeft = isLose ? IM_COL32(23, 9, 43, 0) : IM_COL32(5, 18, 48, 0);
     const ImU32 backdropTopRight = isLose ? IM_COL32(30, 10, 58, 0) : IM_COL32(5, 20, 58, 0);
@@ -1110,7 +1110,7 @@ static bool result_draw(void) {
     const float solidTop = cloudTop + topFeather;
     /* Keep the sides and bottom solid; feather only the upper edge into the stage. */
     dl->AddRectFilled(ImVec2(viewLeft, solidTop), ImVec2(viewRight, cloudBottom),
-                      IM_COL32(23, 9, 43, (int)(232.0f * backdropAlpha)));
+                      backdropSolid);
     dl->AddRectFilledMultiColor(
         ImVec2(viewLeft, cloudTop), ImVec2(viewRight, solidTop),
         backdropTopLeft, backdropTopRight,
@@ -1125,7 +1125,7 @@ static bool result_draw(void) {
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
         const float topBlend = fminf(1.0f, fmaxf(0.0f, (y0 - cloudTop) / topFeather));
         dl->AddLine(ImVec2(x, y0), ImVec2(x - length * 0.48f, y0 + length),
-                    IM_COL32((grainColor >> IM_COL32_R_SHIFT) & 0xFF, (grainColor >> IM_COL32_G_SHIFT) & 0xFF, (grainColor >> IM_COL32_B_SHIFT) & 0xFF, (int)((18.0f + (float)(h % 28u)) * backdropAlpha * topBlend)), 0.55f * u);
+                    IM_COL32(isLose ? 116 : 62, isLose ? 75 : 133, isLose ? 155 : 184, (int)((18.0f + (float)(h % 28u)) * backdropAlpha * topBlend)), 0.55f * u);
     }
 
     /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
