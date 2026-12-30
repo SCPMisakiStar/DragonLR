@@ -61,12 +61,13 @@ extern s32 BattleReplay_IsActive(void);
 extern s32 BattleReplay_IsLoaded(void);
 #ifdef PORT
 extern int Port_GameplayModern(void);
-extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
+extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
 
 /* Publish from the update path: the active menu tree and cursor are authoritative here,
    independently of whether the native menu draw callback runs this frame. */
 static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
-    const u16 *labels[8];
+    /* Game pointers are 32-bit window offsets; pass their raw words across the C/C++ boundary. */
+    u32 labels[8];
     s32 visibleCount = 0;
     s32 visibleCursor = -1;
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
@@ -98,7 +99,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         if (visibleCount >= 8) {
             break;
         }
-        labels[visibleCount] = BtlMenu_GetItemText(text);
+        labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
