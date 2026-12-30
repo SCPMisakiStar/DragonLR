@@ -9,6 +9,9 @@
 #include "sys/heap.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#ifdef PORT
+#include "sys/snd.h"
+#endif
 
 /* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
 typedef struct BtlBodySwapTechBackup {
@@ -62,6 +65,8 @@ static void BtlTheWorld_Clear(void) {
         target->freeze = 0;
         target->freezeNext = 0;
         target->freezeDelay = 0;
+        /* Resume P2's effects only after discarding all sounds that were active at freeze time. */
+        Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldLastHitValid) {
             BtlCharSnd_PlayOwn(target, sBtlTheWorldLastHitLine);
         }
@@ -169,6 +174,9 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
     target->freeze = 1;
     target->freezeNext = 0;
     target->freezeDelay = 0;
+    /* Stop existing P2 effects, then hold its bank muted for the duration of the freeze. */
+    Snd_StopBank(SND_BANK_SIDE_1);
+    Snd_SetPause(SND_BANK_SIDE_1, 1);
     return 1;
 }
 
