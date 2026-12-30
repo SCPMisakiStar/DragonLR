@@ -873,6 +873,8 @@ static std::mutex sDuelResultMenuMutex;
 static DuelResultMenuSnapshot sDuelResultMenu = {};
 
 static bool duel_result_menu_active(void) {
+    /* The result menu is subordinate to the Win composition: never activate or draw it alone. */
+    if (sVictoryVisible.load(std::memory_order_relaxed) == 0) return false;
     std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
     return sDuelResultMenu.visible != 0 && sDuelResultMenu.count > 0;
 }
@@ -975,13 +977,13 @@ extern "C" void ModernHud_SetVictoryVisible(int visible) {
 }
 
 /* The victory card is one anchored composition: dark textured plate, cyan beam and the Win lettering. */
-static void victory_draw(void) {
+static bool victory_draw(void) {
     static bool wasVisible = false;
     static double shownAt = 0.0;
     const bool visible = sVictoryVisible.load(std::memory_order_relaxed) != 0 && Port_GameplayModern() != 0;
     if (!visible || gUiPresentW <= 0 || gUiPresentH <= 0) {
         wasVisible = false;
-        return;
+        return false;
     }
 
     const double now = ImGui::GetTime();
@@ -1133,12 +1135,15 @@ static void victory_draw(void) {
         glyphX += glyphWidths[i] + letterGap;
     }
     dl->PopClipRect();
+    return true;
 }
 
 void ModernHud_Draw(void) {
     load();
-    victory_draw();
-    duel_result_menu_draw();
+    /* The post-battle Duel options are drawn only after the Win composition was actually drawn this frame. */
+    if (victory_draw()) {
+        duel_result_menu_draw();
+    }
     const int hudVisibility = Hud_GetModernVisibility();
     // A script HUD replacing gauges, timer, combo or team UI takes priority over the native Modern HUD.
     // Do not use Mods_HudActive(): unrelated Lua overlays may draw without replacing the HUD.
