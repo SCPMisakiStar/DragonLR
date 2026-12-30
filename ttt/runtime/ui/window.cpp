@@ -1461,7 +1461,7 @@ static inline int64_t android_finger_key(const SDL_TouchFingerEvent& f) {
 static bool SDLCALL android_lifecycle_watch(void*, SDL_Event* event) {
     switch (event->type) {
         case SDL_EVENT_WILL_ENTER_BACKGROUND: watchdog_pause.store(1); android_touch_reset.store(true); break;
-        case SDL_EVENT_DID_ENTER_FOREGROUND: android_touch_reset.store(true); watchdog_pause.store(0); break;
+        case SDL_EVENT_DID_ENTER_FOREGROUND: android_touch_reset.store(true); if (android_use_vulkan) android_vk_presenter.suspended = true; watchdog_pause.store(0); break;
         default: break;
     }
     return true;
