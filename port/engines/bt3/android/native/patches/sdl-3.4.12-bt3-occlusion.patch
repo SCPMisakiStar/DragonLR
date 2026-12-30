@@ -162,11 +162,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
 +                bool seenCell = false, cellHasSamples = false;
 +                for (Uint32 j = 0; j < i; j += 1) {
-+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken) { seenCell = true; break; }
++                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i]) { seenCell = true; break; }
 +                }
 +                if (seenCell) { continue; }
 +                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
-+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && samples[j] != 0) { cellHasSamples = true; break; }
++                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i] && samples[j] != 0) { cellHasSamples = true; break; }
 +                }
 +                if (cellToken != 0 && renderer->bt3OccResultLock != NULL) {
 +                    Uint32 resultSlot;
