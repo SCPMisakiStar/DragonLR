@@ -37,9 +37,10 @@ extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
 extern void PortAdx_TheWorldPauseBgm(s32 on);
 
-static s32 sBtlTheWorldLastHitLine = -1;
-static s32 sBtlTheWorldLastHitKind = -1;
-static s32 sBtlTheWorldLastHitValid;
+static s32 sBtlTheWorldLastHitLine[2] = { -1, -1 };
+static s32 sBtlTheWorldLastHitValid[2];
+static s32 sBtlTheWorldFreezeHitLine = -1;
+static s32 sBtlTheWorldFreezeHitValid;
 static s32 sBtlTheWorldReplayLine = -1;
 static s32 sBtlTheWorldReplayPlayer = -1;
 static s32 sBtlTheWorldReplayPending;
@@ -52,11 +53,10 @@ s32 BtlTheWorld_IsTarget(s32 player) {
 
 /* Called only by BtlHit_ApplyHit after the engine accepts a real damage-reaction voice. */
 void BtlTheWorld_RecordHitReaction(s32 player, s32 kind, s32 line) {
-    if (sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget &&
-        kind >= 0 && kind < 5 && line >= 0) {
-        sBtlTheWorldLastHitLine = line;
-        sBtlTheWorldLastHitKind = kind;
-        sBtlTheWorldLastHitValid = 1;
+    if (player >= 0 && player < 2 && kind >= 0 && kind < 5 && line >= 0) {
+        /* Keep the most recent accepted damage reaction even if it happened just before activation. */
+        sBtlTheWorldLastHitLine[player] = line;
+        sBtlTheWorldLastHitValid[player] = 1;
     }
 }
 
@@ -72,15 +72,14 @@ static void BtlTheWorld_Clear(void) {
         /* Restore BGM and P2's effects before replaying the stored hit reaction. */
         PortAdx_TheWorldPauseBgm(0);
         Snd_SetPause(SND_BANK_SIDE_1, 0);
-        if (sBtlTheWorldLastHitValid) {
-            sBtlTheWorldReplayLine = sBtlTheWorldLastHitLine;
+        if (sBtlTheWorldFreezeHitValid) {
+            sBtlTheWorldReplayLine = sBtlTheWorldFreezeHitLine;
             sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
             sBtlTheWorldReplayPending = 1;
         }
     }
-    sBtlTheWorldLastHitLine = -1;
-    sBtlTheWorldLastHitKind = -1;
-    sBtlTheWorldLastHitValid = 0;
+    sBtlTheWorldFreezeHitLine = -1;
+    sBtlTheWorldFreezeHitValid = 0;
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
 }
@@ -183,6 +182,12 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
         return 0;
     }
     sBtlTheWorldTarget = target->side;
+    sBtlTheWorldFreezeHitValid = sBtlTheWorldLastHitValid[target->side];
+    sBtlTheWorldFreezeHitLine = sBtlTheWorldFreezeHitValid ?
+        sBtlTheWorldLastHitLine[target->side] : -1;
+    /* Consume the saved hit so a later activation cannot replay a stale reaction. */
+    sBtlTheWorldLastHitValid[target->side] = 0;
+    sBtlTheWorldLastHitLine[target->side] = -1;
     sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
     target->freeze = 1;
     target->freezeNext = 0;
