@@ -71,6 +71,7 @@ void Port_SettingsWrite(void);
 int Port_NetSpectating(void);                                // this copy watches a match
 }
 static bool sReady, sOpen;
+extern "C" int Ui_IsOpen(void) { return sOpen ? 1 : 0; }
 static bool sMisc; // the short settings list (MISC) is what the window shows, not the whole menu
 static bool sContextReady, sPlatformReady, sRendererReady;
 static MenuTranslationOption sLanguages[256];
