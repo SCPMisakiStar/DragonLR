@@ -60,12 +60,12 @@ bool memory_type(State& s, uint32_t bits, VkMemoryPropertyFlags flags, uint32_t*
 void cleanup(State* s) {
     if (!s) return;
     if (s->device) {
-        auto gdpa = reinterpret_cast<PFN_vkGetDeviceProcAddr>(nullptr);
-        (void)gdpa;
         // Device functions are retrieved through the loader's exported proc-address entrypoint.
         auto get_proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
         auto device_proc = get_proc ? reinterpret_cast<PFN_vkGetDeviceProcAddr>(get_proc(s->instance, "vkGetDeviceProcAddr")) : nullptr;
         if (device_proc) {
+            auto wait_idle = reinterpret_cast<PFN_vkDeviceWaitIdle>(device_proc(s->device, "vkDeviceWaitIdle"));
+            if (wait_idle) wait_idle(s->device);
             auto destroy_buffer = reinterpret_cast<PFN_vkDestroyBuffer>(device_proc(s->device, "vkDestroyBuffer"));
             auto free_memory = reinterpret_cast<PFN_vkFreeMemory>(device_proc(s->device, "vkFreeMemory"));
             auto destroy_fence = reinterpret_cast<PFN_vkDestroyFence>(device_proc(s->device, "vkDestroyFence"));
@@ -263,8 +263,8 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     auto copy=reinterpret_cast<PFN_vkCmdCopyBufferToImage>(fn("vkCmdCopyBufferToImage"));
     auto submit=reinterpret_cast<PFN_vkQueueSubmit>(fn("vkQueueSubmit"));
     auto present=reinterpret_cast<PFN_vkQueuePresentKHR>(fn("vkQueuePresentKHR"));
-    auto device_wait=reinterpret_cast<PFN_vkDeviceWaitIdle>(fn("vkDeviceWaitIdle"));
-    if(!wait||!reset||!acquire||!begin||!end||!barrier||!copy||!submit||!present||!device_wait) return false;
+    auto queue_wait=reinterpret_cast<PFN_vkQueueWaitIdle>(fn("vkQueueWaitIdle"));
+    if(!wait||!reset||!acquire||!begin||!end||!barrier||!copy||!submit||!present||!queue_wait) return false;
     if(wait(s->device,1,&s->fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS) return false;
     const uint32_t w=s->extent.width,h=s->extent.height;
     const bool bgra=s->format==VK_FORMAT_B8G8R8A8_UNORM || s->format==VK_FORMAT_B8G8R8A8_SRGB;
@@ -277,8 +277,8 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
         }
     }
     uint32_t index=0; VkResult ar=acquire(s->device,s->swapchain,UINT64_MAX,s->acquired,VK_NULL_HANDLE,&index);
-    if(ar==VK_ERROR_OUT_OF_DATE_KHR || ar==VK_SUBOPTIMAL_KHR) { presenter->suspended=true; return false; }
-    if(ar!=VK_SUCCESS) return false;
+    if(ar==VK_ERROR_OUT_OF_DATE_KHR) { presenter->suspended=true; return false; }
+    if(ar!=VK_SUCCESS && ar!=VK_SUBOPTIMAL_KHR) return false;
     reset(s->device,1,&s->fence);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if(begin(s->command,&bi)!=VK_SUCCESS) return false;
@@ -306,14 +306,17 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     VkResult pr=present(s->queue,&pi);
     s->layouts[index]=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     if(pr==VK_ERROR_OUT_OF_DATE_KHR || pr==VK_SUBOPTIMAL_KHR) { presenter->suspended=true; return false; }
-    return pr==VK_SUCCESS;
+    if(pr!=VK_SUCCESS) return false;
+    return queue_wait(s->queue)==VK_SUCCESS;
 }
 
 void ttt_vulkan_presenter_destroy(TttVulkanPresenter* presenter) {
     if(!presenter) return;
-    if(presenter->impl) cleanup(static_cast<State*>(presenter->impl));
+    if(presenter->impl) {
+        cleanup(static_cast<State*>(presenter->impl));
+        SDL_Vulkan_UnloadLibrary();
+    }
     presenter->impl=nullptr; presenter->initialized=false; presenter->suspended=false;
-    SDL_Vulkan_UnloadLibrary();
 }
 #else
 bool ttt_vulkan_presenter_init(TttVulkanPresenter*, SDL_Window*) { return false; }
