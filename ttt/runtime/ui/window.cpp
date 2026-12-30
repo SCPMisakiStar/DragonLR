@@ -14,6 +14,8 @@
 #include "../../android/gles_presenter.h"
 #include "../../android/touch_controls.h"
 #include "../../android/touch_overlay_gl.h"
+#include "../../android/vulkan_presenter.h"
+#include <SDL3/SDL_vulkan.h>
 #include <algorithm>
 #include <cmath>
 #endif
@@ -1435,6 +1437,8 @@ namespace {
 static SDL_Window* android_window = nullptr;
 static SDL_GLContext android_gl = nullptr;
 static TttGlesPresenter android_presenter{};
+static TttVulkanPresenter android_vk_presenter{};
+static bool android_use_vulkan = false;
 static std::vector<uint8_t> android_rgba;
 static SDL_Gamepad* android_gamepad = nullptr;
 static uint32_t android_buttons = 0;
@@ -1746,7 +1750,7 @@ static void android_poll_events() {
 }
 
 static void android_present_frame() {
-    if (!android_window || !android_gl || !android_frame_ready) return;
+    if (!android_window || (!android_gl && !android_use_vulkan) || !android_frame_ready) return;
     android_frame_ready = false;
     const size_t count = (size_t)lien_w * (size_t)lien_h;
     android_rgba.resize(count * 4);
@@ -1760,16 +1764,20 @@ static void android_present_frame() {
         android_rgba[i * 4 + 3] = 0xff;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
-    if (ttt_gles_presenter_draw(&android_presenter, android_rgba.data(),
-                                lien_w, lien_h, android_view_w, android_view_h)) {
-        if (android_overlay_ok && android_touch_alpha > 0 && !android_gamepad) {
+    const bool presented = android_use_vulkan
+        ? ttt_vulkan_presenter_draw(&android_vk_presenter, android_rgba.data(), lien_w, lien_h)
+        : ttt_gles_presenter_draw(&android_presenter, android_rgba.data(), lien_w, lien_h, android_view_w, android_view_h);
+    if (presented) {
+        if (!android_use_vulkan && android_overlay_ok && android_touch_alpha > 0 && !android_gamepad) {
             android_prims.clear();
             android_touch.primitives(&android_prims);
             ttt_touch_overlay_draw(&android_overlay, android_prims, android_view_w, android_view_h,
                                    (float)android_touch_alpha / 100.0f);
         }
-        android_osk_draw();
-        SDL_GL_SwapWindow(android_window);
+        if (!android_use_vulkan) {
+            android_osk_draw();
+            SDL_GL_SwapWindow(android_window);
+        }
     }
     const uint64_t now = SDL_GetTicks();
     if (!android_fps_start) android_fps_start = now;
@@ -1802,40 +1810,44 @@ bool psp_window_init(int esc) {
         return false;
     }
     android_sdl_initialized = true;
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
-    android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
-                                      SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    if (!android_window) {
-        fprintf(stderr, "TTT Android: SDL window failed: %s\n", SDL_GetError());
-        psp_window_shutdown();
-        return false;
+    const char* requested_api = getenv("TTT_GPU_API");
+    const bool request_vulkan = requested_api && strcmp(requested_api, "vulkan") == 0;
+    if (request_vulkan) {
+        android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
+            SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if (android_window && ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
+            android_use_vulkan = true;
+            fprintf(stderr, "TTT Android: backend Vulkan activo (rasterizador GE sigue siendo software)\n");
+        } else {
+            fprintf(stderr, "TTT Android: Vulkan no pudo inicializarse; fallback a GLES: %s\n", SDL_GetError());
+            if (android_window) { SDL_DestroyWindow(android_window); android_window = nullptr; }
+            ttt_vulkan_presenter_destroy(&android_vk_presenter);
+        }
     }
-    android_gl = SDL_GL_CreateContext(android_window);
-    if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) {
-        fprintf(stderr, "TTT Android: GLES context failed: %s\n", SDL_GetError());
-        psp_window_shutdown();
-        return false;
+    if (!android_use_vulkan) {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+        android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
+            SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if (!android_window) { fprintf(stderr, "TTT Android: SDL window failed: %s\n", SDL_GetError()); psp_window_shutdown(); return false; }
+        android_gl = SDL_GL_CreateContext(android_window);
+        if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) { fprintf(stderr, "TTT Android: GLES context failed: %s\n", SDL_GetError()); psp_window_shutdown(); return false; }
+        if (!ttt_gles_presenter_init(&android_presenter)) { fprintf(stderr, "TTT Android: GLES presenter init failed\n"); psp_window_shutdown(); return false; }
     }
-    if (!ttt_gles_presenter_init(&android_presenter)) {
-        fprintf(stderr, "TTT Android: GLES presenter init failed\n");
-        psp_window_shutdown();
-        return false;
-    }
-    {
+    if (!android_use_vulkan) {
         const char* mode = getenv("TTT_SCALE_MODE");
-        android_presenter.scale_mode = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;   // default: fill the whole screen
-    }
-    android_overlay_ok = ttt_touch_overlay_init(&android_overlay);
-    if (!android_overlay_ok) fprintf(stderr, "TTT Android: los controles tactiles no se pueden dibujar (shader)\n");
-    if (!android_osk_gl_init()) fprintf(stderr, "TTT Android: no se pudo inicializar el panel visual OSK GLES\n");
+        android_presenter.scale_mode = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;
+        android_overlay_ok = ttt_touch_overlay_init(&android_overlay);
+        if (!android_overlay_ok) fprintf(stderr, "TTT Android: los controles tactiles no se pueden dibujar (shader)\n");
+        if (!android_osk_gl_init()) fprintf(stderr, "TTT Android: no se pudo inicializar el panel visual OSK GLES\n");
+    } else { fprintf(stderr, "TTT Android: overlay tactil y panel OSK GLES desactivados en Vulkan (pendiente de port)\n"); }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
-    fprintf(stderr, "TTT Android: ventana %dx%d, pantalla %s, controles tactiles %s (opacidad %d%%, escala %d%%)\n", android_view_w, android_view_h,
-            android_presenter.scale_mode ? "estirada (llena)" : "proporcional", android_touch_alpha > 0 ? "activados" : "desactivados",
-            android_touch_alpha, android_touch_scale);
+    fprintf(stderr, "TTT Android: ventana %dx%d, backend %s, controles tactiles %s (opacidad %d%%, escala %d%%)\n", android_view_w, android_view_h,
+            android_use_vulkan ? "Vulkan" : (android_presenter.scale_mode ? "GLES estirada" : "GLES proporcional"),
+            android_touch_alpha > 0 ? "activados" : "desactivados", android_touch_alpha, android_touch_scale);
     abierta = true;
     android_poll_events();
     return true;
@@ -1867,9 +1879,11 @@ void psp_window_shutdown() {
     SDL_RemoveEventWatch(android_lifecycle_watch, nullptr);
     watchdog_pause.store(0);
     if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
-    if (android_overlay_ok) { ttt_touch_overlay_destroy(&android_overlay); android_overlay_ok = false; }
-    android_osk_gl_destroy();
+    if (android_overlay_ok && android_gl) { ttt_touch_overlay_destroy(&android_overlay); android_overlay_ok = false; }
+    if (android_gl) android_osk_gl_destroy();
     ttt_gles_presenter_destroy(&android_presenter);
+    ttt_vulkan_presenter_destroy(&android_vk_presenter);
+    android_use_vulkan = false;
     android_rgba.clear();
     if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }
     if (android_window) { SDL_DestroyWindow(android_window); android_window = nullptr; }
