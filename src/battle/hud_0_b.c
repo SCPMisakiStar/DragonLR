@@ -413,7 +413,9 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 hideFrame = gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern();
     s32 useImGuiMenu = hideFrame && menu == gBtlMenu->top && menu->state == BTL_MENU_STATE_ACTIVE &&
                        !BtlMenu_HasOpenSub(menu);
-    if (menu == gBtlMenu->top && gBtlMenu->top == &gPauseMenuResultVersus) {
+    if (menu == gBtlMenu->top && gBtlMenu->top != &gPauseMenuResultVersus) {
+        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+    } else if (menu == gBtlMenu->top && gBtlMenu->top == &gPauseMenuResultVersus) {
         if (useImGuiMenu && menu->count > 0 && menu->count <= 8) {
             const u16 *labels[8];
             s32 valid = 1;
@@ -629,6 +631,9 @@ void BtlMenu_Init(void) {
 
 /* Frees the work. */
 void BtlMenu_Term(void) {
+#ifdef PORT
+    ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+#endif
     Heap_Free(gBtlMenu);
     gBtlMenu = NULL;
 }
