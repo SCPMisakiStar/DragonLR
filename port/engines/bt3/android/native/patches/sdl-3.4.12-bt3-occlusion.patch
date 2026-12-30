@@ -4,8 +4,13 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 
 --- a/src/gpu/vulkan/SDL_gpu_vulkan.c
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
-@@ -942 +942,2 @@
+@@ -942 +942,7 @@
 +#define BT3_OCCLUSION_QUERIES 64
++#define BT3_OCCLUSION_RESULTS 256
++typedef struct Bt3OccResult {
++    Uint32 cellToken, issueFrame;
++    bool visible;
++} Bt3OccResult;
  typedef struct VulkanCommandBuffer
 @@ -1089,2 +1090,7 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
@@ -15,11 +20,13 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1172 +1177,4 @@
+@@ -1172 +1177,6 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
++    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
++    Uint32 bt3OccResultHead, bt3OccResultCount;
 @@ -3214,3 +3222,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
  
@@ -28,7 +35,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8273 +8285,43 @@
+@@ -8273 +8285,63 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -71,6 +78,26 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccCount += 1;
 +}
 +
++SDL_DECLSPEC bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, Uint32 *cellToken, Uint32 *issueFrame, bool *visible)
++{
++    VulkanRenderer *renderer;
++    Bt3OccResult *result;
++    if (device == NULL || device->driverData == NULL || cellToken == NULL || issueFrame == NULL || visible == NULL) {
++        return false;
++    }
++    renderer = (VulkanRenderer *)device->driverData;
++    if (renderer->bt3OccResultCount == 0) {
++        return false;
++    }
++    result = &renderer->bt3OccResults[renderer->bt3OccResultHead];
++    *cellToken = result->cellToken;
++    *issueFrame = result->issueFrame;
++    *visible = result->visible;
++    renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
++    renderer->bt3OccResultCount -= 1;
++    return true;
++}
++
  static void VULKAN_EndRenderPass(
 @@ -9471 +9480,2 @@
      commandBuffer->inFlightFence = VK_NULL_HANDLE;
@@ -106,7 +133,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10765,39 @@
+@@ -10693,3 +10765,51 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -130,6 +157,18 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                if (seenCell) { continue; }
 +                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
 +                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && samples[j] != 0) { cellHasSamples = true; break; }
++                }
++                if (cellToken != 0) {
++                    Uint32 resultSlot;
++                    if (renderer->bt3OccResultCount == BT3_OCCLUSION_RESULTS) {
++                        renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
++                        renderer->bt3OccResultCount -= 1;
++                    }
++                    resultSlot = (renderer->bt3OccResultHead + renderer->bt3OccResultCount) % BT3_OCCLUSION_RESULTS;
++                    renderer->bt3OccResults[resultSlot].cellToken = cellToken;
++                    renderer->bt3OccResults[resultSlot].issueFrame = commandBuffer->bt3OccIssueFrames[i];
++                    renderer->bt3OccResults[resultSlot].visible = cellHasSamples;
++                    renderer->bt3OccResultCount += 1;
 +                }
 +                if (cellHasSamples) { visibleCells += 1; } else { zeroSampleCells += 1; }
 +            }
@@ -177,16 +216,18 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
  VULKAN_DEVICE_FUNCTION(vkAcquireNextImageKHR)
 --- a/src/gpu/SDL_sysgpu.h
 +++ b/src/gpu/SDL_sysgpu.h
-@@ -81,3 +81,5 @@
+@@ -81,3 +81,6 @@
  } RenderPass;
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
++SDL_DECLSPEC bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, Uint32 *cellToken, Uint32 *issueFrame, bool *visible);
  
  typedef struct CommandBufferCommonHeader
 --- a/src/dynapi/SDL_dynapi.sym
 +++ b/src/dynapi/SDL_dynapi.sym
-@@ -1274,2 +1274,4 @@
+@@ -1274,2 +1274,5 @@
      # extra symbols go here (don't modify this line)
 +    SDL_BT3_BeginGPUOcclusionQuery;
 +    SDL_BT3_EndGPUOcclusionQuery;
++    SDL_BT3_PollGPUOcclusionResult;
    local: *;
