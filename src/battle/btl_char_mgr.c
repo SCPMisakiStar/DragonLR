@@ -69,15 +69,15 @@ static void BtlTheWorld_Clear(void) {
         target->freeze = 0;
         target->freezeNext = 0;
         target->freezeDelay = 0;
-        /* Restore BGM and P2's effects before replaying the stored hit reaction. */
-        PortAdx_TheWorldPauseBgm(0);
-        Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldFreezeHitValid) {
             sBtlTheWorldReplayKind = sBtlTheWorldFreezeHitKind;
             sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
             sBtlTheWorldReplayPending = 1;
         }
     }
+    /* Restore audio even if the battle roster has already been torn down. */
+    PortAdx_TheWorldPauseBgm(0);
+    Snd_SetPause(SND_BANK_SIDE_1, 0);
     sBtlTheWorldFreezeHitKind = -1;
     sBtlTheWorldFreezeHitValid = 0;
     sBtlTheWorldTarget = -1;
