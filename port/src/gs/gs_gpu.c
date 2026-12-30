@@ -95,6 +95,7 @@ static SDL_GPUTexture *sFxaaTexture;
 static Uint32 sFxaaWidth, sFxaaHeight;
 static SDL_GPUGraphicsPipeline *sFsrPipe;
 static SDL_GPUTexture *sFsrTexture[2];
+static Uint32 sFsrWidth, sFsrHeight;
 static int sFsrVkPassLogged, sFsrVkPassFailLogged;
 static int sFxaaVkPassLogged, sFxaaVkPassFailLogged;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
@@ -1071,17 +1072,9 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 
 /* gsScale just changed: the shared table is emptied after this returns; every attachment and helper sized
    to the old resolution is dropped here and the helpers are made again at the new size. */
-static int fxaa_texture_resize(void) {
+static int fxaa_texture_resize(Uint32 w, Uint32 h) {
     SDL_GPUTextureCreateInfo ci;
     SDL_GPUTexture *next;
-    /* Preserve the original FXAA target size unless a real FSR1 path is ready.
-       FSR EASU/RCAS writes a native 512x448 image; the regular post pass stays at
-       the selected internal scale so enabling other filters does not alter FXAA. */
-    int fsrTarget = Port_Setting("fsr_enabled", 0) != 0 &&
-                    SCALE >= 0.5f && SCALE < 1.0f &&
-                    sFsrPipe != NULL && sFsrTexture[0] != NULL && sFsrTexture[1] != NULL;
-    Uint32 w = fsrTarget ? 512u : (Uint32)(512.0f * SCALE);
-    Uint32 h = fsrTarget ? 448u : (Uint32)(448.0f * SCALE);
     if (w == 0 || h == 0) return 0;
     if (sFxaaTexture != NULL && sFxaaWidth == w && sFxaaHeight == h) return 1;
     SDL_zero(ci);
@@ -1111,34 +1104,42 @@ static int fxaa_texture_resize(void) {
     return 1;
 }
 
-static int fsr_textures_create(void) {
+static int fsr_textures_resize(Uint32 w, Uint32 h) {
     SDL_GPUTextureCreateInfo ci;
+    SDL_GPUTexture *next[2] = {NULL, NULL};
     int i;
+    if (w == 0 || h == 0) return 0;
+    if (sFsrTexture[0] != NULL && sFsrTexture[1] != NULL && sFsrWidth == w && sFsrHeight == h) return 1;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
     ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    ci.width = 512;
-    ci.height = 448;
-    ci.layer_count_or_depth = 1;
-    ci.num_levels = 1;
+    ci.width = w; ci.height = h;
+    ci.layer_count_or_depth = 1; ci.num_levels = 1;
     for (i = 0; i < 2; i++) {
-        sFsrTexture[i] = SDL_CreateGPUTexture(sDev, &ci);
-        if (sFsrTexture[i] == NULL) {
-            fprintf(stderr, "FSR1_VK texture %d creation failed: %s\n", i, SDL_GetError());
-            while (i > 0) SDL_ReleaseGPUTexture(sDev, sFsrTexture[--i]);
-            sFsrTexture[0] = sFsrTexture[1] = NULL;
+        next[i] = SDL_CreateGPUTexture(sDev, &ci);
+        if (next[i] == NULL) {
+            fprintf(stderr, "FSR1_VK resize %ux%u target %d failed: %s\n", w, h, i, SDL_GetError());
+            if (next[0] != NULL) SDL_ReleaseGPUTexture(sDev, next[0]);
             return 0;
         }
     }
-    fprintf(stderr, "FSR1_VK EASU/RCAS targets ready: 512x448 RGBA8\n");
+    if (sFsrTexture[0] != NULL || sFsrTexture[1] != NULL) {
+        present_flush(); SDL_WaitForGPUIdle(sDev);
+        for (i = 0; i < 2; i++) if (sFsrTexture[i] != NULL) SDL_ReleaseGPUTexture(sDev, sFsrTexture[i]);
+    }
+    sFsrTexture[0] = next[0]; sFsrTexture[1] = next[1];
+    sFsrWidth = w; sFsrHeight = h;
+    fprintf(stderr, "FSR1_VK targets ready: %ux%u RGBA8\n", w, h);
     return 1;
 }
+
+static int fsr_textures_create(void) { return fsr_textures_resize(512, 448); }
 
 
 
 static int fsr_draw_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *input,
-                         SDL_GPUTexture *output, const GsFsr1Params *params) {
+                         SDL_GPUTexture *output, const GsFsr1Params *params, Uint32 w, Uint32 h) {
     SDL_GPUColorTargetInfo target;
     SDL_GPUTextureSamplerBinding binding;
     SDL_GPUViewport viewport;
@@ -1152,9 +1153,9 @@ static int fsr_draw_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *input,
     pass = SDL_BeginGPURenderPass(cmd, &target, 1, NULL);
     if (pass == NULL) return 0;
     viewport.x = 0.0f; viewport.y = 0.0f;
-    viewport.w = 512.0f; viewport.h = 448.0f;
+    viewport.w = (float)w; viewport.h = (float)h;
     viewport.min_depth = 0.0f; viewport.max_depth = 1.0f;
-    scissor.x = 0; scissor.y = 0; scissor.w = 512; scissor.h = 448;
+    scissor.x = 0; scissor.y = 0; scissor.w = (int)w; scissor.h = (int)h;
     SDL_SetGPUViewport(pass, &viewport);
     SDL_SetGPUScissor(pass, &scissor);
     SDL_BindGPUGraphicsPipeline(pass, sFsrPipe);
@@ -1190,7 +1191,7 @@ static void scale_changed(void) {
         sDateCopy = NULL;
     }
     copies_create();
-    (void)fxaa_texture_resize();
+    (void)fxaa_texture_resize((Uint32)(512.0f * SCALE), (Uint32)(448.0f * SCALE));
 }
 
 /* The settings window (F1, ui.cpp) and the shared window it lives in are gs_draw.c's: what the user changes
