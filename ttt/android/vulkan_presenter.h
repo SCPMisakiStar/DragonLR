@@ -1,33 +1,11 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 
 struct SDL_Window;
 
 struct TttVulkanPresenter {
-    void* loader = nullptr;
-    void* gipa = nullptr;
-    void* instance = nullptr;
-    void* physical = nullptr;
-    void* device = nullptr;
-    void* surface = nullptr;
-    void* queue = nullptr;
-    void* swapchain = nullptr;
-    void* command_pool = nullptr;
-    void* command_buffer = nullptr;
-    void* image_available = nullptr;
-    void* render_finished = nullptr;
-    void* fence = nullptr;
-    void* staging = nullptr;
-    void* staging_memory = nullptr;
-    void* mapped = nullptr;
-    uint32_t queue_family = UINT32_MAX;
-    uint32_t width = 0;
-    uint32_t height = 0;
-    uint32_t format = 0;
-    uint32_t memory_type = UINT32_MAX;
-    size_t staging_size = 0;
+    void* impl = nullptr;
     bool initialized = false;
     bool suspended = false;
 };
