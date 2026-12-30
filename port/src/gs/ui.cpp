@@ -1032,7 +1032,7 @@ static void video_tab(PortVideo &v) {
                 Port_SettingsWrite();
                 sRestartNeeded = true;
             }
-            ImGui::SetItemTooltip("Vulkan only. Measures how many selected VU4 stage objects pass the depth test; it does not skip or hide any draws yet. Adds GPU query overhead. Applies after restarting the game.");
+            ImGui::SetItemTooltip("Samples one in 32 visible octree-cell cubes against the existing stage depth buffer. The queries write neither colour nor depth and do not skip or hide geometry yet. Adds GPU query overhead. Available on Vulkan and OpenGL; applies after restarting the game.");
         }
         {
             bool thr = Port_Setting("render_thread", 1) != 0;

@@ -532,7 +532,7 @@ static int gso_begin(const GsDraw *d) {
         (d->cell_token & 31u) != (gGsFrame & 31u) ||
         d->object_unsafe || d->count < 3 || d->pipeline < 0 || d->pipeline >= sPipeCount) return -1;
     p = &sPipes[d->pipeline];
-    /* VU4 opaque depth-tested strips only; effects, shadows and depthless draws are excluded. */
+    /* Query-only cell proxies: depth test on, colour/depth writes off, no effects or shadows. */
     if (p->topo != 2 || p->fx || p->shadow || p->zwrite || p->wmask != 0 || p->bkey != 0 || p->ztst < 2) return -1;
     if (sGsoIssuedFrame >= GSO_PER_FRAME) return -1;
     for (k = 0; k < GSO_SLOTS; k++) {

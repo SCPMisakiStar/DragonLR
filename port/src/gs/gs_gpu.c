@@ -3910,7 +3910,7 @@ static void vk_frame_end(void) {
             stat[7]++;
             if (!lab_nodraw()) {
                 const uint32_t occKey = sPipes[d->pipeline].key;
-                /* Sample one octree cell in 32 per frame; all tagged strips in that cell share the sample phase. */
+                /* Sample one query-only cube for one octree cell in 32 per frame. */
                 const int occSampled = d->occlusion_proxy && d->cell_token != 0 &&
                     (d->cell_token & 31u) == (gGsFrame & 31u);
                 const int occEligible = occSampled && d->vu == 2 && d->strip &&
