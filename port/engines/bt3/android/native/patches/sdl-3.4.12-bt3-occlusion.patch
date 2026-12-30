@@ -22,7 +22,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1172,3 +1195,10 @@
+@@ -1172,4 +1195,10 @@
      VkQueue unifiedQueue;
      bool bt3LogOn;     // BT3
      Bt3FrameLog bt3;   // BT3
