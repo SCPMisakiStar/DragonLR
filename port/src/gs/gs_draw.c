@@ -3893,7 +3893,7 @@ int GsGpu_OcclusionProbeEnabled(void) {
            until its Vulkan/GL command-buffer lifetime is validated on hardware. */
         static int warned;
         if (requested && !warned) {
-            fprintf(stderr, "bt3: GPU occlusion probe temporarily disabled on Android (stability guard)\\n");
+            fprintf(stderr, "bt3: GPU occlusion probe temporarily disabled on Android (stability guard)\n");
             warned = 1;
         }
         sOccProbeSettingsEnabled = 0;
