@@ -40,7 +40,7 @@ extern bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, uint32_t *cell
 #else
 #define SDL_BT3_BeginGPUOcclusionQuery(pass, cellToken, frameId) (false)
 #define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
-#define SDL_BT3_PollGPUOcclusionResult(device, cellToken, issueFrame, visible) (false)
+#define SDL_BT3_PollGPUOcclusionResult(device, cellToken, issueFrame, visible) ((void)(device), (void)(cellToken), (void)(issueFrame), (void)(visible), false)
 #endif
 
 /* CPU scratch for pass merging; released by Android transient-memory trim. */
