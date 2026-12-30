@@ -1090,12 +1090,12 @@ static bool result_draw(void) {
     const float solidTop = cloudTop + topFeather;
     /* Keep the sides and bottom solid; feather only the upper edge into the stage. */
     dl->AddRectFilled(ImVec2(viewLeft, solidTop), ImVec2(viewRight, cloudBottom),
-                      IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)));
+                      IM_COL32(23, 9, 43, (int)(232.0f * backdropAlpha)));
     dl->AddRectFilledMultiColor(
         ImVec2(viewLeft, cloudTop), ImVec2(viewRight, solidTop),
-        IM_COL32(5, 18, 48, 0), IM_COL32(5, 20, 58, 0),
-        IM_COL32(5, 18, 48, (int)(232.0f * backdropAlpha)),
-        IM_COL32(5, 20, 58, (int)(222.0f * backdropAlpha)));
+        IM_COL32(23, 9, 43, 0), IM_COL32(30, 10, 58, 0),
+        IM_COL32(23, 9, 43, (int)(232.0f * backdropAlpha)),
+        IM_COL32(30, 10, 58, (int)(222.0f * backdropAlpha)));
 
 
     /* Broken diagonal grain is scattered across the atmosphere, not contained in a panel. */
@@ -1106,7 +1106,7 @@ static bool result_draw(void) {
         const float length = (22.0f + (float)((h >> 19) % 63u)) * u;
         const float topBlend = fminf(1.0f, fmaxf(0.0f, (y0 - cloudTop) / topFeather));
         dl->AddLine(ImVec2(x, y0), ImVec2(x - length * 0.48f, y0 + length),
-                    IM_COL32(62, 133, 184, (int)((18.0f + (float)(h % 28u)) * backdropAlpha * topBlend)), 0.55f * u);
+                    IM_COL32(116, 75, 155, (int)((18.0f + (float)(h % 28u)) * backdropAlpha * topBlend)), 0.55f * u);
     }
 
     /* Luminous blue dust follows loose cloud bands across the full-width energy field. */
@@ -1154,17 +1154,17 @@ static bool result_draw(void) {
     /* Use ImGui's antialiased thick-line rasterizer instead of hard-edged quads.
        The layered strokes preserve the original glow while smoothing both diagonal edges. */
     dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
-                IM_COL32(15, 105, 224, (int)(23.0f * alpha)), 50.0f * u);
+                IM_COL32(117, 35, 224, (int)(30.0f * alpha)), 50.0f * u);
     dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
-                IM_COL32(20, 125, 242, (int)(47.0f * alpha)), 28.0f * u);
+                IM_COL32(151, 39, 255, (int)(58.0f * alpha)), 28.0f * u);
     dl->AddLine(ImVec2(beamStartX, beamStartY), ImVec2(beamEndX, beamEndY),
-                IM_COL32(34, 139, 250, (int)(112.0f * alpha)), 12.0f * u);
+                IM_COL32(183, 65, 255, (int)(126.0f * alpha)), 12.0f * u);
     dl->AddLine(ImVec2(beamStartX + 5.0f * u, beamStartY), ImVec2(beamEndX - 7.0f * u, beamEndY),
-                IM_COL32(139, 220, 255, (int)(226.0f * alpha)), 2.0f * u);
+                IM_COL32(235, 205, 255, (int)(232.0f * alpha)), 2.0f * u);
     /* Fine highlight along the upper edge adds a little electrical sheen. */
     dl->AddLine(ImVec2(beamStartX + 18.0f * u, beamStartY - 3.0f * u),
                 ImVec2(beamEndX - 12.0f * u, beamEndY - 3.0f * u),
-                IM_COL32(183, 232, 255, (int)(95.0f * alpha)), 0.7f * u);
+                IM_COL32(248, 224, 255, (int)(112.0f * alpha)), 0.7f * u);
 
     ImFont *font = sVictoryFont != NULL ? sVictoryFont : game_font();
     if (font == NULL) {
