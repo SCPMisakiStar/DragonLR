@@ -4102,7 +4102,6 @@ static void vk_frame_end(void) {
                           Port_Setting("color_enabled", 0) != 0;
         Uint32 sourceW = (Uint32)(512.0f * SCALE), sourceH = (Uint32)(448.0f * SCALE);
         Uint32 pictureW = sw, pictureH = sh, outputW, outputH;
-        SDL_GPUTexture *presentSource = sTgCol[best];
         int fsrApplied = 0;
         int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 && sFsrPipe != NULL;
         {
@@ -4130,21 +4129,21 @@ static void vk_frame_end(void) {
                                   sFsrTexture[1], &fp, outputW, outputH)) {
                     presentSource = sFsrTexture[1]; fsrApplied = 1;
                     if (!sFsrVkPassLogged) {
-                        fprintf(stderr, "FSR1_VK %s submitted: input=%ux%u output=%ux%u\\n",
+                        fprintf(stderr, "FSR1_VK %s submitted: input=%ux%u output=%ux%u\n",
                                 useEasu ? "EASU+RCAS" : "RCAS-only", sourceW, sourceH, outputW, outputH);
                         sFsrVkPassLogged = 1;
                     }
                 } else {
                     outputW = sourceW; outputH = sourceH;
                     if (!sFsrVkPassFailLogged) {
-                        fprintf(stderr, "FSR1_VK pass failed; retaining native renderer output (%s)\\n", SDL_GetError());
+                        fprintf(stderr, "FSR1_VK pass failed; retaining native renderer output (%s)\n", SDL_GetError());
                         sFsrVkPassFailLogged = 1;
                     }
                 }
             } else {
                 outputW = sourceW; outputH = sourceH;
                 if (!sFsrVkPassFailLogged) {
-                    fprintf(stderr, "FSR1_VK target resize failed; retaining native renderer output (%s)\\n", SDL_GetError());
+                    fprintf(stderr, "FSR1_VK target resize failed; retaining native renderer output (%s)\n", SDL_GetError());
                     sFsrVkPassFailLogged = 1;
                 }
             }
