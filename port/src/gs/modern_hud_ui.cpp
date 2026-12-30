@@ -1038,8 +1038,8 @@ static void duel_result_menu_draw(void) {
     dl->PopClipRect();
 }
 
-extern "C" void ModernHud_SetResultVisible(int visible) {
-    sResultVisible.store(visible != 0 ? 1 : 0, std::memory_order_relaxed);
+extern "C" void ModernHud_SetResultVisible(int result) {
+    sResultVisible.store(result >= 0 && result <= 2 ? result : 0, std::memory_order_relaxed);
 }
 
 /* Shared result composition: identical atmosphere and timing for Win and Lose; only the word changes. */
