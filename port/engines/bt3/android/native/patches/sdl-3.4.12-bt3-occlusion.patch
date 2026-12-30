@@ -7,7 +7,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 @@ -942 +942,2 @@
 +#define BT3_OCCLUSION_QUERIES 64
  typedef struct VulkanCommandBuffer
-@@ -1089,2 +1090,6 @@
+@@ -1089,2 +1090,8 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
@@ -29,7 +29,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8273 +8285,42 @@
+@@ -8273 +8285,44 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
