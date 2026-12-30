@@ -1750,6 +1750,69 @@ static void android_poll_events() {
     android_buttons = b;
 }
 
+
+static float android_vk_seg_dist(float x, float y, float ax, float ay, float bx, float by) {
+    const float dx=bx-ax, dy=by-ay, d=dx*dx+dy*dy;
+    const float t=d>0.0001f ? std::clamp(((x-ax)*dx+(y-ay)*dy)/d,0.0f,1.0f) : 0.0f;
+    const float ex=x-(ax+t*dx), ey=y-(ay+t*dy);
+    return std::sqrt(ex*ex+ey*ey);
+}
+static void android_vk_touch_overlay() {
+    if (android_touch_alpha<=0 || android_gamepad || android_view_w<=0 || android_view_h<=0) return;
+    android_prims.clear();
+    android_touch.primitives(&android_prims);
+    const float sx=(float)lien_w/(float)android_view_w, sy=(float)lien_h/(float)android_view_h;
+    const float opacity=(float)android_touch_alpha/100.0f;
+    for (const ttt_touch::Prim& p : android_prims) {
+        const float cx=p.cx*sx, cy=p.cy*sy, rx=std::max(1.0f,p.rx*sx), ry=std::max(1.0f,p.ry*sy);
+        const int x0=std::max(0,(int)std::floor(cx-rx-1)), x1=std::min(lien_w-1,(int)std::ceil(cx+rx+1));
+        const int y0=std::max(0,(int)std::floor(cy-ry-1)), y1=std::min(lien_h-1,(int)std::ceil(cy+ry+1));
+        const uint32_t tint=p.tint ? p.tint : 0xFFFFFFu;
+        const float bright=0.25f*p.lit;
+        const float cr=std::min(1.0f,((tint>>16)&255)/255.0f*(1.0f-bright)+bright);
+        const float cg=std::min(1.0f,((tint>>8)&255)/255.0f*(1.0f-bright)+bright);
+        const float cb=std::min(1.0f,(tint&255)/255.0f*(1.0f-bright)+bright);
+        for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++) {
+            const float nx=((float)x+0.5f-cx)/rx, ny=((float)y+0.5f-cy)/ry;
+            const float ax=std::fabs(nx), ay=std::fabs(ny);
+            float a=0.0f;
+            const auto line=[&](float x1f,float y1f,float x2f,float y2f,float width) {
+                return android_vk_seg_dist(nx,ny,x1f,y1f,x2f,y2f)<=width;
+            };
+            switch(p.kind) {
+                case ttt_touch::kStickBase: a=(nx*nx+ny*ny<=1.0f)?0.18f:0.0f; break;
+                case ttt_touch::kStickKnob: a=(nx*nx+ny*ny<=1.0f)?(0.34f+0.24f*p.lit):0.0f; break;
+                case ttt_touch::kDpadBase: a=((ax<0.38f&&ay<1.0f)||(ay<0.38f&&ax<1.0f))?0.22f:0.0f; break;
+                case ttt_touch::kDpadArrow: {
+                    float qx=nx,qy=ny;
+                    if(p.param>0.5f&&p.param<1.5f){qx=ny;qy=-nx;}
+                    else if(p.param>1.5f&&p.param<2.5f){qy=-ny;}
+                    else if(p.param>2.5f){qx=-ny;qy=nx;}
+                    a=(qy<0.55f&&qy>-0.85f&&std::fabs(qx)<(0.55f-qy)*0.72f)?(0.35f+0.5f*p.lit):0.0f;
+                    break;
+                }
+                case ttt_touch::kFaceDisc: a=(nx*nx+ny*ny<=1.0f)?(0.24f+0.28f*p.lit):0.0f; break;
+                case ttt_touch::kGlyphCircle: a=(std::fabs(std::sqrt(nx*nx+ny*ny)-0.52f)<0.09f)?0.95f:0.0f; break;
+                case ttt_touch::kGlyphCross: a=(line(-0.48f,-0.48f,0.48f,0.48f,0.09f)||line(-0.48f,0.48f,0.48f,-0.48f,0.09f))?0.95f:0.0f; break;
+                case ttt_touch::kGlyphSquare: a=(ax<0.55f&&ay<0.55f&&std::max(ax,ay)>0.40f)?0.95f:0.0f; break;
+                case ttt_touch::kGlyphTriangle: a=(line(0,-0.58f,0.55f,0.42f,0.08f)||line(0.55f,0.42f,-0.55f,0.42f,0.08f)||line(-0.55f,0.42f,0,-0.58f,0.08f))?0.95f:0.0f; break;
+                case ttt_touch::kShoulder: a=(ax<0.95f&&ay<0.72f)?(0.24f+0.25f*p.lit):0.0f; break;
+                case ttt_touch::kPill: a=(ax<0.95f&&ay<0.95f)?(0.24f+0.25f*p.lit):0.0f; break;
+                case ttt_touch::kGlyphL: a=(line(-0.42f,-0.62f,-0.42f,0.62f,0.13f)||line(-0.42f,0.62f,0.5f,0.62f,0.13f))?0.95f:0.0f; break;
+                case ttt_touch::kGlyphR: a=(line(-0.42f,-0.62f,-0.42f,0.62f,0.13f)||line(-0.42f,-0.62f,0.32f,-0.62f,0.13f)||line(0.32f,-0.62f,0.42f,0.0f,0.13f)||line(0.42f,0.0f,-0.42f,0.0f,0.13f)||line(-0.1f,0.0f,0.42f,0.62f,0.13f))?0.95f:0.0f; break;
+                case ttt_touch::kIconStart: a=(nx> -0.45f&&nx<0.55f&&std::fabs(ny)<(0.55f-nx)*0.8f)?0.9f:0.0f; break;
+                case ttt_touch::kIconSelect: a=(line(-0.55f,-0.28f,0.55f,-0.28f,0.12f)||line(-0.55f,0.28f,0.55f,0.28f,0.12f))?0.9f:0.0f; break;
+            }
+            a*=opacity;
+            if(a<=0.003f) continue;
+            uint8_t* d=android_rgba.data()+((size_t)y*lien_w+x)*4;
+            const float inv=1.0f-a;
+            d[0]=(uint8_t)std::clamp((int)(d[0]*inv+cr*255.0f*a),0,255);
+            d[1]=(uint8_t)std::clamp((int)(d[1]*inv+cg*255.0f*a),0,255);
+            d[2]=(uint8_t)std::clamp((int)(d[2]*inv+cb*255.0f*a),0,255);
+        }
+    }
+}
 static void android_present_frame() {
     if (!android_window || (!android_gl && !android_use_vulkan) || !android_frame_ready) return;
     android_frame_ready = false;
@@ -1765,6 +1828,7 @@ static void android_present_frame() {
         android_rgba[i * 4 + 3] = 0xff;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    if (android_use_vulkan) android_vk_touch_overlay();
     if (android_use_vulkan && android_vk_presenter.suspended) {
         ttt_vulkan_presenter_destroy(&android_vk_presenter);
         if (!ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
