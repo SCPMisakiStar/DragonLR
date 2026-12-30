@@ -483,13 +483,14 @@ void StgModel_Cull(void *view) {
     tbl = gBtlStage->vis;
     list = gBtlStage->always;
     root = gBtlStage->root;
-#ifdef PORT
-    if (stgm_occ_probe_active()) stgm_occ_registry_build();
-#endif
     memset(tbl, 0, gBtlStage->visSize);
+    /* Stage model pointers and material arrays may still be incomplete while loading. */
     if (gBtlStage->flags & 1) {
         return;
     }
+#ifdef PORT
+    if (stgm_occ_probe_active()) stgm_occ_registry_build();
+#endif
     StgFrustum_Build(view, &fr);
     StgModel_CullCell(root, gBtlStage->size, 1, (struct StgFrustum *)&fr);
     if (list->count != 0) {
