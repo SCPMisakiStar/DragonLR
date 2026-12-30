@@ -1013,8 +1013,13 @@ static bool victory_draw(void) {
         shownAt = now;
         wasVisible = true;
     }
+    /* Leave a short beat after the victory signal before starting the visual composition.
+       The rest of the entrance timeline begins only after this one-second pause. */
+    const double sinceVisible = now - shownAt;
+    const double kVictoryInitialDelay = 1.0;
+    if (sinceVisible < kVictoryInitialDelay) return false;
     /* Match the original Winner entrance, then keep the card visible until the battle is reset or terminated. */
-    const double elapsed = now - shownAt;
+    const double elapsed = sinceVisible - kVictoryInitialDelay;
     const float u = (float)gUiPresentH / kRefH;
     const float fadeIn = (float)fmin(1.0, elapsed / 0.93);
     const float pulse = 0.94f + 0.06f * (float)(0.5 + 0.5 * sin(elapsed * 3.2));
