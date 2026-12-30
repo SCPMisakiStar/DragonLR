@@ -4,238 +4,208 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 
 --- a/src/gpu/vulkan/SDL_gpu_vulkan.c
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
-@@ -942,1 +942,8 @@
+@@ -1,1 +1,8 @@
 +#define BT3_OCCLUSION_QUERIES 64
 +#define BT3_OCCLUSION_RESULTS 256
 +typedef struct Bt3OccResult {
-+    Uint32 cellToken, issueFrame;
-+    Uint32 viewId;
-+    bool visible;
+    Uint32 cellToken, issueFrame;
+    Uint32 viewId;
+    bool visible;
 +} Bt3OccResult;
  typedef struct VulkanCommandBuffer
-@@ -1089,2 +1096,8 @@
+@@ -1,1 +1,6 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
-+    VkQueryPool bt3OccPool;
-+    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
-+    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
-+    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
-+    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
-+    bool bt3OccActive;
- } VulkanCommandBuffer;
-@@ -1172,6 +1185,12 @@
-     VkQueue unifiedQueue;
- 
-     bool bt3LogOn;     // BT3
-     Bt3FrameLog bt3;   // BT3
- 
-+    bool bt3OccOn;
-+    Uint64 bt3OccVisible, bt3OccOccluded;
-+    Uint32 bt3OccReports;
-+    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
-+    Uint32 bt3OccResultHead, bt3OccResultCount;
-+    SDL_Mutex *bt3OccResultLock;
+    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
+    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
+    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
+    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
+    bool bt3OccActive;
+@@ -1,1 +1,6 @@
+    bool bt3OccOn;
+    Uint64 bt3OccVisible, bt3OccOccluded;
+    Uint32 bt3OccReports;
+    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
+    SDL_Mutex *bt3OccResultLock;
      VulkanCommandBuffer **submittedCommandBuffers;
-@@ -3214,3 +3233,7 @@
-         commandBuffer = commandPool->inactiveCommandBuffers[i];
- 
-+        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
-+            renderer->vkDestroyQueryPool(renderer->logicalDevice, commandBuffer->bt3OccPool, NULL);
-+            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
-+        }
+@@ -1,1 +1,5 @@
+        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
+            renderer->vkDestroyQueryPool(renderer->logicalDevice, commandBuffer->bt3OccPool, NULL);
+            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
+        }
          SDL_free(commandBuffer->presentDatas);
-@@ -5078,2 +5101,3 @@
-     SDL_DestroyMutex(renderer->allocatorLock);
-+    if (renderer->bt3OccResultLock != NULL) SDL_DestroyMutex(renderer->bt3OccResultLock);
+@@ -1,1 +1,2 @@
+    if (renderer->bt3OccResultLock != NULL) SDL_DestroyMutex(renderer->bt3OccResultLock);
      SDL_DestroyMutex(renderer->disposeLock);
-@@ -8273,1 +8297,71 @@
+@@ -1,1 +1,71 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId, Uint32 viewId)
 +{
-+    RenderPass *renderPass = (RenderPass *)pass;
-+    VulkanCommandBuffer *commandBuffer;
-+    VulkanRenderer *renderer;
+    RenderPass *renderPass = (RenderPass *)pass;
+    VulkanCommandBuffer *commandBuffer;
+    VulkanRenderer *renderer;
 +
-+    if (renderPass == NULL || renderPass->command_buffer == NULL) {
-+        return false;
-+    }
-+    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
-+    renderer = commandBuffer->renderer;
-+    if (!renderer->bt3OccOn || commandBuffer->bt3OccPool == VK_NULL_HANDLE || commandBuffer->bt3OccActive ||
-+        commandBuffer->bt3OccNext >= BT3_OCCLUSION_QUERIES || renderer->vkCmdBeginQuery == NULL) {
-+        return false;
-+    }
-+    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
-+    commandBuffer->bt3OccCellTokens[commandBuffer->bt3OccCurrent] = cellToken;
-+    commandBuffer->bt3OccIssueFrames[commandBuffer->bt3OccCurrent] = frameId;
-+    commandBuffer->bt3OccViewIds[commandBuffer->bt3OccCurrent] = viewId;
-+    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
-+    commandBuffer->bt3OccActive = true;
-+    return true;
+    if (renderPass == NULL || renderPass->command_buffer == NULL) {
+        return false;
+    }
+    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
+    renderer = commandBuffer->renderer;
+    if (!renderer->bt3OccOn || commandBuffer->bt3OccPool == VK_NULL_HANDLE || commandBuffer->bt3OccActive ||
+        commandBuffer->bt3OccNext >= BT3_OCCLUSION_QUERIES || renderer->vkCmdBeginQuery == NULL) {
+        return false;
+    }
+    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
+    commandBuffer->bt3OccCellTokens[commandBuffer->bt3OccCurrent] = cellToken;
+    commandBuffer->bt3OccIssueFrames[commandBuffer->bt3OccCurrent] = frameId;
+    commandBuffer->bt3OccViewIds[commandBuffer->bt3OccCurrent] = viewId;
+    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
+    commandBuffer->bt3OccActive = true;
+    return true;
 +}
 +
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass)
 +{
-+    RenderPass *renderPass = (RenderPass *)pass;
-+    VulkanCommandBuffer *commandBuffer;
-+    VulkanRenderer *renderer;
+    RenderPass *renderPass = (RenderPass *)pass;
+    VulkanCommandBuffer *commandBuffer;
+    VulkanRenderer *renderer;
 +
-+    if (renderPass == NULL || renderPass->command_buffer == NULL) {
-+        return;
-+    }
-+    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
-+    renderer = commandBuffer->renderer;
-+    if (!commandBuffer->bt3OccActive || commandBuffer->bt3OccPool == VK_NULL_HANDLE || renderer->vkCmdEndQuery == NULL) {
-+        return;
-+    }
-+    renderer->vkCmdEndQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent);
-+    commandBuffer->bt3OccActive = false;
-+    commandBuffer->bt3OccCount += 1;
+    if (renderPass == NULL || renderPass->command_buffer == NULL) {
+        return;
+    }
+    commandBuffer = (VulkanCommandBuffer *)renderPass->command_buffer;
+    renderer = commandBuffer->renderer;
+    if (!commandBuffer->bt3OccActive || commandBuffer->bt3OccPool == VK_NULL_HANDLE || renderer->vkCmdEndQuery == NULL) {
+        return;
+    }
+    renderer->vkCmdEndQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent);
+    commandBuffer->bt3OccActive = false;
+    commandBuffer->bt3OccCount += 1;
 +}
 +
 +SDL_DECLSPEC bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, Uint32 *cellToken, Uint32 *issueFrame, Uint32 *viewId, bool *visible)
 +{
-+    VulkanRenderer *renderer;
-+    Bt3OccResult *result;
-+    if (device == NULL || device->driverData == NULL || cellToken == NULL || issueFrame == NULL || viewId == NULL || visible == NULL) {
-+        return false;
-+    }
-+    renderer = (VulkanRenderer *)device->driverData;
-+    if (renderer->bt3OccResultLock == NULL) {
-+        return false;
-+    }
-+    SDL_LockMutex(renderer->bt3OccResultLock);
-+    if (renderer->bt3OccResultCount == 0) {
-+        SDL_UnlockMutex(renderer->bt3OccResultLock);
-+        return false;
-+    }
-+    result = &renderer->bt3OccResults[renderer->bt3OccResultHead];
-+    *cellToken = result->cellToken;
-+    *issueFrame = result->issueFrame;
-+    *viewId = result->viewId;
-+    *visible = result->visible;
-+    renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
-+    renderer->bt3OccResultCount -= 1;
-+    SDL_UnlockMutex(renderer->bt3OccResultLock);
-+    return true;
+    VulkanRenderer *renderer;
+    Bt3OccResult *result;
+    if (device == NULL || device->driverData == NULL || cellToken == NULL || issueFrame == NULL || viewId == NULL || visible == NULL) {
+        return false;
+    }
+    renderer = (VulkanRenderer *)device->driverData;
+    if (renderer->bt3OccResultLock == NULL) {
+        return false;
+    }
+    SDL_LockMutex(renderer->bt3OccResultLock);
+    if (renderer->bt3OccResultCount == 0) {
+        SDL_UnlockMutex(renderer->bt3OccResultLock);
+        return false;
+    }
+    result = &renderer->bt3OccResults[renderer->bt3OccResultHead];
+    *cellToken = result->cellToken;
+    *issueFrame = result->issueFrame;
+    *viewId = result->viewId;
+    *visible = result->visible;
+    renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
+    renderer->bt3OccResultCount -= 1;
+    SDL_UnlockMutex(renderer->bt3OccResultLock);
+    return true;
 +}
 +
  static void VULKAN_EndRenderPass(
-@@ -9538,3 +9632,19 @@
-     commandBuffer->renderer = renderer;
-     commandBuffer->commandPool = vulkanCommandPool;
+@@ -1,1 +1,17 @@
      commandBuffer->commandBuffer = commandBufferHandle;
-+    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
-+    commandBuffer->bt3OccCount = 0;
-+    commandBuffer->bt3OccNext = 0;
-+    commandBuffer->bt3OccCurrent = 0;
-+    commandBuffer->bt3OccActive = false;
-+    if (renderer->bt3OccOn && renderer->vkCreateQueryPool != NULL) {
-+        VkQueryPoolCreateInfo queryInfo;
-+        SDL_zero(queryInfo);
-+        queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
-+        queryInfo.queryType = VK_QUERY_TYPE_OCCLUSION;
-+        queryInfo.queryCount = BT3_OCCLUSION_QUERIES;
-+        if (renderer->vkCreateQueryPool(renderer->logicalDevice, &queryInfo, NULL, &commandBuffer->bt3OccPool) != VK_SUCCESS) {
-+            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
-+            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
-+        }
-+    }
-@@ -9844,7 +9954,12 @@
-     if (commandBuffer->bt3Query != SDL_MAX_UINT32) {
-         renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, renderer->bt3.pool, commandBuffer->bt3Query, 2);
-         renderer->vkCmdWriteTimestamp(commandBuffer->commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                       renderer->bt3.pool, commandBuffer->bt3Query);
-     }
-+    if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
-+        renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, 0, BT3_OCCLUSION_QUERIES);
-+        commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
-+        commandBuffer->bt3OccActive = false;
-+    }
- 
+    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
+    commandBuffer->bt3OccCount = 0;
+    commandBuffer->bt3OccNext = 0;
+    commandBuffer->bt3OccCurrent = 0;
+    commandBuffer->bt3OccActive = false;
+    if (renderer->bt3OccOn && renderer->vkCreateQueryPool != NULL) {
+        VkQueryPoolCreateInfo queryInfo;
+        SDL_zero(queryInfo);
+        queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        queryInfo.queryType = VK_QUERY_TYPE_OCCLUSION;
+        queryInfo.queryCount = BT3_OCCLUSION_QUERIES;
+        if (renderer->vkCreateQueryPool(renderer->logicalDevice, &queryInfo, NULL, &commandBuffer->bt3OccPool) != VK_SUCCESS) {
+            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
+            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
+        }
+    }
+@@ -1,1 +1,5 @@
+    if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
+        renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, 0, BT3_OCCLUSION_QUERIES);
+        commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
+    }
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10808,49 @@
-     commandBuffer->bt3Frame = false;
- 
-+    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
-+        renderer->vkGetQueryPoolResults != NULL) {
-+        Uint64 samples[BT3_OCCLUSION_QUERIES];
-+        if (renderer->vkGetQueryPoolResults(renderer->logicalDevice, commandBuffer->bt3OccPool, 0,
-+                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
-+                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-+            Uint32 visibleCells = 0, zeroSampleCells = 0;
-+            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
-+                bool seenCell = false, cellHasSamples = false;
-+                for (Uint32 j = 0; j < i; j += 1) {
-+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i]) { seenCell = true; break; }
-+                }
-+                if (seenCell) { continue; }
-+                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
-+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i] && samples[j] != 0) { cellHasSamples = true; break; }
-+                }
-+                if (cellToken != 0 && renderer->bt3OccResultLock != NULL) {
-+                    Uint32 resultSlot;
-+                    SDL_LockMutex(renderer->bt3OccResultLock);
-+                    if (renderer->bt3OccResultCount == BT3_OCCLUSION_RESULTS) {
-+                        renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
-+                        renderer->bt3OccResultCount -= 1;
-+                    }
-+                    resultSlot = (renderer->bt3OccResultHead + renderer->bt3OccResultCount) % BT3_OCCLUSION_RESULTS;
-+                    renderer->bt3OccResults[resultSlot].cellToken = cellToken;
-+                    renderer->bt3OccResults[resultSlot].issueFrame = commandBuffer->bt3OccIssueFrames[i];
-+                    renderer->bt3OccResults[resultSlot].viewId = commandBuffer->bt3OccViewIds[i];
-+                    renderer->bt3OccResults[resultSlot].visible = cellHasSamples;
-+                    renderer->bt3OccResultCount += 1;
-+                    SDL_UnlockMutex(renderer->bt3OccResultLock);
-+                }
-+                if (cellHasSamples) { visibleCells += 1; } else { zeroSampleCells += 1; }
-+            }
-+            renderer->bt3OccVisible += visibleCells;
-+            renderer->bt3OccOccluded += zeroSampleCells;
-+            if (++renderer->bt3OccReports >= 120) {
-+                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu cell groups with samples, %llu with none among recorded queries (per command buffer)\n",
-+                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
-+                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
-+                renderer->bt3OccReports = 0;
-+            }
-+        }
-+    }
-+    commandBuffer->bt3OccActive = false;
-+    commandBuffer->bt3OccCount = 0;
+@@ -1,1 +1,47 @@
+    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
+        renderer->vkGetQueryPoolResults != NULL) {
+        Uint64 samples[BT3_OCCLUSION_QUERIES];
+        if (renderer->vkGetQueryPoolResults(renderer->logicalDevice, commandBuffer->bt3OccPool, 0,
+                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
+                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            Uint32 visibleCells = 0, zeroSampleCells = 0;
+            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
+                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
+                bool seenCell = false, cellHasSamples = false;
+                for (Uint32 j = 0; j < i; j += 1) {
+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i]) { seenCell = true; break; }
+                }
+                if (seenCell) { continue; }
+                for (Uint32 j = i; j < commandBuffer->bt3OccCount; j += 1) {
+                    if (commandBuffer->bt3OccCellTokens[j] == cellToken && commandBuffer->bt3OccViewIds[j] == commandBuffer->bt3OccViewIds[i] && samples[j] != 0) { cellHasSamples = true; break; }
+                }
+                if (cellToken != 0 && renderer->bt3OccResultLock != NULL) {
+                    Uint32 resultSlot;
+                    SDL_LockMutex(renderer->bt3OccResultLock);
+                    if (renderer->bt3OccResultCount == BT3_OCCLUSION_RESULTS) {
+                        renderer->bt3OccResultHead = (renderer->bt3OccResultHead + 1) % BT3_OCCLUSION_RESULTS;
+                        renderer->bt3OccResultCount -= 1;
+                    }
+                    resultSlot = (renderer->bt3OccResultHead + renderer->bt3OccResultCount) % BT3_OCCLUSION_RESULTS;
+                    renderer->bt3OccResults[resultSlot].cellToken = cellToken;
+                    renderer->bt3OccResults[resultSlot].issueFrame = commandBuffer->bt3OccIssueFrames[i];
+                    renderer->bt3OccResults[resultSlot].viewId = commandBuffer->bt3OccViewIds[i];
+                    renderer->bt3OccResults[resultSlot].visible = cellHasSamples;
+                    renderer->bt3OccResultCount += 1;
+                    SDL_UnlockMutex(renderer->bt3OccResultLock);
+                }
+                if (cellHasSamples) { visibleCells += 1; } else { zeroSampleCells += 1; }
+            }
+            renderer->bt3OccVisible += visibleCells;
+            renderer->bt3OccOccluded += zeroSampleCells;
+            if (++renderer->bt3OccReports >= 120) {
+                fprintf(stderr, "bt3-vk-occlusion: last 120 query batches: %llu cell groups with samples, %llu with none among recorded queries (per command buffer)\n",
+                        (unsigned long long)renderer->bt3OccVisible, (unsigned long long)renderer->bt3OccOccluded);
+                renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
+                renderer->bt3OccReports = 0;
+            }
+        }
+    }
+    commandBuffer->bt3OccActive = false;
+    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
-@@ -13139,2 +13300,3 @@
+@@ -1,1 +1,2 @@
      renderer->windowLock = SDL_CreateMutex();
-+    renderer->bt3OccResultLock = SDL_CreateMutex();
- 
-@@ -13108,1 +13270,5 @@
+    renderer->bt3OccResultLock = SDL_CreateMutex();
+@@ -1,1 +1,5 @@
      BT3_LogInit(renderer); // BT3
-+    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
-+    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
-+    renderer->bt3OccReports = 0;
-+    fprintf(stderr, "bt3-vk-occlusion: probe %s\n", renderer->bt3OccOn ? "enabled" : "disabled");
+    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
+    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
+    renderer->bt3OccReports = 0;
+    fprintf(stderr, "bt3-vk-occlusion: probe %s\n", renderer->bt3OccOn ? "enabled" : "disabled");
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
-@@ -168,6 +168,8 @@
- VULKAN_DEVICE_FUNCTION(vkGetQueryPoolResults)
- VULKAN_DEVICE_FUNCTION(vkCmdResetQueryPool)
+@@ -1,1 +1,3 @@
  VULKAN_DEVICE_FUNCTION(vkCmdWriteTimestamp)
 +VULKAN_DEVICE_FUNCTION(vkCmdBeginQuery) // BT3: asynchronous occlusion measurements
 +VULKAN_DEVICE_FUNCTION(vkCmdEndQuery)
- 
- // VK_KHR_swapchain
- VULKAN_DEVICE_FUNCTION(vkAcquireNextImageKHR)
 --- a/src/gpu/SDL_sysgpu.h
 +++ b/src/gpu/SDL_sysgpu.h
-@@ -81,3 +81,6 @@
+@@ -1,1 +1,4 @@
  } RenderPass;
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId, Uint32 viewId);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
 +SDL_DECLSPEC bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, Uint32 *cellToken, Uint32 *issueFrame, Uint32 *viewId, bool *visible);
- 
- typedef struct CommandBufferCommonHeader
 --- a/src/dynapi/SDL_dynapi.sym
 +++ b/src/dynapi/SDL_dynapi.sym
-@@ -1274,1 +1274,4 @@
+@@ -1,1 +1,4 @@
      # extra symbols go here (don't modify this line)
-+    SDL_BT3_BeginGPUOcclusionQuery;
-+    SDL_BT3_EndGPUOcclusionQuery;
-+    SDL_BT3_PollGPUOcclusionResult;
+    SDL_BT3_BeginGPUOcclusionQuery;
+    SDL_BT3_EndGPUOcclusionQuery;
+    SDL_BT3_PollGPUOcclusionResult;
