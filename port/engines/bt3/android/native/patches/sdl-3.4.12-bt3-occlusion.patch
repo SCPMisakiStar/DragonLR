@@ -12,6 +12,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
++    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
 @@ -1172 +1177,4 @@
@@ -28,7 +29,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        }
          SDL_free(commandBuffer->presentDatas);
 @@ -8273 +8285,42 @@
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken)
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
 +    VulkanCommandBuffer *commandBuffer;
@@ -45,6 +46,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
 +    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
 +    commandBuffer->bt3OccCellTokens[commandBuffer->bt3OccCurrent] = cellToken;
++    commandBuffer->bt3OccIssueFrames[commandBuffer->bt3OccCurrent] = frameId;
 +    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
 +    commandBuffer->bt3OccActive = true;
 +    return true;
@@ -176,7 +178,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +++ b/src/gpu/SDL_sysgpu.h
 @@ -81,3 +81,5 @@
  } RenderPass;
-+SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken);
++SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
  
  typedef struct CommandBufferCommonHeader
