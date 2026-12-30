@@ -899,8 +899,10 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
                                 (cp >= 0xF0000u && cp <= 0xFFFFDu) ||
                                 (cp >= 0x100000u && cp <= 0x10FFFDu);
         const bool control = cp < 0x20u || (cp >= 0x7Fu && cp <= 0x9Fu);
-        /* Some menu-language resources already replace the unsupported controller glyph with an ASCII question mark. */
-        if (leading && (privateUse || control || cp == '?')) continue;
+        const bool whitespace = cp == 0x20u || cp == 0x09u || cp == 0x0Au || cp == 0x0Du;
+        /* Some menu-language resources replace the unsupported controller glyph with a question mark.
+           Ignore that marker (and any padding before it) while still preserving punctuation in the label. */
+        if (leading && (whitespace || privateUse || control || cp == '?' || cp == 0xFF1Fu || cp == 0xFFFDu)) continue;
         leading = false;
         if (cp < 0x80u) {
             out[used++] = (char)cp;
