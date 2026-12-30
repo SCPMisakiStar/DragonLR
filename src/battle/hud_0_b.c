@@ -454,7 +454,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
 #ifdef PORT
         /* In Remaster, keep only the Duel result tree in the lower-left, just above the victory beam. */
         if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
-            x = 0x18;
+            x = 0x08;
             y = 0x161 - h - 0x2A;
         }
 #endif
@@ -471,7 +471,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
 #ifdef PORT
             /* Match the result menu's lower-left placement throughout its opening and active states. */
             if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
-                x = 0x18;
+                x = 0x08;
                 /* Match the first native text baseline to the top row of the ImGui capsule stack. */
                 y = 0x161 - h - 0x2A;
             }
