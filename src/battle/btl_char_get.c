@@ -415,6 +415,17 @@ void BtlChar_PlayVoice(BtlCharGetChr *chr, s32 kind) {
     chr->voice.timer[kind] = ent->interval * 30.0f;
 }
 
+/* Replays a requested reaction once, bypassing only that kind's normal voice cooldown. */
+void BtlChar_PlayVoiceForced(void *fighter, s32 kind) {
+    BtlCharGetChr *chr = fighter;
+
+    if (chr == NULL || kind < 0 || kind >= BTL_VOICE_KINDS) {
+        return;
+    }
+    chr->voice.timer[kind] = 0;
+    BtlChar_PlayVoice(chr, kind);
+}
+
 /* Stops the fighter's voice while flag 0x129 is set (in mode 1 only when BtlScript_IsTextShown returns 0). */
 void BtlChar_StopVoiceOnFlag(BtlCharGetChr *chr) {
     if (Battle_GetMode() == 1) {
