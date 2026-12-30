@@ -71,7 +71,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     s32 visibleCursor = -1;
     s32 i;
 
-    if (menu == NULL || pad < 0 || pad > 1 || menu->count <= 0 || menu->count > 8) {
+    if (menu == NULL || menu->items == NULL || pad < 0 || pad > 1 || menu->count <= 0 || menu->count > 8) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
@@ -80,7 +80,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     while (menu->open >= 0 && menu->open < menu->count &&
            menu->items[menu->open].sub != NULL) {
         menu = menu->items[menu->open].sub;
-        if (menu == NULL || menu->count <= 0 || menu->count > 8) {
+        if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 8) {
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
