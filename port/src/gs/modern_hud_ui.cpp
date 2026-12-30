@@ -401,6 +401,7 @@ bool ModernHud_Active(void) {
         sHud.haveLast = false;
         return false;
     }
+    sFrameSnapshotReady = true;
     /* The post-battle Duel menu is independent of the combat HUD visibility setting. */
     if (duel_result_menu_active()) {
         return true;
@@ -421,7 +422,6 @@ bool ModernHud_Active(void) {
             sLoggedFailures = failures;
         }
     }
-    sFrameSnapshotReady = true;
     return visible(sHud, sSt, ImGui::GetTime());
 }
 
@@ -1047,7 +1047,7 @@ static bool result_draw(void) {
     /* The port's own settings window must remain unobstructed. Keep the result's
        animation clock intact so closing the window does not replay its entrance. */
     if (Ui_IsOpen()) return false;
-    const bool visible = result != 0 && Port_GameplayModern() != 0 && sSt.battle && sSt.mode != 7;
+    const bool visible = result != 0 && Port_GameplayModern() != 0 && sFrameSnapshotReady;
     if (!visible || gUiPresentW <= 0 || gUiPresentH <= 0) {
         wasVisible = false;
         return false;
