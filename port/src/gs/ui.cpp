@@ -1032,7 +1032,7 @@ static void video_tab(PortVideo &v) {
                 Port_SettingsWrite();
                 sRestartNeeded = true;
             }
-            ImGui::SetItemTooltip("Samples one in 32 visible octree-cell cubes against the existing stage depth buffer. The queries write neither colour nor depth and do not skip or hide geometry yet. Adds GPU query overhead. Available on Vulkan and OpenGL; applies after restarting the game.");
+            ImGui::SetItemTooltip("Samples a rotating subset (about one in 32 visible octree-cell cubes, subject to query limits) against the existing stage depth buffer. Queries write neither colour nor depth and do not hide geometry yet. Adds GPU query overhead. Available on Vulkan and OpenGL; restart required.");
         }
         {
             bool thr = Port_Setting("render_thread", 1) != 0;

@@ -216,14 +216,17 @@ void Vu1Pkt_DrawOcclusionProxy(u16 cellToken, f32 x, f32 y, f32 z, f32 half, f32
     p[4] = 0x01000101u; /* STCYCL: CL=1, WL=1 */
     p[5] = 0x05000000u; /* STMOD: mode 0 */
     p[6] = VU1_VIF_UNPACK_V4_32(2, 0x3F0);
-    memcpy(&p[7], &x, sizeof(f32));
-    memcpy(&p[8], &y, sizeof(f32));
-    memcpy(&p[9], &z, sizeof(f32));
-    memcpy(&p[10], &half, sizeof(f32));
-    memcpy(&p[11], &camX, sizeof(f32));
-    memcpy(&p[12], &camY, sizeof(f32));
-    memcpy(&p[13], &camZ, sizeof(f32));
-    memcpy(&p[14], &nearZ, sizeof(f32));
+    {
+        union { f32 f; u32 u; } bits;
+        bits.f = x;     p[7] = bits.u;
+        bits.f = y;     p[8] = bits.u;
+        bits.f = z;     p[9] = bits.u;
+        bits.f = half;  p[10] = bits.u;
+        bits.f = camX;  p[11] = bits.u;
+        bits.f = camY;  p[12] = bits.u;
+        bits.f = camZ;  p[13] = bits.u;
+        bits.f = nearZ; p[14] = bits.u;
+    }
     p[15] = VU1_VIF_MSCALF(0);
     p[16] = VU1_VIF_BASE(0x8D);
     p[17] = VU1_VIF_OFFSET(0x1B4);
