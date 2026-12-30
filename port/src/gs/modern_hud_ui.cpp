@@ -1103,7 +1103,7 @@ static bool victory_draw(void) {
     const float beamStartY = beamY - beamRise * 0.5f;
     const float beamFullEndY = beamY + beamRise * 0.5f;
     /* Draw the energy streak from right to left like a fast electrical discharge. */
-    const float beamProgress = fminf(1.0f, fmaxf(0.0f, (float)elapsed / 1.0f));
+    const float beamProgress = fminf(1.0f, fmaxf(0.0f, (float)elapsed / 0.6f));
     const float beamEndX = beamStartX + (beamFullEndX - beamStartX) * beamProgress;
     const float beamEndY = beamStartY + (beamFullEndY - beamStartY) * beamProgress;
     /* Use ImGui's antialiased thick-line rasterizer instead of hard-edged quads.
