@@ -74,6 +74,7 @@ static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1, sPresentUvScaleLoc = 
 static GLint sPresentCasEnabledLoc = -1, sPresentCasStrengthLoc = -1;
 static GLint sPresentColorEnabledLoc = -1, sPresentColorAdjustLoc = -1;
 static GLuint sFsrProg, sFsrTex[2], sFsrFbo[2], sUboFsr;
+static GLsizei sFsrWidth = 512, sFsrHeight = 448;
 static int sFsrGlPassLogged, sFsrGlPassFailLogged;
 
 #define GL_FUNCS(X) \
@@ -1235,10 +1236,30 @@ static void glt_poll(void) {
     }
 }
 
-static int fsr_gl_pass(GLuint input, int output, const GsFsr1Params *params) {
+static int fsr_gl_targets_resize(GLsizei w, GLsizei h) {
+    int i;
+    if (w <= 0 || h <= 0 || sFsrTex[0] == 0 || sFsrTex[1] == 0) return 0;
+    if (sFsrWidth == w && sFsrHeight == h) return 1;
+    for (i = 0; i < 2; i++) {
+        glBindTexture(GL_TEXTURE_2D, sFsrTex[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFsrTex[i], 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            fprintf(stderr, "FSR1_GL resize target %d incomplete at %dx%d\\n", i, w, h);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            return 0;
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    sFsrWidth = w; sFsrHeight = h;
+    return 1;
+}
+
+static int fsr_gl_pass(GLuint input, int output, const GsFsr1Params *params, GLsizei w, GLsizei h) {
     if (sFsrProg == 0 || sFsrTex[output] == 0 || sFsrFbo[output] == 0 || sUboFsr == 0) return 0;
     glBindFramebuffer(GL_FRAMEBUFFER, sFsrFbo[output]);
-    glViewport(0, 0, 512, 448);
+    glViewport(0, 0, w, h);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
@@ -1517,45 +1538,54 @@ static void frame_end(void) {
         glEnable(GL_SCISSOR_TEST);
         if (best >= 0 && gsTargets[best].cleared) {
             GLuint presentTex = sTgCol[best];
+            Uint32 sourceW = (Uint32)(512.0f * SCALE), sourceH = (Uint32)(448.0f * SCALE);
             int nativeSource = 0;
-            int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 &&
-                             SCALE >= 0.5f && SCALE < 1.0f &&
-                             sFsrProg != 0 && sFsrTex[0] != 0 && sFsrTex[1] != 0;
-            if (fsrEnabled) {
-                GsFsr1Params fp;
-                memset(&fp, 0, sizeof(fp));
-                GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
-                                 GS_W * SCALE, GS_H * SCALE, 512.0f, 448.0f,
-                                 (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
-                                 fp.easu, fp.rcas);
-                fp.control[0] = 0; fp.control[1] = 512; fp.control[2] = 448;
-                if (fsr_gl_pass(sTgCol[best], 0, &fp)) {
-                    fp.control[0] = 1;
-                    if (fsr_gl_pass(sFsrTex[0], 1, &fp)) {
-                        presentTex = sFsrTex[1];
-                        nativeSource = 1;
-                        if (!sFsrGlPassLogged) {
-                            fprintf(stderr, "FSR1_GL EASU+RCAS submitted: input=%ux%u output=512x448\n",
-                                    (unsigned)(512 * SCALE), (unsigned)(448 * SCALE));
-                            sFsrGlPassLogged = 1;
-                        }
-                    } else {
-                        fsrEnabled = 0;
-                    }
-                } else {
-                    fsrEnabled = 0;
-                }
-                if (!fsrEnabled && !sFsrGlPassFailLogged) {
-                    fprintf(stderr, "FSR1_GL pass failed; retaining original renderer output\n");
-                    sFsrGlPassFailLogged = 1;
-                }
-            }
             extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
             float want = (float)Port_PageAspectMilli() / 1000.0f;
             int w = sw, h = sh, dx, dy;
-            if ((float)sw > (float)sh * want) { w = (int)((float)sh * want + 0.5f); } else { h = (int)((float)sw / want + 0.5f); }
-            dx = (sw - w) / 2;
-            dy = (sh - h) / 2;
+            if ((float)sw > (float)sh * want) w = (int)((float)sh * want + 0.5f);
+            else h = (int)((float)sw / want + 0.5f);
+            dx = (sw - w) / 2; dy = (sh - h) / 2;
+            int outputW = (int)sourceW, outputH = (int)sourceH;
+            int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 &&
+                             sFsrProg != 0 && sFsrTex[0] != 0 && sFsrTex[1] != 0;
+            if (fsrEnabled && sourceW && sourceH && w > 0 && h > 0) {
+                GsFsr1Params fp;
+                int useEasu = (int)sourceW < w && (int)sourceH < h;
+                outputW = useEasu ? w : (int)sourceW;
+                outputH = useEasu ? h : (int)sourceH;
+                if (fsr_gl_targets_resize(outputW, outputH)) {
+                    memset(&fp, 0, sizeof(fp));
+                    GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
+                                     GS_W * SCALE, GS_H * SCALE, (float)outputW, (float)outputH,
+                                     (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
+                                     fp.easu, fp.rcas);
+                    fp.control[0] = useEasu ? 0u : 1u;
+                    fp.control[1] = (uint32_t)outputW; fp.control[2] = (uint32_t)outputH;
+                    if ((!useEasu || fsr_gl_pass(sTgCol[best], 0, &fp, outputW, outputH)) &&
+                        fsr_gl_pass(useEasu ? sFsrTex[0] : sTgCol[best], 1, &fp, outputW, outputH)) {
+                        presentTex = sFsrTex[1];
+                        nativeSource = 1;
+                        if (!sFsrGlPassLogged) {
+                            fprintf(stderr, "FSR1_GL %s submitted: input=%ux%u output=%dx%d\\n",
+                                    useEasu ? "EASU+RCAS" : "RCAS-only", sourceW, sourceH, outputW, outputH);
+                            sFsrGlPassLogged = 1;
+                        }
+                    } else {
+                        outputW = (int)sourceW; outputH = (int)sourceH;
+                        if (!sFsrGlPassFailLogged) {
+                            fprintf(stderr, "FSR1_GL pass failed; retaining original renderer output\\n");
+                            sFsrGlPassFailLogged = 1;
+                        }
+                    }
+                } else {
+                    outputW = (int)sourceW; outputH = (int)sourceH;
+                    if (!sFsrGlPassFailLogged) {
+                        fprintf(stderr, "FSR1_GL target resize failed; retaining original renderer output\\n");
+                        sFsrGlPassFailLogged = 1;
+                    }
+                }
+            }
             if (getenv("BT3_GS_VERBOSE") != NULL) {
                 int ww, wh;
                 SDL_GetWindowSize(sWindow, &ww, &wh);
@@ -1587,7 +1617,7 @@ static void frame_end(void) {
             if (sPresentColorEnabledLoc >= 0) glUniform1i(sPresentColorEnabledLoc, Port_Setting("color_enabled", 0) != 0);
             if (sPresentColorAdjustLoc >= 0) glUniform3f(sPresentColorAdjustLoc, (float)Port_Setting("color_saturation", 100) / 100.0f, (float)Port_Setting("color_contrast", 100) / 100.0f, (float)Port_Setting("color_brightness", 0) / 100.0f);
             if (sPresentUvScaleLoc >= 0) glUniform2f(sPresentUvScaleLoc, nativeSource ? 1.0f : 512.0f / (float)GS_W, nativeSource ? 1.0f : 448.0f / (float)GS_H);
-            if (sPresentInvResLoc >= 0) glUniform2f(sPresentInvResLoc, 1.0f / (nativeSource ? 512.0f : (float)(GS_W * SCALE)), 1.0f / (nativeSource ? 448.0f : (float)(GS_H * SCALE)));
+            if (sPresentInvResLoc >= 0) glUniform2f(sPresentInvResLoc, 1.0f / (float)outputW, 1.0f / (float)outputH);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
