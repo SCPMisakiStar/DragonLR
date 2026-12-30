@@ -187,6 +187,7 @@ int GsGpu_OcclusionProbeShouldSample(uint32_t cell_token);
 void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, uint32_t view_id, int visible);
 int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t view_id, uint32_t current_frame, uint32_t max_age, uint32_t *issue_frame, uint32_t *completed_frame, int *visible);
 void GsGpu_OcclusionResultsClear(void);
+void GsGpu_OcclusionSceneBegin(uint32_t first_frame);
 
 /* gs_draw.c: the shared target table's entry for a frame-buffer address (create: one is made if absent,
    with the back end's attachments through GsBackend.targetEnsure). */
