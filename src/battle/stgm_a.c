@@ -235,34 +235,37 @@ typedef struct StgMOccEntry {
 } StgMOccEntry;
 
 static StgMOccEntry *sStgOccEntries;
-static size_t sStgOccCapacity;
+static size_t sStgOccCount;
 static const void *sStgOccStage, *sStgOccData, *sStgOccModel, *sStgOccRoot, *sStgOccVis, *sStgOccAlways;
 static u32 sStgOccVisSize;
 static f32 sStgOccSize;
 
-static size_t stgm_occ_hash(const StgMMesh *mesh) {
-    size_t p = (size_t)(uintptr_t)mesh;
-    p ^= p >> 4;
-    p *= (size_t)0x9E3779B1u;
-    p ^= p >> 16;
-    return p & (sStgOccCapacity - 1);
+/* Sort by the integer representation of the mesh address. This avoids relying on pointer
+   ordering and removes the open-addressing table that faulted during stage registration. */
+static int stgm_occ_compare(const void *a, const void *b) {
+    uintptr_t pa = (uintptr_t)((const StgMOccEntry *)a)->mesh;
+    uintptr_t pb = (uintptr_t)((const StgMOccEntry *)b)->mesh;
+    return pa < pb ? -1 : pa > pb ? 1 : 0;
 }
 
 static StgMOccEntry *stgm_occ_find(StgMMesh *mesh) {
-    size_t at, start;
-    if (mesh == NULL || sStgOccEntries == NULL || sStgOccCapacity == 0) {
+    uintptr_t key;
+    size_t lo = 0, hi = sStgOccCount;
+    if (mesh == NULL || sStgOccEntries == NULL || sStgOccCount == 0) {
         return NULL;
     }
-    at = stgm_occ_hash(mesh);
-    start = at;
-    while (sStgOccEntries[at].mesh != NULL) {
-        if (sStgOccEntries[at].mesh == mesh) {
-            return &sStgOccEntries[at];
+    key = (uintptr_t)mesh;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        uintptr_t found = (uintptr_t)sStgOccEntries[mid].mesh;
+        if (found < key) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
         }
-        at = (at + 1) & (sStgOccCapacity - 1);
-        if (at == start) {
-            break;
-        }
+    }
+    if (lo < sStgOccCount && sStgOccEntries[lo].mesh == mesh) {
+        return &sStgOccEntries[lo];
     }
     return NULL;
 }
@@ -316,7 +319,7 @@ static void stgm_occ_registry_build(void) {
     StgMModel *mdl = gBtlStage->mdl;
     StgMCell *root = gBtlStage->root;
     StgMMat *mats;
-    size_t count = 0, capacity = 16, at;
+    size_t count = 0, used = 0;
     u32 i, j, nextToken = 0;
 
     if (sStgOccStage == gBtlStage && sStgOccData == gBtlStage->data && sStgOccModel == mdl &&
@@ -326,7 +329,7 @@ static void stgm_occ_registry_build(void) {
     }
     free(sStgOccEntries);
     sStgOccEntries = NULL;
-    sStgOccCapacity = 0;
+    sStgOccCount = 0;
     sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
     sStgOccVisSize = 0;
     if (mdl == NULL || root == NULL || mdl->grp[STGM_GRP_MAIN].mats == NULL) {
@@ -339,42 +342,38 @@ static void stgm_occ_registry_build(void) {
         }
         count += mats[i].count;
     }
-    if (count > SIZE_MAX / 2) {
+    if (count > SIZE_MAX / sizeof(*sStgOccEntries)) {
         return;
     }
-    while (capacity < count * 2 && capacity <= SIZE_MAX / 2) {
-        capacity <<= 1;
+    if (count != 0) {
+        sStgOccEntries = (StgMOccEntry *)calloc(count, sizeof(*sStgOccEntries));
+        if (sStgOccEntries == NULL) {
+            return;
+        }
     }
-    if (capacity < count || capacity == 0) {
-        return;
-    }
-    sStgOccEntries = (StgMOccEntry *)calloc(capacity, sizeof(*sStgOccEntries));
-    if (sStgOccEntries == NULL) {
-        return;
-    }
-    sStgOccCapacity = capacity;
     for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
         if (mats[i].meshes == NULL) {
             continue;
         }
         for (j = 0; j < mats[i].count; j++) {
             StgMMesh *mesh = &mats[i].meshes[j];
-            StgMOccEntry *entry;
-            if (mesh->prog != 0) {
+            if (mesh->prog != 0 || used >= count) {
                 continue;
             }
-            at = stgm_occ_hash(mesh);
-            while (sStgOccEntries[at].mesh != NULL && sStgOccEntries[at].mesh != mesh) {
-                at = (at + 1) & (sStgOccCapacity - 1);
-            }
-            entry = &sStgOccEntries[at];
-            if (entry->mesh == mesh) {
-                entry->duplicate = 1;
-            } else {
-                entry->mesh = mesh;
+            sStgOccEntries[used++].mesh = mesh;
+        }
+    }
+    if (used > 1) {
+        size_t n;
+        qsort(sStgOccEntries, used, sizeof(*sStgOccEntries), stgm_occ_compare);
+        for (n = 1; n < used; n++) {
+            if (sStgOccEntries[n - 1].mesh == sStgOccEntries[n].mesh) {
+                sStgOccEntries[n - 1].duplicate = 1;
+                sStgOccEntries[n].duplicate = 1;
             }
         }
     }
+    sStgOccCount = used;
     stgm_occ_assign_cell(root, &nextToken);
     sStgOccStage = gBtlStage;
     sStgOccData = gBtlStage->data;
