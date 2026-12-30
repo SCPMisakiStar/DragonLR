@@ -4566,3 +4566,13 @@ the repository's own license). Its six files are `port/src/bt3_{zcounter2,bombar
   the fixes off and with them on (on, the CPU fighters never reach the Z Counter's movement input: no capture; the
   demo is not a replay). A fight with the fixes on, played by a person, is still to be done (the package's author did
   not play one either).
+
+## Back-face culling for stage geometry
+
+The optional `gpu_backface_culling` setting is deliberately narrower than a general renderer culling switch. It adds back-face rejection only to VU4 triangle-strip draws that are opaque, test depth with GREATER / GREATER-OR-EQUAL, write depth, and are not shadow-mask passes. All other geometry keeps the normal two-sided rasterization path. This includes fighters, HUD, particles, blended effects, and non-strip draws.
+
+The backends use different front-face conventions because their clip-space/framebuffer transforms differ: Vulkan pipelines use counter-clockwise front faces; the OpenGL backend negates clip-space Y and therefore uses clockwise front faces when culling is enabled. Keep these choices paired with their respective vertex transforms; changing one in isolation can invert the result.
+
+The restriction does **not** prove that every stage strip is single-sided. A two-sided wall, a strip with inconsistent winding, or content authored with reversed faces can still lose visible surfaces. The setting remains opt-in and requires a restart. If a surface disappears, disable it and restart; do not compensate by changing the global front-face convention.
+
+For diagnosis, launch with `BT3_BACKFACE_LOG=1`. Every 120 frames the renderer reports how many pipeline requests passed the eligibility filter and how many had culling enabled. These are CPU-side pipeline-request counts, **not** the number of triangles rejected by the GPU and not a performance benchmark. Compare the same scene, camera, renderer, resolution, and frame-rate conditions with the option on and off. Validate both Vulkan and OpenGL, including stages with interior rooms, thin walls, fences, arches, underside surfaces, and two-sided scenery. Only device captures or GPU pipeline statistics can establish the actual number of triangles removed.
