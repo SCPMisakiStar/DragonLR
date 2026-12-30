@@ -144,7 +144,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10804,50 @@
+@@ -10693,3 +10804,48 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -154,8 +154,6 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                                            commandBuffer->bt3OccCount, sizeof(samples), samples, sizeof(Uint64),
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
 +            Uint32 visibleCells = 0, zeroSampleCells = 0;
-+            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+            }
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
 +                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
 +                bool seenCell = false, cellHasSamples = false;
@@ -195,7 +193,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
-@@ -12711,4 +12869,10 @@
+@@ -12711,4 +12867,10 @@
      renderer->vkGetPhysicalDeviceFeatures(
          renderer->physicalDevice,
          &haveDeviceFeatures);
@@ -206,11 +204,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
 +    }
  
-@@ -12924,2 +13088,3 @@
+@@ -12924,2 +13086,3 @@
      renderer->windowLock = SDL_CreateMutex();
 +    renderer->bt3OccResultLock = SDL_CreateMutex();
  
-@@ -13109 +13274,6 @@
+@@ -13109 +13272,6 @@
      BT3_LogInit(renderer); // BT3
 +    renderer->bt3OccOn = renderer->bt3OccSupported && SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
