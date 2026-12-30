@@ -45,7 +45,7 @@ static s32 sBtlTheWorldReplayKind = -1;
 static s32 sBtlTheWorldReplayPlayer = -1;
 static s32 sBtlTheWorldReplayPending;
 
-extern void BtlChar_PlayVoice(BtlMgrChr *chr, s32 kind);
+extern void BtlChar_PlayVoiceForced(void *chr, s32 kind);
 
 s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
@@ -107,7 +107,7 @@ static void BtlTheWorld_Update(void) {
     if (sBtlTheWorldReplayPending && sBtlTheWorldTarget < 0 &&
         sBtlTheWorldReplayKind >= 0 && sBtlTheWorldReplayPlayer >= 0 &&
         sBtlTheWorldReplayPlayer < BtlChar_GetCount()) {
-        BtlChar_PlayVoice(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayKind);
+        BtlChar_PlayVoiceForced(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayKind);
         sBtlTheWorldReplayKind = -1;
         sBtlTheWorldReplayPlayer = -1;
         sBtlTheWorldReplayPending = 0;
