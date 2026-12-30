@@ -940,6 +940,39 @@ extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, 
     }
 }
 
+/* ImGui substitutes its fallback glyph (usually '?') when a font lacks a character.
+   Strip only unsupported leading codepoints: these menu labels start with a controller icon,
+   while the actual option text must remain untouched. */
+static const char *duel_result_visible_label(ImFont *font, const char *label) {
+    const unsigned char *p = (const unsigned char *)label;
+    if (font == NULL || p == NULL) return label;
+    while (*p != 0) {
+        unsigned int cp;
+        size_t bytes;
+        if (p[0] < 0x80u) {
+            cp = p[0];
+            bytes = 1;
+        } else if ((p[0] & 0xE0u) == 0xC0u && p[1] != 0) {
+            cp = ((unsigned int)(p[0] & 0x1Fu) << 6) | (p[1] & 0x3Fu);
+            bytes = 2;
+        } else if ((p[0] & 0xF0u) == 0xE0u && p[1] != 0 && p[2] != 0) {
+            cp = ((unsigned int)(p[0] & 0x0Fu) << 12) |
+                 ((unsigned int)(p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+            bytes = 3;
+        } else if ((p[0] & 0xF8u) == 0xF0u && p[1] != 0 && p[2] != 0 && p[3] != 0) {
+            cp = ((unsigned int)(p[0] & 0x07u) << 18) |
+                 ((unsigned int)(p[1] & 0x3Fu) << 12) |
+                 ((unsigned int)(p[2] & 0x3Fu) << 6) | (p[3] & 0x3Fu);
+            bytes = 4;
+        } else {
+            break;
+        }
+        if (font->FindGlyphNoFallback((ImWchar)cp) != NULL) break;
+        p += bytes;
+    }
+    return (const char *)p;
+}
+
 static void duel_result_menu_draw(void) {
     DuelResultMenuSnapshot snapshot;
     {
@@ -965,7 +998,8 @@ static void duel_result_menu_draw(void) {
     /* Give every option the width required by the longest label, so all capsule edges align. */
     float widestLabel = 0.0f;
     for (int i = 0; i < snapshot.count; ++i) {
-        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, snapshot.labels[i]).x;
+        const char *label = duel_result_visible_label(font, snapshot.labels[i]);
+        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label).x;
         if (measured > widestLabel) widestLabel = measured;
     }
     const float capsuleWidth = fminf((float)gUiPresentW - 48.0f * u,
@@ -974,7 +1008,7 @@ static void duel_result_menu_draw(void) {
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
     for (int i = 0; i < snapshot.count; ++i) {
-        const char *label = snapshot.labels[i];
+        const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const float width = capsuleWidth;
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
