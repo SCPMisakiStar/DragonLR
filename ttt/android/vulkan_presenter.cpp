@@ -279,9 +279,8 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     uint32_t index=0; VkResult ar=acquire(s->device,s->swapchain,UINT64_MAX,s->acquired,VK_NULL_HANDLE,&index);
     if(ar==VK_ERROR_OUT_OF_DATE_KHR) { presenter->suspended=true; return false; }
     if(ar!=VK_SUCCESS && ar!=VK_SUBOPTIMAL_KHR) return false;
-    reset(s->device,1,&s->fence);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; bi.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if(begin(s->command,&bi)!=VK_SUCCESS) return false;
+    if(begin(s->command,&bi)!=VK_SUCCESS) { presenter->suspended=true; return false; }
     VkImageMemoryBarrier to_copy{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     to_copy.srcAccessMask=0; to_copy.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
     to_copy.oldLayout=s->layouts[index]; to_copy.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -296,18 +295,20 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     to_present.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED; to_present.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
     to_present.image=s->images[index]; to_present.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     barrier(s->command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,nullptr,0,nullptr,1,&to_present);
-    if(end(s->command)!=VK_SUCCESS) return false;
+    if(end(s->command)!=VK_SUCCESS) { presenter->suspended=true; return false; }
+    reset(s->device,1,&s->fence);
     const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO}; si.waitSemaphoreCount=1; si.pWaitSemaphores=&s->acquired; si.pWaitDstStageMask=&stage;
     si.commandBufferCount=1; si.pCommandBuffers=&s->command; si.signalSemaphoreCount=1; si.pSignalSemaphores=&s->complete;
-    if(submit(s->queue,1,&si,s->fence)!=VK_SUCCESS) return false;
+    if(submit(s->queue,1,&si,s->fence)!=VK_SUCCESS) { presenter->suspended=true; return false; }
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR}; pi.waitSemaphoreCount=1; pi.pWaitSemaphores=&s->complete;
     pi.swapchainCount=1; pi.pSwapchains=&s->swapchain; pi.pImageIndices=&index;
     VkResult pr=present(s->queue,&pi);
     s->layouts[index]=VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     if(pr==VK_ERROR_OUT_OF_DATE_KHR || pr==VK_SUBOPTIMAL_KHR) { presenter->suspended=true; return false; }
-    if(pr!=VK_SUCCESS) return false;
-    return queue_wait(s->queue)==VK_SUCCESS;
+    if(pr!=VK_SUCCESS) { presenter->suspended=true; return false; }
+    if(queue_wait(s->queue)!=VK_SUCCESS) { presenter->suspended=true; return false; }
+    return true;
 }
 
 void ttt_vulkan_presenter_destroy(TttVulkanPresenter* presenter) {
