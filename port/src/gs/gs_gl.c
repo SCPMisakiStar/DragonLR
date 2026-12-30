@@ -519,10 +519,12 @@ static void gso_poll(void) {
         sGsoBusy[i] = 0;
         sGsoCompleted++;
         if (samples != 0) sGsoVisible++;
-        fprintf(stderr, "gpu-gl-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u samples=%u\n",
-                sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame,
-                gGsFrame >= sGsoIssueFrame[i] ? gGsFrame - sGsoIssueFrame[i] : 0u,
-                samples);
+        GsGpu_OcclusionResultStore(sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame, samples != 0);
+        if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
+            fprintf(stderr, "gpu-gl-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u samples=%u\n",
+                    sGsoCellToken[i], sGsoIssueFrame[i], gGsFrame,
+                    gGsFrame - sGsoIssueFrame[i], samples);
+        }
         sGsoCellToken[i] = 0;
         sGsoIssueFrame[i] = 0;
     }
