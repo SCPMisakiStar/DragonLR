@@ -66,12 +66,12 @@ static void vk_occlusion_results_poll(void) {
         sVkOccCompleted++;
         if (visible) sVkOccVisible++;
         if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
-            fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\\n",
+            fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\n",
                     cellToken, issueFrame, gGsFrame, gGsFrame - issueFrame, visible ? 1 : 0);
         }
     }
     if (gGsFrame != 0 && gGsFrame % 120u == 0 && sVkOccLastSummaryFrame != gGsFrame) {
-        fprintf(stderr, "gpu-vk: occlusion probe: %u/%u sampled octree-cell proxies passed depth; draws were not skipped\\n",
+        fprintf(stderr, "gpu-vk: occlusion probe: %u/%u sampled octree-cell proxies passed depth; draws were not skipped\n",
                 sVkOccVisible, sVkOccCompleted);
         sVkOccVisible = sVkOccCompleted = 0;
         sVkOccLastSummaryFrame = gGsFrame;
@@ -1847,7 +1847,7 @@ static int vk_init(void) {
         sPending[sPendingCount].px = malloc(4);
         sPending[sPendingCount].owns = 1;
         if (sPending[sPendingCount].px == NULL) {
-            fprintf(stderr, "bt3: white texture upload allocation failed\\n");
+            fprintf(stderr, "bt3: white texture upload allocation failed\n");
             return 0;
         }
         memcpy(sPending[sPendingCount].px, &white, 4);
@@ -3084,7 +3084,7 @@ static void vk_frame_end(void) {
     /* Prepare any larger texture staging allocation before acquiring this frame's command buffer. */
     texUploadReady = tex_upload_xfer_ensure();
     if (!texUploadReady && sPendingCount != 0) {
-        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads remain queued\\n");
+        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads remain queued\n");
     }
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
     sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
@@ -3100,7 +3100,7 @@ static void vk_frame_end(void) {
         geomRequired += MAX_VU_UNIFORMS * (uint32_t)sizeof(uint32_t);
     }
     if (geomRequired != 0 && !geom_xfer_resize(geomRequired)) {
-        fprintf(stderr, "bt3: geometry staging buffer growth failed (%u bytes); this frame's geometry upload is skipped\\n", geomRequired);
+        fprintf(stderr, "bt3: geometry staging buffer growth failed (%u bytes); this frame's geometry upload is skipped\n", geomRequired);
     }
     uploadMark = upload_now(uploadTiming);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
