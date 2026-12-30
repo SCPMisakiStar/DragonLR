@@ -4944,6 +4944,7 @@ typedef struct {
     uint32_t cell_token;
     uint32_t issue_frame;
     uint32_t completed_frame;
+    uint8_t view_id;
     uint8_t visible;
     uint8_t valid;
 } GsOcclusionResultSlot;
@@ -4951,13 +4952,13 @@ static GsOcclusionResultSlot sOcclusionResults[GS_OCCLUSION_RESULT_SLOTS];
 static unsigned sOcclusionResultNext;
 static pthread_mutex_t sOcclusionResultLock = PTHREAD_MUTEX_INITIALIZER;
 
-void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, int visible) {
+void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, uint32_t view_id, int visible) {
     unsigned i, slot = GS_OCCLUSION_RESULT_SLOTS;
     if (cell_token == 0) return;
     pthread_mutex_lock(&sOcclusionResultLock);
     for (i = 0; i < GS_OCCLUSION_RESULT_SLOTS; i++) {
         GsOcclusionResultSlot *entry = &sOcclusionResults[i];
-        if (entry->valid && entry->cell_token == cell_token && entry->issue_frame == issue_frame) {
+        if (entry->valid && entry->cell_token == cell_token && entry->issue_frame == issue_frame && entry->view_id == view_id) {
             slot = i;
             break;
         }
@@ -4966,6 +4967,7 @@ void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint3
         slot = sOcclusionResultNext++ % GS_OCCLUSION_RESULT_SLOTS;
         sOcclusionResults[slot].cell_token = cell_token;
         sOcclusionResults[slot].issue_frame = issue_frame;
+        sOcclusionResults[slot].view_id = (uint8_t)(view_id & 1u);
         sOcclusionResults[slot].visible = 0;
         sOcclusionResults[slot].valid = 1;
     }
@@ -4974,7 +4976,7 @@ void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint3
     pthread_mutex_unlock(&sOcclusionResultLock);
 }
 
-int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t current_frame, uint32_t max_age,
+int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t view_id, uint32_t current_frame, uint32_t max_age,
                               uint32_t *issue_frame, uint32_t *completed_frame, int *visible) {
     unsigned i, best = GS_OCCLUSION_RESULT_SLOTS;
     uint32_t best_age = UINT32_MAX;
@@ -4983,7 +4985,7 @@ int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t current_frame, uint3
     for (i = 0; i < GS_OCCLUSION_RESULT_SLOTS; i++) {
         GsOcclusionResultSlot *entry = &sOcclusionResults[i];
         uint32_t age;
-        if (!entry->valid || entry->cell_token != cell_token) continue;
+        if (!entry->valid || entry->cell_token != cell_token || entry->view_id != (uint8_t)(view_id & 1u)) continue;
         /* A query is usable only after its completion frame, and both the
            issue and completion must still be recent. Unsigned subtraction
            keeps the age test valid across the 32-bit frame counter wrap. */
