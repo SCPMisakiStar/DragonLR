@@ -539,7 +539,14 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                     }
                     text = menu->items[i].text[pad];
                     if (text >= 0) {
-                        Font_Print(BtlMenu_GetItemText(text));
+#ifdef PORT
+                        /* Remaster's Duel result menu is rendered completely by ImGui.
+                           Keep the native menu's cursor and callbacks, but avoid drawing duplicate labels. */
+                        if (!hideFrame)
+#endif
+                        {
+                            Font_Print(BtlMenu_GetItemText(text));
+                        }
                         Font_NewLine();
                     } else {
 #ifdef PORT
