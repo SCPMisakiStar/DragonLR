@@ -1288,6 +1288,10 @@ void BtlHit_ApplyHit(HitChr *atk) {
         }
     } else {
         def->react.unk38 = 3;
+#ifdef PORT
+        /* Armour can suppress flinch, but it is still the latest received hit. */
+        BtlTheWorld_RecordHitReaction(def->player, 0);
+#endif
         if (drain) {
             BtlMember_SpendKi(def, 2000, 0);
         }
