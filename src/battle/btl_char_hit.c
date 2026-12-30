@@ -1274,11 +1274,13 @@ void BtlHit_ApplyHit(HitChr *atk) {
         if (af & 0x400000) {
             BtlChar_SetHeldFlag(def, 0x1E);
         }
-        if (def->react.silent == 0) {
+        {
             s32 reactionKind = BtlHit_GetVoiceKind(def->react.reaction);
-            BtlChar_PlayVoice(def, reactionKind);
+            if (def->react.silent == 0) {
+                BtlChar_PlayVoice(def, reactionKind);
+            }
 #ifdef PORT
-            /* Remember the actual damage reaction, not an attack voice or a cooldown-dependent playback result. */
+            /* Track the latest damage reaction even when its original voice is intentionally suppressed. */
             if (def->react.reaction >= 1 && def->react.reaction <= 49) {
                 BtlTheWorld_RecordHitReaction(def->player, reactionKind);
             }
