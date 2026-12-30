@@ -1668,10 +1668,24 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unk40, 0, 0x60);
     memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
 #ifdef PORT
+    if (sBtlTheWorldTarget >= 0 || sBtlTheWorldFrames > 0) {
+        BtlTheWorld_Clear();
+    }
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
+    sBtlTheWorldLastHitKind[0] = -1;
+    sBtlTheWorldLastHitKind[1] = -1;
+    sBtlTheWorldLastHitValid[0] = 0;
+    sBtlTheWorldLastHitValid[1] = 0;
+    sBtlTheWorldFreezeHitKind = -1;
+    sBtlTheWorldFreezeHitValid = 0;
+    sBtlTheWorldReplayKind = -1;
+    sBtlTheWorldReplayPlayer = -1;
+    sBtlTheWorldReplayPending = 0;
     sBtlTheWorldInputLatched[0] = 0;
     sBtlTheWorldInputLatched[1] = 0;
+    sBtlTheWorldTauntPending[0] = 0;
+    sBtlTheWorldTauntPending[1] = 0;
     sBtlTheWorldPollSide = 0;
     sBtlTheWorldPollValid = 0;
 #endif
