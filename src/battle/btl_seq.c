@@ -673,7 +673,7 @@ s32 BtlSeq_Init(void) {
 void BtlSeq_Term(void) {
 #ifdef PORT
     Port_TransformSelectorReset();
-    ModernHud_SetVictoryVisible(0);
+    ModernHud_SetResultVisible(0);
 #endif
     Heap_Free(gBtlSeq);
     gBtlSeq = NULL;
