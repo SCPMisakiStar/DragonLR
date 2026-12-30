@@ -3803,7 +3803,8 @@ void GsGpu_DrawVu4Proxy(int ctx, uint32_t cell_token, const float *center_half, 
     uint64_t oldPrim, oldTest, oldFrame, oldZbuf;
     int f, k, out = 0;
 
-    if (GS_NO_PICTURE || ctx < 0 || ctx > 1 || cell_token == 0 || center_half == NULL ||
+    if (GS_NO_PICTURE || ctx < 0 || ctx > 1 || cell_token == 0 ||
+        !GsGpu_OcclusionProbeShouldSample(cell_token) || center_half == NULL ||
         camera_near == NULL || consts == NULL || !GsGpu_Enabled()) {
         return;
     }
