@@ -394,8 +394,14 @@ bool ModernHud_Active(void) {
     if (!Port_GameplayModern()) {
         return false;
     }
-    /* The post-battle Duel menu is an independent overlay. It must keep ImGui's frame
-       alive even when the combat HUD is hidden or no fight-panel snapshot is available. */
+    /* Result overlays belong to an active battle only. Read the live fight snapshot before
+       considering them so the previous result cannot leak onto loading / menu screens. */
+    if (!PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
+        sHud.wasOn = false;
+        sHud.haveLast = false;
+        return false;
+    }
+    /* The post-battle Duel menu is independent of the combat HUD visibility setting. */
     if (duel_result_menu_active()) {
         return true;
     }
@@ -403,9 +409,6 @@ bool ModernHud_Active(void) {
         // Hud_Reset hides every native HUD part; discard the old animation state as well.
         sHud.wasOn = false;
         sHud.haveLast = false;
-        return false;
-    }
-    if (!PortPanels_Read(&sSt)) {
         return false;
     }
     if (sVerbose < 0) {
@@ -417,12 +420,6 @@ bool ModernHud_Active(void) {
             fprintf(stderr, "[HUD] fight snapshot read failures: %u\n", failures);
             sLoggedFailures = failures;
         }
-    }
-    if (!sSt.battle || sSt.mode == 7) {
-        // Mode 7 is caption-only in the original HUD. Never carry combat UI into that scene.
-        sHud.wasOn = false;
-        sHud.haveLast = false;
-        return false;
     }
     sFrameSnapshotReady = true;
     return visible(sHud, sSt, ImGui::GetTime());
@@ -1047,7 +1044,10 @@ static bool result_draw(void) {
     static bool wasVisible = false;
     static double shownAt = 0.0;
     const int result = sResultVisible.load(std::memory_order_relaxed);
-    const bool visible = result != 0 && Port_GameplayModern() != 0;
+    /* The port's own settings window must remain unobstructed. Keep the result's
+       animation clock intact so closing the window does not replay its entrance. */
+    if (Ui_IsOpen()) return false;
+    const bool visible = result != 0 && Port_GameplayModern() != 0 && sSt.battle && sSt.mode != 7;
     if (!visible || gUiPresentW <= 0 || gUiPresentH <= 0) {
         wasVisible = false;
         return false;
