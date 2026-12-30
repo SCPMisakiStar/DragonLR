@@ -22,7 +22,8 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1172,4 +1195,10 @@
+@@ -1172,5 +1195,11 @@
+ 
      VkQueue unifiedQueue;
      bool bt3LogOn;     // BT3
      Bt3FrameLog bt3;   // BT3
@@ -117,7 +118,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +}
 +
  static void VULKAN_EndRenderPass(
-@@ -9471,5 +9565,21 @@
+@@ -9471,3 +9565,19 @@
      commandBuffer->renderer = renderer;
      commandBuffer->commandPool = vulkanCommandPool;
      commandBuffer->commandBuffer = commandBufferHandle;
@@ -137,8 +138,6 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
 +        }
 +    }
- 
-     if (renderer->bt3.pool != VK_NULL_HANDLE && renderer->bt3.nextQuery + 2 <= BT3_QUERIES) {
 @@ -9844,7 +9954,12 @@
      if (commandBuffer->bt3Query != SDL_MAX_UINT32) {
          renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, renderer->bt3.pool, commandBuffer->bt3Query, 2);
@@ -234,10 +233,8 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
  typedef struct CommandBufferCommonHeader
 --- a/src/dynapi/SDL_dynapi.sym
 +++ b/src/dynapi/SDL_dynapi.sym
-@@ -1274,3 +1452,6 @@
+@@ -1274,1 +1452,4 @@
      # extra symbols go here (don't modify this line)
 +    SDL_BT3_BeginGPUOcclusionQuery;
 +    SDL_BT3_EndGPUOcclusionQuery;
 +    SDL_BT3_PollGPUOcclusionResult;
-   local: *;
- 
