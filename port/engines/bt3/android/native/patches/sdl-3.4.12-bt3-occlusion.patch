@@ -4,7 +4,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 
 --- a/src/gpu/vulkan/SDL_gpu_vulkan.c
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
-@@ -1,1 +1,8 @@
+@@ -942,1 +942,8 @@
 +#define BT3_OCCLUSION_QUERIES 64
 +#define BT3_OCCLUSION_RESULTS 256
 +typedef struct Bt3OccResult {
@@ -13,7 +13,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    bool visible;
 +} Bt3OccResult;
  typedef struct VulkanCommandBuffer
-@@ -1,1 +1,7 @@
+@@ -1089,1 +1089,7 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
 +    VkQueryPool bt3OccPool;
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
@@ -21,7 +21,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
 +    Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
-@@ -1,1 +1,7 @@
+@@ -1177,1 +1177,7 @@
 +    bool bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
@@ -29,16 +29,16 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccResultHead, bt3OccResultCount;
 +    SDL_Mutex *bt3OccResultLock;
      VulkanCommandBuffer **submittedCommandBuffers;
-@@ -1,1 +1,5 @@
+@@ -3216,1 +3216,5 @@
 +        if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
 +            renderer->vkDestroyQueryPool(renderer->logicalDevice, commandBuffer->bt3OccPool, NULL);
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -1,1 +1,2 @@
+@@ -5079,1 +5079,2 @@
 +    if (renderer->bt3OccResultLock != NULL) SDL_DestroyMutex(renderer->bt3OccResultLock);
      SDL_DestroyMutex(renderer->disposeLock);
-@@ -1,1 +1,71 @@
+@@ -8273,1 +8273,71 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId, Uint32 viewId)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -110,7 +110,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +}
 +
  static void VULKAN_EndRenderPass(
-@@ -1,1 +1,17 @@
+@@ -9540,1 +9540,17 @@
      commandBuffer->commandBuffer = commandBufferHandle;
 +    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +    commandBuffer->bt3OccCount = 0;
@@ -128,14 +128,14 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
 +        }
 +    }
-@@ -1,1 +1,6 @@
+@@ -9850,1 +9850,6 @@
 +    if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
 +        renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, 0, BT3_OCCLUSION_QUERIES);
 +        commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
 +        commandBuffer->bt3OccActive = false;
 +    }
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -1,1 +1,47 @@
+@@ -10695,1 +10695,47 @@
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
 +        renderer->vkGetQueryPoolResults != NULL) {
 +        Uint64 samples[BT3_OCCLUSION_QUERIES];
@@ -183,10 +183,10 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
-@@ -1,1 +1,2 @@
+@@ -13139,1 +13139,2 @@
      renderer->windowLock = SDL_CreateMutex();
 +    renderer->bt3OccResultLock = SDL_CreateMutex();
-@@ -1,1 +1,5 @@
+@@ -13108,1 +13108,5 @@
      BT3_LogInit(renderer); // BT3
 +    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
@@ -194,20 +194,20 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    fprintf(stderr, "bt3-vk-occlusion: probe %s\n", renderer->bt3OccOn ? "enabled" : "disabled");
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
-@@ -1,1 +1,3 @@
+@@ -170,1 +170,3 @@
  VULKAN_DEVICE_FUNCTION(vkCmdWriteTimestamp)
 +VULKAN_DEVICE_FUNCTION(vkCmdBeginQuery) // BT3: asynchronous occlusion measurements
 +VULKAN_DEVICE_FUNCTION(vkCmdEndQuery)
 --- a/src/gpu/SDL_sysgpu.h
 +++ b/src/gpu/SDL_sysgpu.h
-@@ -1,1 +1,4 @@
+@@ -81,1 +81,4 @@
  } RenderPass;
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken, Uint32 frameId, Uint32 viewId);
 +SDL_DECLSPEC void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
 +SDL_DECLSPEC bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, Uint32 *cellToken, Uint32 *issueFrame, Uint32 *viewId, bool *visible);
 --- a/src/dynapi/SDL_dynapi.sym
 +++ b/src/dynapi/SDL_dynapi.sym
-@@ -1,1 +1,4 @@
+@@ -1274,1 +1274,4 @@
      # extra symbols go here (don't modify this line)
 +    SDL_BT3_BeginGPUOcclusionQuery;
 +    SDL_BT3_EndGPUOcclusionQuery;
