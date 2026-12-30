@@ -103,7 +103,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    renderer->bt3OccResultCount -= 1;
 +    SDL_UnlockMutex(renderer->bt3OccResultLock);
 +    return true;
-}
++}
 +
  static void VULKAN_EndRenderPass(
 @@ -9471 +9480,2 @@
