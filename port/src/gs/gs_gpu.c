@@ -1652,7 +1652,12 @@ static int vk_init(void) {
     if (Port_Setting("gpu_frame_log", 1) != 0) {
         SDL_SetHint("BT3_VULKAN_FRAME_LOG", "1");
     }
+    #if defined(__ANDROID__)
+    /* Proxy-only diagnostic: keep Vulkan query-pool creation and submission off. */
+    SDL_SetHint("BT3_VULKAN_OCCLUSION_PROBE", "0");
+#else
     SDL_SetHint("BT3_VULKAN_OCCLUSION_PROBE", (Port_Setting("gpu_occlusion_probe", 0) != 0 || getenv("BT3_VULKAN_OCCLUSION_PROBE") != NULL) ? "1" : "0");
+#endif
     sDev = SDL_CreateGPUDevice(SHADER_FORMAT, getenv("BT3_GPU_DEBUG") != NULL, NULL);
     if (sDev == NULL) {
         /* Only when the normal device cannot be made (a GPU without one of the optional features SDL asks for):
