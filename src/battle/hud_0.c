@@ -69,9 +69,10 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     const u16 *labels[8];
     s32 visibleCount = 0;
     s32 visibleCursor = -1;
+    s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
     s32 i;
 
-    if (menu == NULL || menu->items == NULL || pad < 0 || pad > 1 || menu->count <= 0 || menu->count > 8) {
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 8) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
@@ -87,7 +88,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     }
 
     for (i = 0; i < menu->count; i++) {
-        s32 text = menu->items[i].text[pad];
+        s32 text = menu->items[i].text[labelPad];
 
         /* Negative text IDs are sprite-only headings (the hidden 1P / 2P PAUSE art),
            not rows. They must not invalidate the actual selectable result options. */
