@@ -23,7 +23,6 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    bool bt3OccActive;
 @@ -1190,1 +1190,7 @@
 +    bool bt3OccOn;
-+    bool bt3OccSupported;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
 +    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
@@ -118,7 +117,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccNext = 0;
 +    commandBuffer->bt3OccCurrent = 0;
 +    commandBuffer->bt3OccActive = false;
-+    if (renderer->bt3OccOn && renderer->bt3OccSupported && renderer->vkCreateQueryPool != NULL && renderer->vkCmdResetQueryPool != NULL) {
++    if (renderer->bt3OccOn && renderer->vkCreateQueryPool != NULL && renderer->vkCmdResetQueryPool != NULL) {
 +        VkQueryPoolCreateInfo queryInfo;
 +        SDL_zero(queryInfo);
 +        queryInfo.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
@@ -188,24 +187,13 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccCount = 0;
  
      if (commandBuffer->autoReleaseFence) {
-@@ -12504,1 +12504,6 @@
-     // specifying used device features
- 
-+    /* Occlusion queries are an optional Vulkan 1.0 feature. Query-pool support alone
-+       is not enough: the feature must be enabled on the logical device before use. */
-+    renderer->bt3OccSupported = haveDeviceFeatures.occlusionQuery == VK_TRUE;
-+    if (renderer->bt3OccSupported) features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
-+
-     if (haveDeviceFeatures.fillModeNonSolid) {
-@@ -13270,1 +13270,5 @@
+
+@@ -13270,1 +13270,2 @@
      BT3_LogInit(renderer); // BT3
-+    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false) && renderer->bt3OccSupported;
-+    if (SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false) && !renderer->bt3OccSupported) {
-+        SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion probe requested, but occlusionQuery is unsupported; probe disabled");
-+    }
++    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +    renderer->bt3OccReports = 0;
-+    fprintf(stderr, "bt3-vk-occlusion: probe %s\n", renderer->bt3OccOn ? "enabled" : "disabled");
++    fprintf(stderr, "bt3-vk-occlusion: probe %s\\n", renderer->bt3OccOn ? "enabled" : "disabled");
 @@ -13300,1 +13300,2 @@
      renderer->windowLock = SDL_CreateMutex();
 +    renderer->bt3OccResultLock = SDL_CreateMutex();
