@@ -742,7 +742,7 @@ void StgModel_Draw(void *view) {
         }
     }
 #ifdef PORT
-    if (occProbeEnabled && mainDrawCount != 0) {
+    if (occProbeEnabled && mainDrawCount != 0 && !(gBtlStage->flags & 1)) {
         stgm_occ_emit_proxies(gBtlStage->root, (const StgMView *)view);
     }
 #endif

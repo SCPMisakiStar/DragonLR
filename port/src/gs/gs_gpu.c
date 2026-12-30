@@ -3911,9 +3911,8 @@ static void vk_frame_end(void) {
             if (!lab_nodraw()) {
                 const uint32_t occKey = sPipes[d->pipeline].key;
                 /* Sample one query-only cube for one octree cell in 32 per frame. */
-                const int occSampled = d->occlusion_proxy && d->cell_token != 0 &&
-                    (d->cell_token & 31u) == (gGsFrame & 31u);
-                const int occEligible = occSampled && d->vu == 2 && d->strip &&
+                const int occEligible = d->occlusion_proxy && d->cell_token != 0 &&
+                    d->vu == 2 && d->strip &&
                     !d->object_unsafe && d->count >= 3 && d->native == 0 && !d->wall &&
                     (occKey & 0x3ffu) == 0 && ((occKey >> 10) & 3u) >= 2u &&
                     (occKey & (1u << 12)) == 0 && (occKey & (15u << 16)) == 0 &&

@@ -529,7 +529,6 @@ static int gso_begin(const GsDraw *d) {
     const Pipe *p;
     unsigned k, slot;
     if (!gso_init() || d == NULL || !d->occlusion_proxy || d->vu != 2 || !d->strip || d->cell_token == 0 ||
-        (d->cell_token & 31u) != (gGsFrame & 31u) ||
         d->object_unsafe || d->count < 3 || d->pipeline < 0 || d->pipeline >= sPipeCount) return -1;
     p = &sPipes[d->pipeline];
     /* Query-only cell proxies: depth test on, colour/depth writes off, no effects or shadows. */
