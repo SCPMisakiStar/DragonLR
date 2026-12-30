@@ -408,6 +408,11 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 h;
     s32 x;
     s32 y;
+#ifdef PORT
+    s32 hideFrame = gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern();
+#else
+    s32 hideFrame = 0;
+#endif
 
     switch (menu->state) {
     case BTL_MENU_STATE_OPEN:
@@ -431,7 +436,9 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
             y = 0x161 - h;
         }
 #endif
-        BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, skills != 0);
+        if (!hideFrame) {
+            BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, skills != 0);
+        }
         return;
     case BTL_MENU_STATE_ACTIVE:
         if (!BtlMenu_HasOpenSub(menu)) {
@@ -449,14 +456,16 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
             if (skills) {
                 s32 x1 = x + w;
 
-                BtlMenu_DrawFrame(pkt, x, x1, y + 0x10C, y + h, 1);
-                BtlMenu_DrawFrame(pkt, x, x1, y, y + 0x111, 1);
+                if (!hideFrame) {
+                    BtlMenu_DrawFrame(pkt, x, x1, y + 0x10C, y + h, 1);
+                    BtlMenu_DrawFrame(pkt, x, x1, y, y + 0x111, 1);
+                }
                 for (i = list->pages - 1; i >= 0; i--) {
                     BtlMenu_DrawPageTab(pkt, x, y, i);
                 }
                 BtlMenu_DrawPageBar(pkt, x, x1, y + 0x14, y + 0x39, list->page);
                 BtlMenu_DrawPageTab(pkt, x, y, list->page);
-            } else {
+            } else if (!hideFrame) {
                 BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, 0);
             }
             if (skills) {
