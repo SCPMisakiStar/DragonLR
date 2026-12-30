@@ -224,18 +224,17 @@ static int stgm_occ_probe_active(void) {
 #endif
 }
 
-/* Map MAIN meshes to their owning octree cell. A mesh referenced by more than one cell is
-   deliberately left untagged: the occlusion result would otherwise be ambiguous. */
+/* Map visibility-table indices to their owning octree cell. StgMMesh.visIdx is the
+   engine's stable per-stage mesh index, so no heap-allocated pointer hash/sort is needed. */
 typedef struct StgMOccEntry {
-    StgMMesh *mesh;
     StgMCell *cell;
     u16 cellToken;
+    u8 mainMesh;
     u8 duplicate;
     u8 ambiguous;
 } StgMOccEntry;
 
 static StgMOccEntry *sStgOccEntries;
-static size_t sStgOccCount;
 static const void *sStgOccStage, *sStgOccData, *sStgOccModel, *sStgOccRoot, *sStgOccVis, *sStgOccAlways;
 static u32 sStgOccVisSize;
 static f32 sStgOccSize;
@@ -244,40 +243,18 @@ static f32 sStgOccSize;
 void StgModel_OccRegistryClear(void) {
     free(sStgOccEntries);
     sStgOccEntries = NULL;
-    sStgOccCount = 0;
     sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
     sStgOccVisSize = 0;
     sStgOccSize = 0.0f;
 }
 
-/* Sort by the integer representation of the mesh address. This avoids relying on pointer
-   ordering and removes the open-addressing table that faulted during stage registration. */
-static int stgm_occ_compare(const void *a, const void *b) {
-    uintptr_t pa = (uintptr_t)((const StgMOccEntry *)a)->mesh;
-    uintptr_t pb = (uintptr_t)((const StgMOccEntry *)b)->mesh;
-    return pa < pb ? -1 : pa > pb ? 1 : 0;
-}
-
-static StgMOccEntry *stgm_occ_find(StgMMesh *mesh) {
-    uintptr_t key;
-    size_t lo = 0, hi = sStgOccCount;
-    if (mesh == NULL || sStgOccEntries == NULL || sStgOccCount == 0) {
+static StgMOccEntry *stgm_occ_entry(StgMMesh *mesh) {
+    StgMOccEntry *entry;
+    if (mesh == NULL || sStgOccEntries == NULL || mesh->visIdx >= sStgOccVisSize) {
         return NULL;
     }
-    key = (uintptr_t)mesh;
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        uintptr_t found = (uintptr_t)sStgOccEntries[mid].mesh;
-        if (found < key) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    if (lo < sStgOccCount && sStgOccEntries[lo].mesh == mesh) {
-        return &sStgOccEntries[lo];
-    }
-    return NULL;
+    entry = &sStgOccEntries[mesh->visIdx];
+    return entry->mainMesh ? entry : NULL;
 }
 
 static void stgm_occ_assign_cell(StgMCell *cell, u32 *nextToken) {
@@ -294,8 +271,9 @@ static void stgm_occ_assign_cell(StgMCell *cell, u32 *nextToken) {
             continue;
         }
         for (j = 0; j < part->count; j++) {
-            StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
-            if (entry == NULL || entry->duplicate || entry->ambiguous || part->meshes[j]->prog != 0) {
+            StgMMesh *mesh = part->meshes[j];
+            StgMOccEntry *entry = stgm_occ_entry(mesh);
+            if (entry == NULL || entry->duplicate || entry->ambiguous || mesh->prog != 0) {
                 continue;
             }
             if (token == 0) {
@@ -329,78 +307,69 @@ static void stgm_occ_registry_build(void) {
     StgMModel *mdl = gBtlStage->mdl;
     StgMCell *root = gBtlStage->root;
     StgMMat *mats;
-    size_t count = 0, used = 0;
-    u32 i, j, nextToken = 0;
+    u32 visSize, i, j, nextToken = 0;
 
     if (sStgOccStage == gBtlStage && sStgOccData == gBtlStage->data && sStgOccModel == mdl &&
-        sStgOccRoot == root && sStgOccVis == gBtlStage->vis && sStgOccVisSize == gBtlStage->visSize &&
+        sStgOccRoot == root && sStgOccVis == gBtlStage->vis && sStgOccVisSize == (u32)gBtlStage->visSize &&
         sStgOccAlways == gBtlStage->always && sStgOccSize == gBtlStage->size) {
         return;
     }
-    free(sStgOccEntries);
-    sStgOccEntries = NULL;
-    sStgOccCount = 0;
-    sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
-    sStgOccVisSize = 0;
-    if (mdl == NULL || root == NULL || mdl->grp[STGM_GRP_MAIN].mats == NULL) {
+    StgModel_OccRegistryClear();
+    if (mdl == NULL || root == NULL || gBtlStage->vis == NULL ||
+        gBtlStage->visSize <= 0 || (u32)gBtlStage->visSize > 0x10000u ||
+        mdl->grp[STGM_GRP_MAIN].mats == NULL) {
         return;
     }
+    visSize = (u32)gBtlStage->visSize;
+    if ((size_t)visSize > SIZE_MAX / sizeof(*sStgOccEntries)) {
+        return;
+    }
+    sStgOccEntries = (StgMOccEntry *)calloc(visSize, sizeof(*sStgOccEntries));
+    if (sStgOccEntries == NULL) {
+        return;
+    }
+    sStgOccVisSize = visSize;
     mats = mdl->grp[STGM_GRP_MAIN].mats;
     for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
-        /* A non-empty material without its mesh array means the stage data is incomplete. */
         if (mats[i].count != 0 && mats[i].meshes == NULL) {
-            return;
-        }
-        if (SIZE_MAX - count < mats[i].count) {
-            return;
-        }
-        count += mats[i].count;
-    }
-    if (count > SIZE_MAX / sizeof(*sStgOccEntries)) {
-        return;
-    }
-    if (count != 0) {
-        sStgOccEntries = (StgMOccEntry *)calloc(count, sizeof(*sStgOccEntries));
-        if (sStgOccEntries == NULL) {
-            return;
-        }
-    }
-    for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
-        if (mats[i].meshes == NULL) {
-            continue;
+            goto invalid_stage;
         }
         for (j = 0; j < mats[i].count; j++) {
             StgMMesh *mesh = &mats[i].meshes[j];
-            if (mesh->prog != 0 || used >= count) {
+            StgMOccEntry *entry;
+            if (mesh->prog != 0) {
                 continue;
             }
-            sStgOccEntries[used++].mesh = mesh;
-        }
-    }
-    if (used > 1) {
-        size_t n;
-        qsort(sStgOccEntries, used, sizeof(*sStgOccEntries), stgm_occ_compare);
-        for (n = 1; n < used; n++) {
-            if (sStgOccEntries[n - 1].mesh == sStgOccEntries[n].mesh) {
-                sStgOccEntries[n - 1].duplicate = 1;
-                sStgOccEntries[n].duplicate = 1;
+            if (mesh->visIdx >= visSize) {
+                goto invalid_stage;
+            }
+            entry = &sStgOccEntries[mesh->visIdx];
+            if (entry->mainMesh) {
+                entry->duplicate = 1;
+                entry->ambiguous = 1;
+                entry->cell = NULL;
+                entry->cellToken = 0;
+            } else {
+                entry->mainMesh = 1;
             }
         }
     }
-    sStgOccCount = used;
     stgm_occ_assign_cell(root, &nextToken);
     sStgOccStage = gBtlStage;
     sStgOccData = gBtlStage->data;
     sStgOccModel = mdl;
     sStgOccRoot = root;
     sStgOccVis = gBtlStage->vis;
-    sStgOccVisSize = gBtlStage->visSize;
     sStgOccAlways = gBtlStage->always;
     sStgOccSize = gBtlStage->size;
+    return;
+
+invalid_stage:
+    StgModel_OccRegistryClear();
 }
 
 static u16 stgm_occ_cell_token(StgMMesh *mesh) {
-    StgMOccEntry *entry = stgm_occ_find(mesh);
+    StgMOccEntry *entry = stgm_occ_entry(mesh);
     return entry != NULL && !entry->duplicate && !entry->ambiguous ? entry->cellToken : 0;
 }
 
@@ -420,10 +389,11 @@ static void stgm_occ_emit_proxies(StgMCell *cell, const StgMView *view) {
             continue;
         }
         for (j = 0; j < part->count; j++) {
-            StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
+            StgMMesh *mesh = part->meshes[j];
+            StgMOccEntry *entry = stgm_occ_entry(mesh);
             if (entry != NULL && !entry->duplicate && !entry->ambiguous &&
                 entry->cell == cell && entry->cellToken != 0 &&
-                gBtlStage->vis[part->meshes[j]->visIdx] != 0) {
+                gBtlStage->vis[mesh->visIdx] != 0) {
                 token = entry->cellToken;
                 break;
             }
@@ -442,7 +412,8 @@ static void stgm_occ_emit_proxies(StgMCell *cell, const StgMView *view) {
                 continue;
             }
             for (j = 0; j < part->count; j++) {
-                StgMOccEntry *entry = stgm_occ_find(part->meshes[j]);
+                StgMMesh *mesh = part->meshes[j];
+                StgMOccEntry *entry = stgm_occ_entry(mesh);
                 if (entry != NULL && !entry->duplicate && !entry->ambiguous &&
                     entry->cell == cell && entry->cellToken == token) {
                     mapped = 1;
