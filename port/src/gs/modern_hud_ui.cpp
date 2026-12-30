@@ -917,7 +917,7 @@ static void duel_result_menu_draw(void) {
     }
     if (!snapshot.visible || !Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
 
-    const float u = (float)gUiPresentH / kRefH;
+    const float u = (float)gUiPresentH / 448.0f;
     const float left = (float)gUiPresentX + 24.0f * u;
     const float bottom = (float)(gUiPresentY + gUiPresentH) - 95.0f * u;
     const float rowHeight = 38.0f * u;
