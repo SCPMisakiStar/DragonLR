@@ -1439,6 +1439,8 @@ static SDL_GLContext android_gl = nullptr;
 static TttGlesPresenter android_presenter{};
 static TttVulkanPresenter android_vk_presenter{};
 static bool android_use_vulkan = false;
+// SDL lifecycle callbacks may run on Android's UI thread; hand off Vulkan recovery to the render thread.
+static std::atomic<bool> android_vk_recreate_requested{false};
 static std::vector<uint8_t> android_rgba;
 static SDL_Gamepad* android_gamepad = nullptr;
 static uint32_t android_buttons = 0;
@@ -1461,7 +1463,7 @@ static inline int64_t android_finger_key(const SDL_TouchFingerEvent& f) {
 static bool SDLCALL android_lifecycle_watch(void*, SDL_Event* event) {
     switch (event->type) {
         case SDL_EVENT_WILL_ENTER_BACKGROUND: watchdog_pause.store(1); android_touch_reset.store(true); break;
-        case SDL_EVENT_DID_ENTER_FOREGROUND: android_touch_reset.store(true); if (android_use_vulkan) android_vk_presenter.suspended = true; watchdog_pause.store(0); break;
+        case SDL_EVENT_DID_ENTER_FOREGROUND: android_touch_reset.store(true); android_vk_recreate_requested.store(true); watchdog_pause.store(0); break;
         default: break;
     }
     return true;
@@ -1843,6 +1845,7 @@ static void android_present_frame() {
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
     if (android_use_vulkan) { android_vk_touch_overlay(); android_osk_draw(); }
+    if (android_vk_recreate_requested.exchange(false) && android_use_vulkan) android_vk_presenter.suspended = true;
     if (android_use_vulkan && android_vk_presenter.suspended) {
         ttt_vulkan_presenter_destroy(&android_vk_presenter);
         if (!ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
