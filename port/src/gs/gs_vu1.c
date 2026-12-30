@@ -41,6 +41,9 @@ static struct {
     uint32_t top, tops, base, ofst, dbf, itop, itops, mode, mask, cl, wl, row[4], col[4];
 } vu;
 
+static uint16_t sVifMark; /* next VIF MARK, consumed by exactly one MSCALF */
+static uint16_t sP4CellToken; /* cell assigned by the most recent program-4 proxy MARK */
+
 /* See Gs_StateKeep (gs_core.c): the vertex unit's memory and loaded programs, kept (0) or brought back (1). */
 void GsVu1_StateKeep(int restore) {
     static unsigned char *kept;
@@ -67,8 +70,6 @@ static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded pr
 static struct { unsigned size, calls, samples; uint64_t ns; } sVuProfile[16];
 static unsigned sVuProfileSequence;
 static unsigned sVuProfileCurrentSlot = 16;
-static uint16_t sVifMark; /* next VIF MARK, consumed by exactly one MSCALF */
-static uint16_t sP4CellToken; /* cell assigned by the most recent program-4 proxy MARK */
 
 static uint64_t vu_profile_now_ns(void) {
     struct timespec ts;
