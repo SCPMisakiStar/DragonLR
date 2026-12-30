@@ -899,7 +899,8 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
                                 (cp >= 0xF0000u && cp <= 0xFFFFDu) ||
                                 (cp >= 0x100000u && cp <= 0x10FFFDu);
         const bool control = cp < 0x20u || (cp >= 0x7Fu && cp <= 0x9Fu);
-        if (leading && (privateUse || control)) continue;
+        /* Some menu-language resources already replace the unsupported controller glyph with an ASCII question mark. */
+        if (leading && (privateUse || control || cp == '?')) continue;
         leading = false;
         if (cp < 0x80u) {
             out[used++] = (char)cp;
