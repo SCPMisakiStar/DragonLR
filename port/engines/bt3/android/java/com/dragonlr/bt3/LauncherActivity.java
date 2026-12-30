@@ -2823,6 +2823,8 @@ public class LauncherActivity extends Activity {
         } else if (panel == 9) {
             addCharacterExtractor(content);
         } else if (panel == 8) {
+            addSideEngineToggle(content, "Medir oclusión de escenario (experimental)", "gpu_occlusion_probe", 0, 8);
+            addSettingNote(content, "Activa una medición de oclusión por cajas cúbicas del árbol del escenario. Muestrea 1 de cada 32 celdas y consulta la profundidad de forma asíncrona; no omite dibujos ni cambia la imagen. Úsalo para recopilar resultados en Vulkan u OpenGL ES y detectar cajas mal ajustadas antes de activar cualquier descarte. Se aplica dinámicamente.");
             addSideEngineChoice(content, "Presupuesto de creación de texturas", "tex_create_experimental", 0, 8,
                     new int[] {0, 1}, new String[] {"Normal", "Experimental"});
             addSettingNote(content, "Solo Android. Se aplica al backend gráfico activo. Normal conserva el límite de 32 creaciones de texturas por frame. Experimental permite hasta 96, manteniendo el mismo límite de memoria de 16 MB por frame. Puede reducir los aplazamientos y los reemplazos blancos durante cargas intensas, pero también aumentar los picos de trabajo del controlador gráfico. Si aparecen tirones, errores gráficos o cierres, vuelve a Normal. Se aplica dinámicamente durante la ejecución.");
