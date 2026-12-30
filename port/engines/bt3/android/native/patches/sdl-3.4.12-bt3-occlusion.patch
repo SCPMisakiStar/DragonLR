@@ -13,18 +13,20 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
     bool visible;
 +} Bt3OccResult;
  typedef struct VulkanCommandBuffer
-@@ -1,1 +1,6 @@
+@@ -1,1 +1,7 @@
      bool bt3Frame;   // BT3: submitted with a frame to present, its timestamps are read when it is done
+    VkQueryPool bt3OccPool;
     Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
     Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
     Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
     Uint32 bt3OccViewIds[BT3_OCCLUSION_QUERIES];
     bool bt3OccActive;
-@@ -1,1 +1,6 @@
+@@ -1,1 +1,7 @@
     bool bt3OccOn;
     Uint64 bt3OccVisible, bt3OccOccluded;
     Uint32 bt3OccReports;
     Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
+    Uint32 bt3OccResultHead, bt3OccResultCount;
     SDL_Mutex *bt3OccResultLock;
      VulkanCommandBuffer **submittedCommandBuffers;
 @@ -1,1 +1,5 @@
@@ -126,10 +128,11 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
             SDL_LogWarn(SDL_LOG_CATEGORY_GPU, "BT3 Vulkan occlusion query pool creation failed; probe disabled for this command buffer");
         }
     }
-@@ -1,1 +1,5 @@
+@@ -1,1 +1,6 @@
     if (commandBuffer->bt3OccPool != VK_NULL_HANDLE) {
         renderer->vkCmdResetQueryPool(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, 0, BT3_OCCLUSION_QUERIES);
         commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
+        commandBuffer->bt3OccActive = false;
     }
      return (SDL_GPUCommandBuffer *)commandBuffer;
 @@ -1,1 +1,47 @@
