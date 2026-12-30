@@ -241,12 +241,12 @@ bool ttt_vulkan_presenter_init(TttVulkanPresenter* presenter, SDL_Window* window
     if (create_swap(s->device,&sci,nullptr,&s->swapchain)!=VK_SUCCESS) { std::fprintf(stderr,"vulkan: fallo al crear swapchain\n"); cleanup(s); SDL_Vulkan_UnloadLibrary(); return false; }
     uint32_t ni=0;
     if (get_images(s->device,s->swapchain,&ni,nullptr)!=VK_SUCCESS || ni==0) {
-        std::fprintf(stderr,"vulkan: no se pudieron consultar las imagenes del swapchain\\n");
+        std::fprintf(stderr,"vulkan: no se pudieron consultar las imagenes del swapchain\n");
         cleanup(s); SDL_Vulkan_UnloadLibrary(); return false;
     }
     s->images.resize(ni);
     if (get_images(s->device,s->swapchain,&ni,s->images.data())!=VK_SUCCESS || ni==0) {
-        std::fprintf(stderr,"vulkan: no se pudieron obtener las imagenes del swapchain\\n");
+        std::fprintf(stderr,"vulkan: no se pudieron obtener las imagenes del swapchain\n");
         cleanup(s); SDL_Vulkan_UnloadLibrary(); return false;
     }
     s->images.resize(ni);
