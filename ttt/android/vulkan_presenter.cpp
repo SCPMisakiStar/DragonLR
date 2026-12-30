@@ -168,8 +168,26 @@ bool ttt_vulkan_presenter_init(TttVulkanPresenter* presenter, SDL_Window* window
     uint32_t fn = 0; surface_formats(s->physical, s->surface, &fn, nullptr);
     if (!fn) { cleanup(s); SDL_Vulkan_UnloadLibrary(); return false; }
     std::vector<VkSurfaceFormatKHR> formats(fn); surface_formats(s->physical, s->surface, &fn, formats.data());
-    VkSurfaceFormatKHR chosen = formats[0];
-    for (const auto& f : formats) if (f.format == VK_FORMAT_R8G8B8A8_UNORM || f.format == VK_FORMAT_B8G8R8A8_UNORM) { chosen = f; break; }
+    VkSurfaceFormatKHR chosen{};
+    bool format_supported = false;
+    // The staging path below writes exactly four 8-bit channels. Never accept
+    // an arbitrary first surface format: doing so can corrupt the image or
+    // make vkCmdCopyBufferToImage invalid on devices with other formats.
+    for (const auto& f : formats) {
+        if (f.format == VK_FORMAT_R8G8B8A8_UNORM ||
+            f.format == VK_FORMAT_R8G8B8A8_SRGB ||
+            f.format == VK_FORMAT_B8G8R8A8_UNORM ||
+            f.format == VK_FORMAT_B8G8R8A8_SRGB) {
+            chosen = f;
+            format_supported = true;
+            if (f.format == VK_FORMAT_R8G8B8A8_UNORM ||
+                f.format == VK_FORMAT_B8G8R8A8_UNORM) break;
+        }
+    }
+    if (!format_supported) {
+        std::fprintf(stderr, "vulkan: formato de swapchain incompatible; se requiere RGBA8/BGRA8 de 8 bits\n");
+        cleanup(s); SDL_Vulkan_UnloadLibrary(); return false;
+    }
     s->format = chosen.format;
     int ww = 0, wh = 0; SDL_GetWindowSizeInPixels(window, &ww, &wh);
     if (caps.currentExtent.width != UINT32_MAX) s->extent = caps.currentExtent;
