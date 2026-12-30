@@ -183,6 +183,9 @@ extern GsBackend sGlBackend;     /* gs_gl.c */
 
 /* gs_draw.c: deterministic per-frame selection for the octree occlusion measurement proxies. */
 int GsGpu_OcclusionProbeShouldSample(uint32_t cell_token);
+void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, int visible);
+int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t current_frame, uint32_t max_age, uint32_t *issue_frame, uint32_t *completed_frame, int *visible);
+void GsGpu_OcclusionResultsClear(void);
 
 /* gs_draw.c: the shared target table's entry for a frame-buffer address (create: one is made if absent,
    with the back end's attachments through GsBackend.targetEnsure). */
