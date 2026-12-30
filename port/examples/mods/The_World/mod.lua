@@ -26,11 +26,20 @@ local function reset(stop_native)
     activation_finished_at = nil
 end
 
+local function begin_deactivation()
+    stop_audio()
+    if bt3.audio(AUDIO_ID, DEACTIVATION_AUDIO, false) then
+        phase = "deactivation"
+    else
+        reset(true)
+    end
+end
+
 return {
     name = "The World",
-    version = "1.2",
+    version = "1.3",
     author = "DragonLR",
-    description = "Freezes time through the activation sound, a 10-second interval, and the timed deactivation sound.",
+    description = "Freezes time with optional early manual resume and timed automatic resume.",
 
     on_frame = function(game)
         -- The ability is currently restricted to local one-versus-one battles.
@@ -59,20 +68,20 @@ return {
             phase = "activation"
 
         elseif phase == "activation" then
-            if not bt3.audio_playing(AUDIO_ID) then
+            -- The same chord used to activate The World requests an early resume.
+            if bt3.the_world_pressed() == attacker_side then
+                begin_deactivation()
+            elseif not bt3.audio_playing(AUDIO_ID) then
                 activation_finished_at = game.time
                 phase = "waiting"
             end
 
         elseif phase == "waiting" then
-            -- Start the deactivation effect so its 1.837 s duration ends
-            -- exactly 10 s after the activation effect has finished.
-            if game.time - activation_finished_at >= WAIT_BEFORE_DEACTIVATION then
-                if bt3.audio(AUDIO_ID, DEACTIVATION_AUDIO, false) then
-                    phase = "deactivation"
-                else
-                    reset(true)
-                end
+            if bt3.the_world_pressed() == attacker_side then
+                begin_deactivation()
+            -- Automatic resume keeps the original 10-second timing.
+            elseif game.time - activation_finished_at >= WAIT_BEFORE_DEACTIVATION then
+                begin_deactivation()
             end
 
         elseif phase == "deactivation" then
