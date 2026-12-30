@@ -26,6 +26,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <atomic>
+#include <mutex>
 #include "imgui.h"
 #include "imgui_internal.h" // (ShadeVertsLinearColorGradientKeepAlpha)
 #include "fight_panels.h"
@@ -853,6 +854,103 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 
 static std::atomic<int> sVictoryVisible{0};
 
+namespace {
+struct DuelResultMenuSnapshot {
+    int visible;
+    int count;
+    int cursor;
+    char labels[8][128];
+};
+static std::mutex sDuelResultMenuMutex;
+static DuelResultMenuSnapshot sDuelResultMenu = {};
+
+static void duel_result_utf8(char *out, size_t capacity, const unsigned short *in) {
+    size_t used = 0;
+    if (capacity == 0) return;
+    out[0] = '\\0';
+    if (in == NULL) return;
+    while (*in != 0 && used + 4 < capacity) {
+        unsigned int cp = *in++;
+        if (cp >= 0xD800u && cp <= 0xDBFFu && *in >= 0xDC00u && *in <= 0xDFFFu) {
+            cp = 0x10000u + ((cp - 0xD800u) << 10) + (*in++ - 0xDC00u);
+        } else if (cp >= 0xD800u && cp <= 0xDFFFu) {
+            cp = 0xFFFDu;
+        }
+        if (cp < 0x80u) {
+            out[used++] = (char)cp;
+        } else if (cp < 0x800u) {
+            out[used++] = (char)(0xC0u | (cp >> 6));
+            out[used++] = (char)(0x80u | (cp & 0x3Fu));
+        } else if (cp < 0x10000u) {
+            out[used++] = (char)(0xE0u | (cp >> 12));
+            out[used++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+            out[used++] = (char)(0x80u | (cp & 0x3Fu));
+        } else {
+            out[used++] = (char)(0xF0u | (cp >> 18));
+            out[used++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+            out[used++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+            out[used++] = (char)(0x80u | (cp & 0x3Fu));
+        }
+    }
+    out[used] = '\\0';
+}
+}
+
+extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const unsigned short *const *labels) {
+    std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
+    sDuelResultMenu.visible = visible != 0 && labels != NULL && count > 0 && count <= 8;
+    sDuelResultMenu.count = sDuelResultMenu.visible ? count : 0;
+    sDuelResultMenu.cursor = cursor;
+    for (int i = 0; i < 8; ++i) {
+        sDuelResultMenu.labels[i][0] = '\\0';
+        if (sDuelResultMenu.visible && i < count) {
+            duel_result_utf8(sDuelResultMenu.labels[i], sizeof(sDuelResultMenu.labels[i]), labels[i]);
+        }
+    }
+}
+
+static void duel_result_menu_draw(void) {
+    DuelResultMenuSnapshot snapshot;
+    {
+        std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
+        snapshot = sDuelResultMenu;
+    }
+    if (!snapshot.visible || !Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
+
+    const float u = (float)gUiPresentH / kRefH;
+    const float left = (float)gUiPresentX + 24.0f * u;
+    const float bottom = (float)(gUiPresentY + gUiPresentH) - 95.0f * u;
+    const float rowHeight = 38.0f * u;
+    const float rowGap = 5.0f * u;
+    const float fontSize = 21.0f * u;
+    ImFont *font = game_font();
+    if (font == NULL) font = ImGui::GetFont();
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    const float base = bottom - (float)snapshot.count * rowHeight - (float)(snapshot.count - 1) * rowGap;
+
+    dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
+                     ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
+    for (int i = 0; i < snapshot.count; ++i) {
+        const char *label = snapshot.labels[i];
+        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label).x;
+        const float width = fminf((float)gUiPresentW - 48.0f * u, fmaxf(142.0f * u, measured + 42.0f * u));
+        const float y = base + (float)i * (rowHeight + rowGap);
+        const ImVec2 a(left, y), b(left + width, y + rowHeight);
+        const bool selected = i == snapshot.cursor;
+        const ImU32 fill = selected ? IM_COL32(5, 8, 13, 238) : IM_COL32(3, 6, 11, 218);
+        const ImU32 edge = selected ? IM_COL32(244, 205, 54, 180) : IM_COL32(95, 151, 190, 82);
+        const ImU32 ink = selected ? IM_COL32(255, 224, 74, 255) : IM_COL32(218, 232, 244, 245);
+        dl->AddRectFilled(a, b, fill, 11.0f * u,
+                          ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
+        dl->AddRect(a, b, edge, 11.0f * u,
+                    ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight, 1.0f * u);
+        const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
+        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - textSize.y) * 0.5f);
+        dl->AddText(font, fontSize, textAt, ink, label);
+    }
+    dl->PopClipRect();
+}
+
 extern "C" void ModernHud_SetVictoryVisible(int visible) {
     sVictoryVisible.store(visible != 0 ? 1 : 0, std::memory_order_relaxed);
 }
@@ -1021,6 +1119,7 @@ static void victory_draw(void) {
 void ModernHud_Draw(void) {
     load();
     victory_draw();
+    duel_result_menu_draw();
     const int hudVisibility = Hud_GetModernVisibility();
     // A script HUD replacing gauges, timer, combo or team UI takes priority over the native Modern HUD.
     // Do not use Mods_HudActive(): unrelated Lua overlays may draw without replacing the HUD.
