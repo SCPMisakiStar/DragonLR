@@ -22,6 +22,8 @@ En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 5. El tiempo se reanuda cuando termina el audio de desactivación, tanto en el caso manual como en el automático.
 6. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
+Durante la congelación también se pausa la música general y se silencian los efectos del jugador 2. Al reanudar, si el luchador congelado había recibido un golpe antes de activar el tiempo detenido, se reproduce su última reacción de impacto registrada.
+
 La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
 ## Nota técnica
