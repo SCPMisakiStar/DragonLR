@@ -1023,7 +1023,7 @@ static void video_tab(PortVideo &v) {
                 Port_SettingsWrite();
                 sRestartNeeded = true;
             }
-            ImGui::SetItemTooltip("Rejects back-facing triangles only in opaque, depth-writing VU4 stage geometry. It does not affect fighters, HUD, particles or blended effects. Some two-sided stage surfaces may disappear; turn it off if that happens. Applies after restarting the game.");
+            ImGui::SetItemTooltip("Conservative stage-only mode: rejects back-facing triangles only in opaque VU4 triangle strips that test and write depth. Fighters, HUD, particles, shadows and blended effects are excluded. Vulkan and OpenGL use their respective front-face conventions. It still assumes the stage mesh is consistently wound; two-sided or inconsistently wound surfaces may disappear. Set BT3_BACKFACE_LOG=1 to log eligible pipeline requests (not GPU triangle counts). Restart required.");
         }
         {
             bool probe = Port_Setting("gpu_occlusion_probe", 0) != 0;
