@@ -33,8 +33,24 @@ static s32 sBtlTheWorldPollValid;
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
 
+static s32 sBtlTheWorldLastHitLine = -1;
+static s32 sBtlTheWorldLastHitKind = -1;
+static s32 sBtlTheWorldLastHitValid;
+
+extern void BtlCharSnd_PlayOwn(BtlMgrChr *chr, s32 id);
+
 s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
+}
+
+/* Called only by BtlHit_ApplyHit after the engine accepts a real damage-reaction voice. */
+void BtlTheWorld_RecordHitReaction(s32 player, s32 kind, s32 line) {
+    if (sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget &&
+        kind >= 0 && kind < 5 && line >= 0) {
+        sBtlTheWorldLastHitLine = line;
+        sBtlTheWorldLastHitKind = kind;
+        sBtlTheWorldLastHitValid = 1;
+    }
 }
 
 static void BtlTheWorld_Clear(void) {
@@ -46,7 +62,13 @@ static void BtlTheWorld_Clear(void) {
         target->freeze = 0;
         target->freezeNext = 0;
         target->freezeDelay = 0;
+        if (sBtlTheWorldLastHitValid) {
+            BtlCharSnd_PlayOwn(target, sBtlTheWorldLastHitLine);
+        }
     }
+    sBtlTheWorldLastHitLine = -1;
+    sBtlTheWorldLastHitKind = -1;
+    sBtlTheWorldLastHitValid = 0;
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
 }
