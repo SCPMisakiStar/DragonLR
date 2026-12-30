@@ -79,21 +79,27 @@ extern s32 BtlSide_GetSwitchTarget(s32 side);
 extern s32 BtlCtrl_IsSwitching(s32 side);
 extern s32 BtlCtrl_TestProgressFrameBit(void);
 
-/* Hide only the native technique announcement (notice id 8) when a HUD mod replaces it. */
 #ifdef PORT
 extern int Mods_HudHidden(void);
+extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces native HUD elements */
 #endif
+
+/* Hide only the native notices replaced by the corresponding Remaster UI. */
 static s32 Hud_DrawNativeNotice(void) {
 #ifdef PORT
-    if (gHudNotice != NULL && *((s32 *)((u8 *)gHudNotice + 0x10)) == 8 && (Mods_HudHidden() & 256) != 0) {
-        return 0;
+    if (gHudNotice != NULL) {
+        const s32 noticeId = *((s32 *)((u8 *)gHudNotice + 0x10));
+        if (noticeId == 8 && (Mods_HudHidden() & 256) != 0) {
+            return 0;
+        }
+        /* Notice 7 is the native defeat banner; replace it only in Remaster Duel battles. */
+        if (noticeId == 7 && Battle_GetMode() == 0 && Port_GameplayModern()) {
+            return 0;
+        }
     }
 #endif
     return 1;
 }
-#ifdef PORT
-extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces the native team overlay */
-#endif
 
 /* Gauge part (0x21C0E0..0x2224C8 and on). */
 extern void HudGauge_Init(HudNode **out, HudRes *res); /* init */
