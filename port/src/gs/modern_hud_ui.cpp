@@ -967,10 +967,8 @@ static const char *duel_result_visible_label(ImFont *font, const char *label) {
         } else {
             break;
         }
-        const ImFontGlyph *glyph = font->FindGlyph((ImWchar)cp);
-        /* FindGlyph returns the fallback glyph for missing codepoints. Compare the
-           returned codepoint to distinguish a real glyph from that fallback. */
-        if (glyph != NULL && glyph->Codepoint == (ImWchar)cp) break;
+        /* IsGlyphInFont checks the font's actual glyph set without accepting its fallback. */
+        if (font->IsGlyphInFont((ImWchar)cp)) break;
         p += bytes;
     }
     return (const char *)p;
