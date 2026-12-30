@@ -43,11 +43,12 @@ extern s32 BattleReplay_IsActive(void);
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
 
-/* PauseMenu_Update records which menu is being processed before the draw pass.
-   Use that authoritative state instead of relying on the menu-tree pointer during
-   recursive drawing, where the active child can differ from the root. */
+/* The root pointer remains the Duel result tree while BtlMenu_Draw recursively visits
+   an open child. Identify the result menu from that stable root, not gPauseMenuWhich,
+   which is mutable update state and may no longer describe the tree being rendered. */
 static s32 BtlMenu_IsModernDuelResult(void) {
-    return gPauseMenuWhich == 1 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern();
+    return gBtlMenu != NULL && gBtlMenu->top == &gPauseMenuResultVersus &&
+           Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern();
 }
 #endif
 
