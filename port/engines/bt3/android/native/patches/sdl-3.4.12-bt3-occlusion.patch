@@ -193,7 +193,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +    renderer->bt3OccReports = 0;
-+    fprintf(stderr, "bt3-vk-occlusion: probe %s\\n", renderer->bt3OccOn ? "enabled" : "disabled");
++    fprintf(stderr, "bt3-vk-occlusion: probe %s\n", renderer->bt3OccOn ? "enabled" : "disabled");
 @@ -13300,1 +13300,2 @@
      renderer->windowLock = SDL_CreateMutex();
 +    renderer->bt3OccResultLock = SDL_CreateMutex();
