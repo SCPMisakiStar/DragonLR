@@ -50,6 +50,8 @@ extern int Port_Setting(const char *name, int def);
 #ifdef PORT
 extern int GsGpu_OcclusionProbeEnabled(void);
 extern int GsGpu_OcclusionProbeShouldSample(u32 cellToken);
+extern void *Port_LowAlloc(size_t size);
+extern void Port_LowFree(void *addr);
 #endif
 
 extern BtlStageM *gBtlStage;
@@ -254,7 +256,7 @@ static f32 sStgOccSize;
 
 /* Release cached stage pointers before the stage allocation is replaced or freed. */
 void StgModel_OccRegistryClear(void) {
-    free(sStgOccEntries);
+    Port_LowFree(sStgOccEntries);
     sStgOccEntries = NULL;
     sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
     sStgOccVisSize = 0;
@@ -337,7 +339,8 @@ static void stgm_occ_registry_build(void) {
     if ((size_t)visSize > SIZE_MAX / sizeof(*sStgOccEntries)) {
         return;
     }
-    sStgOccEntries = (StgMOccEntry *)calloc(visSize, sizeof(*sStgOccEntries));
+    /* Game pointers are 32-bit on Android; libc calloc may return an address above 4 GB. */
+    sStgOccEntries = (StgMOccEntry *)Port_LowAlloc((size_t)visSize * sizeof(*sStgOccEntries));
     if (sStgOccEntries == NULL) {
         return;
     }
