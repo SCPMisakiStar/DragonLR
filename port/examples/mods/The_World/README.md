@@ -22,7 +22,7 @@ En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 5. El tiempo se reanuda cuando termina el audio de desactivación, tanto en el caso manual como en el automático.
 6. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
-Durante la congelación también se pausa la música general y se silencian los efectos del jugador 2. Al reanudar, si el luchador congelado había recibido un golpe antes de activar el tiempo detenido, se vuelve a solicitar el tipo de reacción de daño correspondiente al último golpe; no se reutiliza una voz de ataque.
+Durante la congelación también se pausa la música general y se silencian los efectos del jugador 2. Al reanudar, se vuelve a solicitar la reacción correspondiente al último golpe recibido por el luchador congelado, tanto si ocurrió antes de activar Za Warudo como durante el tiempo detenido. Se registra el tipo de reacción del daño, incluso si la voz original estaba silenciada o en enfriamiento; no se reutiliza una voz de ataque. Los golpes absorbidos por armadura se registran como reacción básica.
 
 La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
