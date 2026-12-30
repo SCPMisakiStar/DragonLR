@@ -37,7 +37,7 @@
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
-extern "C" void ModernHud_SetVictoryVisible(int visible);
+extern "C" void ModernHud_SetResultVisible(int result);
 extern "C" unsigned PortPanels_ReadFailures(void);
 extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" int Mods_HudHidden(void); // gs/mods.c: script HUD pieces being replaced this blank
@@ -861,7 +861,7 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 }
 
 
-static std::atomic<int> sVictoryVisible{0};
+static std::atomic<int> sResultVisible{0};
 
 namespace {
 struct DuelResultMenuSnapshot {
@@ -874,8 +874,8 @@ static std::mutex sDuelResultMenuMutex;
 static DuelResultMenuSnapshot sDuelResultMenu = {};
 
 static bool duel_result_menu_active(void) {
-    /* The result menu is subordinate to the Win composition: never activate or draw it alone. */
-    if (sVictoryVisible.load(std::memory_order_relaxed) == 0) return false;
+    /* The result menu is subordinate to the active Win/Lose composition. */
+    if (sResultVisible.load(std::memory_order_relaxed) == 0) return false;
     std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
     return sDuelResultMenu.visible != 0 && sDuelResultMenu.count > 0;
 }
@@ -1038,15 +1038,16 @@ static void duel_result_menu_draw(void) {
     dl->PopClipRect();
 }
 
-extern "C" void ModernHud_SetVictoryVisible(int visible) {
-    sVictoryVisible.store(visible != 0 ? 1 : 0, std::memory_order_relaxed);
+extern "C" void ModernHud_SetResultVisible(int visible) {
+    sResultVisible.store(visible != 0 ? 1 : 0, std::memory_order_relaxed);
 }
 
-/* The victory card is one anchored composition: dark textured plate, cyan beam and the Win lettering. */
-static bool victory_draw(void) {
+/* Shared result composition: identical atmosphere and timing for Win and Lose; only the word changes. */
+static bool result_draw(void) {
     static bool wasVisible = false;
     static double shownAt = 0.0;
-    const bool visible = sVictoryVisible.load(std::memory_order_relaxed) != 0 && Port_GameplayModern() != 0;
+    const int result = sResultVisible.load(std::memory_order_relaxed);
+    const bool visible = result != 0 && Port_GameplayModern() != 0;
     if (!visible || gUiPresentW <= 0 || gUiPresentH <= 0) {
         wasVisible = false;
         return false;
@@ -1169,19 +1170,20 @@ static bool victory_draw(void) {
     if (font == NULL) {
         font = ImGui::GetFont();
     }
-    const char *word = "Win";
+    const char *word = result == 2 ? "Lose" : "Win";
+    const int letterCount = result == 2 ? 4 : 3;
     const float fontSize = 150.0f * u;
     const float letterGap = 12.0f * u;
-    float glyphWidths[3] = { 0.0f, 0.0f, 0.0f };
-    float wordWidth = letterGap * 2.0f;
-    for (int i = 0; i < 3; ++i) {
+    float glyphWidths[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    float wordWidth = letterGap * (float)(letterCount - 1);
+    for (int i = 0; i < letterCount; ++i) {
         char glyph[2] = { word[i], '\0' };
         glyphWidths[i] = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, glyph).x;
         wordWidth += glyphWidths[i];
     }
     const ImVec2 at(right - 28.0f * u - wordWidth, top - 38.0f * u);
     float glyphX = at.x;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < letterCount; ++i) {
         char glyph[2] = { word[i], '\0' };
         const ImVec2 glyphAt(glyphX, at.y);
         /* Thin luminous cyan outline with a restrained blue outer glow. */
@@ -1212,7 +1214,7 @@ static bool victory_draw(void) {
 void ModernHud_Draw(void) {
     load();
     /* The post-battle Duel options are drawn only after the Win composition was actually drawn this frame. */
-    if (victory_draw()) {
+    if (result_draw()) {
         duel_result_menu_draw();
     }
     const int hudVisibility = Hud_GetModernVisibility();
