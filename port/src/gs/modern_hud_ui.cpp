@@ -941,6 +941,7 @@ static void duel_result_menu_draw(void) {
     const float fontSize = 21.0f * u;
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
+    if (font == NULL) return;
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float base = bottom - (float)snapshot.count * rowHeight - (float)(snapshot.count - 1) * rowGap;
 
