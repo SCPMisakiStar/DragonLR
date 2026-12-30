@@ -609,6 +609,9 @@ void BtlMenu_SetActive(void) {
 
 /* Marks the menu as hidden. */
 void BtlMenu_ClearActive(void) {
+#ifdef PORT
+    ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+#endif
     gBtlMenu->active = 0;
 }
 
@@ -642,6 +645,10 @@ void BtlMenu_DrawAll(void) {
         BtlMenu_Draw(&pkt, gBtlMenu->top);
         BtlMenu_EndDraw(&pkt);
         Font_Flush(first);
+    } else {
+#ifdef PORT
+        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+#endif
     }
 }
 
