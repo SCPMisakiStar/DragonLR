@@ -140,7 +140,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10765,53 @@
+@@ -10693,3 +10765,51 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -151,8 +151,6 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
 +            Uint32 visibleCells = 0, zeroSampleCells = 0;
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
-+                fprintf(stderr, "bt3-vk-occlusion-result: token=%u query=%u issued_frame=%u samples=%llu\\n",
-+                        commandBuffer->bt3OccCellTokens[i], i, commandBuffer->bt3OccIssueFrames[i],
 +                        (unsigned long long)samples[i]);
 +            }
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
