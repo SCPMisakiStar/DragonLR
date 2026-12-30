@@ -13,6 +13,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
 +    Uint32 bt3OccIssueFrames[BT3_OCCLUSION_QUERIES];
++    Uint32 bt3FrameId;
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
 @@ -1172 +1177,4 @@
@@ -47,6 +48,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccCurrent = commandBuffer->bt3OccNext++;
 +    commandBuffer->bt3OccCellTokens[commandBuffer->bt3OccCurrent] = cellToken;
 +    commandBuffer->bt3OccIssueFrames[commandBuffer->bt3OccCurrent] = frameId;
++    commandBuffer->bt3FrameId = frameId;
 +    renderer->vkCmdBeginQuery(commandBuffer->commandBuffer, commandBuffer->bt3OccPool, commandBuffer->bt3OccCurrent, 0);
 +    commandBuffer->bt3OccActive = true;
 +    return true;
