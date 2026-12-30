@@ -134,7 +134,7 @@ void setup_diagnostics(const char* path) {
 #endif
 
 // Entry point for SDLActivity (SDL3 dlopens this library and calls the named function on its "SDL main" thread).
-// argv: [0]=program, [1]=EBOOT (decrypted ELF), [2]=game directory, [3]=recomp.txt, [4]=psp_nids.json, [5]=log file, [6..8]=display/touch settings.
+// argv: [0]=program, [1]=EBOOT, [2]=game dir, [3]=recomp.txt, [4]=psp_nids.json, [5]=log, [6..8]=display/touch, [9]=music, [10]=JIT, [11]=GPU presenter.
 extern "C" __attribute__((visibility("default")))
 int ttt_sdl_main(int argc, char** argv) {
 #if defined(__ANDROID__)
@@ -156,6 +156,7 @@ int ttt_sdl_main(int argc, char** argv) {
         if (!lp.empty()) setenv("TTT_AJUSTES_FILE", (lp + "/ttt_ajustes.cfg").c_str(), 1);
     }
     if (argc > 10 && argv[10] && *argv[10] == '1') setenv("TTT_JIT", "1", 1);   // experimental MIPS->ARM64 JIT (launcher setting)
+    if (argc > 11 && argv[11] && *argv[11]) setenv("TTT_GPU_API", argv[11], 1);   // gl (default) or vulkan presenter
     const int rc = ttt_android_run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : nullptr, argc > 4 ? argv[4] : nullptr);
 #if defined(__ANDROID__)
     snprintf(line, sizeof(line), "[TTTRecomp] el motor termino con codigo %d%s\n", rc,
