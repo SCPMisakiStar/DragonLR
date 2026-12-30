@@ -14,6 +14,9 @@
 #include "../../android/gles_presenter.h"
 #include "../../android/touch_controls.h"
 #include "../../android/touch_overlay_gl.h"
+#ifdef TTT_VK_PRESENT
+#include "../../android/vk_present.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #endif
@@ -1434,6 +1437,10 @@ double psp_window_clock() {
 namespace {
 static SDL_Window* android_window = nullptr;
 static SDL_GLContext android_gl = nullptr;
+#ifdef TTT_VK_PRESENT
+static TttVk* android_vk = nullptr;   // TTT_GFX_API=vulkan: the frame, touch controls and OSK panel are presented through Vulkan
+static int android_scale_fill = 1;
+#endif
 static TttGlesPresenter android_presenter{};
 static std::vector<uint8_t> android_rgba;
 static SDL_Gamepad* android_gamepad = nullptr;
@@ -1608,9 +1615,9 @@ static void android_osk_text_draw(int w, int h, int x, int y, const char* text,
         if (x > w - 8*scale) break;
     }
 }
-static void android_osk_draw() {
-    if (!android_osk_active || !android_osk_program || !android_osk_texture ||
-        !android_osk_vao || android_view_w <= 0 || android_view_h <= 0) return;
+// Paints the OSK panel into android_osk_pixels (RGBA8, view size). Shared by the GLES and Vulkan presenters.
+static bool android_osk_paint() {
+    if (!android_osk_active || android_view_w <= 0 || android_view_h <= 0) return false;
     const int w=android_view_w, h=android_view_h;
     android_osk_pixels.assign((size_t)w*h*4, 0);
     const int scale=std::max(1,std::min(w/360,h/220));
@@ -1639,7 +1646,12 @@ static void android_osk_draw() {
     android_osk_text_draw(w,h,x+pad+5*scale,by+6*scale,"ENTER CONFIRM",scale,255,255,255);
     android_osk_text_draw(w,h,x+pw/2+5*scale,by+6*scale,"ESC CANCEL",scale,255,255,255);
     android_osk_text_draw(w,h,x+pad,y+ph-7*scale,"TYPE WITH THE ANDROID KEYBOARD",scale,170,193,218);
-
+    return true;
+}
+static void android_osk_draw() {
+    if (!android_osk_program || !android_osk_texture || !android_osk_vao) return;
+    if (!android_osk_paint()) return;
+    const int w=android_view_w, h=android_view_h;
     glViewport(0,0,w,h); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(android_osk_program); glActiveTexture(GL_TEXTURE0);
@@ -1746,7 +1758,12 @@ static void android_poll_events() {
 }
 
 static void android_present_frame() {
-    if (!android_window || !android_gl || !android_frame_ready) return;
+#ifdef TTT_VK_PRESENT
+    const bool vk_mode = android_vk != nullptr;
+#else
+    const bool vk_mode = false;
+#endif
+    if (!android_window || !(android_gl || vk_mode) || !android_frame_ready) return;
     android_frame_ready = false;
     const size_t count = (size_t)lien_w * (size_t)lien_h;
     android_rgba.resize(count * 4);
@@ -1760,6 +1777,21 @@ static void android_present_frame() {
         android_rgba[i * 4 + 3] = 0xff;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+#ifdef TTT_VK_PRESENT
+    if (vk_mode) {
+        TttVkFrame fr;
+        fr.rgba = android_rgba.data(); fr.sw = lien_w; fr.sh = lien_h;
+        fr.view_w = android_view_w; fr.view_h = android_view_h; fr.scale_mode = android_scale_fill;
+        if (android_overlay_ok && android_touch_alpha > 0 && !android_gamepad) {
+            android_prims.clear();
+            android_touch.primitives(&android_prims);
+            fr.prims = android_prims.data(); fr.prim_count = (int)android_prims.size();
+            fr.opacity = (float)android_touch_alpha / 100.0f;
+        }
+        if (android_osk_paint()) { fr.panel = android_osk_pixels.data(); fr.panel_w = android_view_w; fr.panel_h = android_view_h; }
+        ttt_vk_present(android_vk, &fr);
+    } else
+#endif
     if (ttt_gles_presenter_draw(&android_presenter, android_rgba.data(),
                                 lien_w, lien_h, android_view_w, android_view_h)) {
         if (android_overlay_ok && android_touch_alpha > 0 && !android_gamepad) {
@@ -1802,6 +1834,22 @@ bool psp_window_init(int esc) {
         return false;
     }
     android_sdl_initialized = true;
+    bool vk_ok = false;
+#ifdef TTT_VK_PRESENT
+    {   // TTT_GFX_API=vulkan: present through Vulkan; any failure falls back to GLES below
+        const char* api = getenv("TTT_GFX_API");
+        if (api && strcmp(api, "vulkan") == 0) {
+            android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
+                                              SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+            if (android_window) {
+                android_vk = ttt_vk_create(android_window);
+                if (android_vk) vk_ok = true;
+                else { SDL_DestroyWindow(android_window); android_window = nullptr; }
+            } else fprintf(stderr, "TTT Android: ventana Vulkan no disponible (%s), se usa GLES\n", SDL_GetError());
+        }
+    }
+#endif
+    if (!vk_ok) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -1809,11 +1857,13 @@ bool psp_window_init(int esc) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
                                       SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    }
     if (!android_window) {
         fprintf(stderr, "TTT Android: SDL window failed: %s\n", SDL_GetError());
         psp_window_shutdown();
         return false;
     }
+    if (!vk_ok) {
     android_gl = SDL_GL_CreateContext(android_window);
     if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) {
         fprintf(stderr, "TTT Android: GLES context failed: %s\n", SDL_GetError());
@@ -1825,14 +1875,23 @@ bool psp_window_init(int esc) {
         psp_window_shutdown();
         return false;
     }
+    }
     {
         const char* mode = getenv("TTT_SCALE_MODE");
-        android_presenter.scale_mode = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;   // default: fill the whole screen
+        const int fill = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;   // default: fill the whole screen
+        android_presenter.scale_mode = fill;
+#ifdef TTT_VK_PRESENT
+        android_scale_fill = fill;
+#endif
     }
+    if (vk_ok) android_overlay_ok = true;   // the Vulkan presenter draws the touch controls itself
+    else {
     android_overlay_ok = ttt_touch_overlay_init(&android_overlay);
     if (!android_overlay_ok) fprintf(stderr, "TTT Android: los controles tactiles no se pueden dibujar (shader)\n");
     if (!android_osk_gl_init()) fprintf(stderr, "TTT Android: no se pudo inicializar el panel visual OSK GLES\n");
+    }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    fprintf(stderr, "TTT Android: API grafica %s\n", vk_ok ? "Vulkan" : "GLES");
     fprintf(stderr, "TTT Android: ventana %dx%d, pantalla %s, controles tactiles %s (opacidad %d%%, escala %d%%)\n", android_view_w, android_view_h,
             android_presenter.scale_mode ? "estirada (llena)" : "proporcional", android_touch_alpha > 0 ? "activados" : "desactivados",
             android_touch_alpha, android_touch_scale);
@@ -1867,6 +1926,9 @@ void psp_window_shutdown() {
     SDL_RemoveEventWatch(android_lifecycle_watch, nullptr);
     watchdog_pause.store(0);
     if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
+#ifdef TTT_VK_PRESENT
+    if (android_vk) { ttt_vk_report(android_vk); ttt_vk_destroy(android_vk); android_vk = nullptr; android_overlay_ok = false; }
+#endif
     if (android_overlay_ok) { ttt_touch_overlay_destroy(&android_overlay); android_overlay_ok = false; }
     android_osk_gl_destroy();
     ttt_gles_presenter_destroy(&android_presenter);

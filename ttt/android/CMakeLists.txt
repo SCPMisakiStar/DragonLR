@@ -48,6 +48,36 @@ add_library(tttrecomp_android SHARED
     android_stb_image.cpp
 )
 target_include_directories(tttrecomp_android PUBLIC ../runtime .)
+
+# Optional Vulkan presenter (TTT_GFX_API=vulkan at run time; GLES stays the default and the fallback).
+# SPIR-V is built with the NDK's glslc; without it the Vulkan code is simply not compiled in.
+set(_TTT_NDK_HINTS)
+foreach(_r ${CMAKE_ANDROID_NDK} $ENV{ANDROID_NDK} $ENV{ANDROID_NDK_HOME} ${ANDROID_NDK})
+    if(_r)
+        list(APPEND _TTT_NDK_HINTS ${_r}/shader-tools/linux-x86_64 ${_r}/shader-tools/darwin-x86_64 ${_r}/shader-tools/windows-x86_64)
+    endif()
+endforeach()
+find_program(TTT_GLSLC glslc HINTS ${_TTT_NDK_HINTS})
+if(TTT_GLSLC)
+    set(_TTT_SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+    file(MAKE_DIRECTORY ${_TTT_SHADER_OUT})
+    set(_TTT_SPV_INC)
+    foreach(_s blit.vert blit.frag touch.vert touch.frag)
+        add_custom_command(
+            OUTPUT ${_TTT_SHADER_OUT}/${_s}.inc
+            COMMAND ${TTT_GLSLC} -mfmt=c -o ${_TTT_SHADER_OUT}/${_s}.inc ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_s}
+            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_s}
+            COMMENT "glslc ${_s}")
+        list(APPEND _TTT_SPV_INC ${_TTT_SHADER_OUT}/${_s}.inc)
+    endforeach()
+    target_sources(tttrecomp_android PRIVATE vk_present.cpp ${_TTT_SPV_INC})
+    set_source_files_properties(vk_present.cpp PROPERTIES OBJECT_DEPENDS "${_TTT_SPV_INC}")
+    target_include_directories(tttrecomp_android PRIVATE ${_TTT_SHADER_OUT})
+    target_compile_definitions(tttrecomp_android PRIVATE TTT_VK_PRESENT=1)
+    message(STATUS "TTT: presentador Vulkan activado (glslc: ${TTT_GLSLC})")
+else()
+    message(WARNING "TTT: glslc no encontrado, el presentador Vulkan no se compila (se usa GLES)")
+endif()
 target_compile_features(tttrecomp_android PUBLIC cxx_std_17)
 target_link_libraries(tttrecomp_android PRIVATE GLESv3 SDL3::SDL3-shared android log)
 target_compile_options(tttrecomp_android PRIVATE -fPIC -fvisibility=hidden -ffp-contract=off -Wall -Wextra)
