@@ -8,6 +8,19 @@ if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "TTTRecomp Android currently supports arm64-v8a only.")
 endif()
 
+# SDL3: by default the pinned release is fetched and built here (stand-alone engine package). The DragonLR APK instead builds
+# the engine inside its own build (port/android/build.sh) and passes -DTTT_SDL3_PREFIX=<install prefix of the APK's SDL3>, so
+# libtttrecomp.so links against the very libSDL3.so that ships in the APK and no second SDL is built.
+if(TTT_SDL3_PREFIX)
+    if(NOT EXISTS "${TTT_SDL3_PREFIX}/lib/libSDL3.so" OR NOT EXISTS "${TTT_SDL3_PREFIX}/include/SDL3/SDL.h")
+        message(FATAL_ERROR "TTT_SDL3_PREFIX=${TTT_SDL3_PREFIX} has no lib/libSDL3.so or include/SDL3/SDL.h")
+    endif()
+    add_library(SDL3::SDL3-shared SHARED IMPORTED)
+    set_target_properties(SDL3::SDL3-shared PROPERTIES
+        IMPORTED_LOCATION "${TTT_SDL3_PREFIX}/lib/libSDL3.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${TTT_SDL3_PREFIX}/include")
+    message(STATUS "TTT: usando el SDL3 del APK en ${TTT_SDL3_PREFIX}")
+else()
 include(FetchContent)
 set(SDL_SHARED ON CACHE BOOL "" FORCE)
 set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -23,6 +36,7 @@ FetchContent_Declare(SDL3
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(SDL3)
+endif()
 
 # Android loads a shared object; a static archive cannot be opened by System.loadLibrary.
 add_library(tttrecomp_android SHARED
