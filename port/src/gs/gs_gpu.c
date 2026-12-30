@@ -36,9 +36,11 @@ extern int Port_AspectMilli(void);
 #if defined(__ANDROID__)
 extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t cellToken, uint32_t frameId);
 extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
+extern bool SDL_BT3_PollGPUOcclusionResult(SDL_GPUDevice *device, uint32_t *cellToken, uint32_t *issueFrame, bool *visible);
 #else
 #define SDL_BT3_BeginGPUOcclusionQuery(pass, cellToken, frameId) (false)
 #define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
+#define SDL_BT3_PollGPUOcclusionResult(device, cellToken, issueFrame, visible) (false)
 #endif
 
 /* CPU scratch for pass merging; released by Android transient-memory trim. */
@@ -49,6 +51,20 @@ static uint32_t sPassMergeCapacity;
 
 static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
 static SDL_GPUDevice *sDev;
+
+/* Consume only results whose GPU command buffer has completed. The shared cache keeps
+   their cell identity and issue/completion frames; no draw is culled from these samples yet. */
+static void vk_occlusion_results_poll(void) {
+    uint32_t cellToken, issueFrame;
+    bool visible;
+    while (sDev != NULL && SDL_BT3_PollGPUOcclusionResult(sDev, &cellToken, &issueFrame, &visible)) {
+        GsGpu_OcclusionResultStore(cellToken, issueFrame, gGsFrame, visible);
+        if (getenv("BT3_OCCLUSION_RESULT_LOG") != NULL) {
+            fprintf(stderr, "gpu-vk-occlusion-result: token=%u issued_frame=%u completed_frame=%u age=%u visible=%d\n",
+                    cellToken, issueFrame, gGsFrame, gGsFrame - issueFrame, visible ? 1 : 0);
+        }
+    }
+}
 static int sWindowClaimed;
 /* The present thread submits a command buffer while the render thread acquires and begins others from the same pools;
    the Vulkan spec wants a pool externally synchronised there. Mali tolerates it; the Adreno driver crashed in it
@@ -2799,6 +2815,7 @@ static void vk_frame_end(void) {
     /* Recover a failed overlay setup before acquiring this frame's GPU command buffer. */
     (void)Ui_RetryInit();
     sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
+    vk_occlusion_results_poll();
     probe_ask("at the next frame's start");
     fx_frame();
     pipelines_save_pending();
