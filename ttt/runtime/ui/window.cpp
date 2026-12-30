@@ -1613,8 +1613,7 @@ static void android_osk_text_draw(int w, int h, int x, int y, const char* text,
     }
 }
 static void android_osk_draw() {
-    if (!android_osk_active || !android_osk_program || !android_osk_texture ||
-        !android_osk_vao || android_view_w <= 0 || android_view_h <= 0) return;
+    if (!android_osk_active || android_view_w <= 0 || android_view_h <= 0) return;
     const int w=android_view_w, h=android_view_h;
     android_osk_pixels.assign((size_t)w*h*4, 0);
     const int scale=std::max(1,std::min(w/360,h/220));
@@ -1644,6 +1643,21 @@ static void android_osk_draw() {
     android_osk_text_draw(w,h,x+pw/2+5*scale,by+6*scale,"ESC CANCEL",scale,255,255,255);
     android_osk_text_draw(w,h,x+pad,y+ph-7*scale,"TYPE WITH THE ANDROID KEYBOARD",scale,170,193,218);
 
+    if (android_use_vulkan) {
+        for (int py=0; py<lien_h; ++py) {
+            const int vy=std::min(h-1,(int)((int64_t)py*h/lien_h));
+            for (int px=0; px<lien_w; ++px) {
+                const int vx=std::min(w-1,(int)((int64_t)px*w/lien_w));
+                const size_t si=((size_t)vy*w+vx)*4, di=((size_t)py*lien_w+px)*4;
+                const float alpha=(float)android_osk_pixels[si+3]/255.0f;
+                if (alpha<=0.0f) continue;
+                const float inv=1.0f-alpha;
+                for (int c=0;c<3;++c) android_rgba[di+c]=(uint8_t)std::clamp((int)(android_osk_pixels[si+c]*alpha+android_rgba[di+c]*inv),0,255);
+            }
+        }
+        return;
+    }
+    if (!android_osk_program || !android_osk_texture || !android_osk_vao) return;
     glViewport(0,0,w,h); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(android_osk_program); glActiveTexture(GL_TEXTURE0);
@@ -1828,7 +1842,7 @@ static void android_present_frame() {
         android_rgba[i * 4 + 3] = 0xff;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
-    if (android_use_vulkan) android_vk_touch_overlay();
+    if (android_use_vulkan) { android_vk_touch_overlay(); android_osk_draw(); }
     if (android_use_vulkan && android_vk_presenter.suspended) {
         ttt_vulkan_presenter_destroy(&android_vk_presenter);
         if (!ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
