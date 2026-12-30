@@ -1903,6 +1903,8 @@ bool psp_window_init(int esc) {
             SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (android_window && ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
             android_use_vulkan = true;
+            const char* mode = getenv("TTT_SCALE_MODE");
+            android_vk_presenter.scale_mode = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;
             fprintf(stderr, "TTT Android: backend Vulkan activo (rasterizador GE sigue siendo software)\n");
         } else {
             fprintf(stderr, "TTT Android: Vulkan no pudo inicializarse; fallback a GLES: %s\n", SDL_GetError());
