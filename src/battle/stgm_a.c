@@ -337,6 +337,10 @@ static void stgm_occ_registry_build(void) {
     }
     mats = mdl->grp[STGM_GRP_MAIN].mats;
     for (i = 0; i < mdl->grp[STGM_GRP_MAIN].count; i++) {
+        /* A non-empty material without its mesh array means the stage data is incomplete. */
+        if (mats[i].count != 0 && mats[i].meshes == NULL) {
+            return;
+        }
         if (SIZE_MAX - count < mats[i].count) {
             return;
         }
