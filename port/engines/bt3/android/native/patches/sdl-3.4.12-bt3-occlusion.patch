@@ -4,7 +4,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 
 --- a/src/gpu/vulkan/SDL_gpu_vulkan.c
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
-@@ -942,1 +942,2 @@
+@@ -942 +942,2 @@
 +#define BT3_OCCLUSION_QUERIES 64
  typedef struct VulkanCommandBuffer
 @@ -1089,2 +1090,6 @@
@@ -14,7 +14,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccCellTokens[BT3_OCCLUSION_QUERIES];
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1172,1 +1177,4 @@
+@@ -1172 +1177,4 @@
      VkQueue unifiedQueue;
 +    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
@@ -27,7 +27,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +            commandBuffer->bt3OccPool = VK_NULL_HANDLE;
 +        }
          SDL_free(commandBuffer->presentDatas);
-@@ -8273,1 +8285,42 @@
+@@ -8273 +8285,42 @@
 +SDL_DECLSPEC bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, Uint32 cellToken)
 +{
 +    RenderPass *renderPass = (RenderPass *)pass;
@@ -70,10 +70,10 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +}
 +
  static void VULKAN_EndRenderPass(
-@@ -9471,1 +9480,2 @@
+@@ -9471 +9480,2 @@
      commandBuffer->inFlightFence = VK_NULL_HANDLE;
 +    commandBuffer->bt3OccPool = VK_NULL_HANDLE;
-@@ -9545,2 +9598,16 @@
+@@ -9545,2 +9598,17 @@
      commandBuffer->bt3Frame = false;
 +    commandBuffer->bt3OccCount = commandBuffer->bt3OccNext = commandBuffer->bt3OccCurrent = 0;
 +    commandBuffer->bt3OccActive = false;
@@ -104,7 +104,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
  
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10693,3 +10765,37 @@
+@@ -10693,3 +10765,38 @@
      commandBuffer->bt3Frame = false;
  
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
@@ -154,7 +154,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
 +    }
  
-@@ -13109,1 +13218,6 @@
+@@ -13109 +13218,6 @@
      BT3_LogInit(renderer); // BT3
 +    renderer->bt3OccOn = renderer->bt3OccSupported && SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
