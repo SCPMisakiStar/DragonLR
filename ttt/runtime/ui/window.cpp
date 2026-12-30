@@ -1679,6 +1679,7 @@ static void android_poll_events() {
             case SDL_EVENT_WINDOW_RESIZED:
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+                if (android_use_vulkan) android_vk_presenter.suspended = true;
                 break;
             case SDL_EVENT_FINGER_DOWN:
                 android_touch.down(android_finger_key(event.tfinger), event.tfinger.x * (float)android_view_w,
@@ -1764,6 +1765,13 @@ static void android_present_frame() {
         android_rgba[i * 4 + 3] = 0xff;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    if (android_use_vulkan && android_vk_presenter.suspended) {
+        ttt_vulkan_presenter_destroy(&android_vk_presenter);
+        if (!ttt_vulkan_presenter_init(&android_vk_presenter, android_window)) {
+            fprintf(stderr, "TTT Android: no se pudo recrear el swapchain Vulkan; se detiene la presentacion\n");
+            return;
+        }
+    }
     const bool presented = android_use_vulkan
         ? ttt_vulkan_presenter_draw(&android_vk_presenter, android_rgba.data(), lien_w, lien_h)
         : ttt_gles_presenter_draw(&android_presenter, android_rgba.data(), lien_w, lien_h, android_view_w, android_view_h);
