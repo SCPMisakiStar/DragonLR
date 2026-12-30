@@ -54,9 +54,13 @@ s32 BtlTheWorld_IsTarget(s32 player) {
 /* Called by BtlHit_ApplyHit for a real damage reaction, independently of voice cooldown. */
 void BtlTheWorld_RecordHitReaction(s32 player, s32 kind) {
     if (player >= 0 && player < 2 && kind >= 0 && kind < 5) {
-        /* Keep the latest real damage-reaction kind, even if its voice is on cooldown. */
+        /* Keep the latest real damage reaction, including hits delivered during stopped time. */
         sBtlTheWorldLastHitKind[player] = kind;
         sBtlTheWorldLastHitValid[player] = 1;
+        if (sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget) {
+            sBtlTheWorldFreezeHitKind = kind;
+            sBtlTheWorldFreezeHitValid = 1;
+        }
     }
 }
 
