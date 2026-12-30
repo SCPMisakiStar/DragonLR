@@ -4951,11 +4951,17 @@ typedef struct {
 static GsOcclusionResultSlot sOcclusionResults[GS_OCCLUSION_RESULT_SLOTS];
 static unsigned sOcclusionResultNext;
 static pthread_mutex_t sOcclusionResultLock = PTHREAD_MUTEX_INITIALIZER;
+/* Results issued before this frame belong to the previous stage and must never enter the cache. */
+static uint32_t sOcclusionSceneFirstFrame;
 
 void GsGpu_OcclusionResultStore(uint32_t cell_token, uint32_t issue_frame, uint32_t completed_frame, uint32_t view_id, int visible) {
     unsigned i, slot = GS_OCCLUSION_RESULT_SLOTS;
     if (cell_token == 0) return;
     pthread_mutex_lock(&sOcclusionResultLock);
+    if ((int32_t)(issue_frame - sOcclusionSceneFirstFrame) < 0) {
+        pthread_mutex_unlock(&sOcclusionResultLock);
+        return;
+    }
     for (i = 0; i < GS_OCCLUSION_RESULT_SLOTS; i++) {
         GsOcclusionResultSlot *entry = &sOcclusionResults[i];
         if (entry->valid && entry->cell_token == cell_token && entry->issue_frame == issue_frame && entry->view_id == view_id) {
@@ -5006,6 +5012,14 @@ int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t view_id, uint32_t cu
     }
     pthread_mutex_unlock(&sOcclusionResultLock);
     return best != GS_OCCLUSION_RESULT_SLOTS;
+}
+
+void GsGpu_OcclusionSceneBegin(uint32_t first_frame) {
+    pthread_mutex_lock(&sOcclusionResultLock);
+    sOcclusionSceneFirstFrame = first_frame;
+    memset(sOcclusionResults, 0, sizeof(sOcclusionResults));
+    sOcclusionResultNext = 0;
+    pthread_mutex_unlock(&sOcclusionResultLock);
 }
 
 void GsGpu_OcclusionResultsClear(void) {
