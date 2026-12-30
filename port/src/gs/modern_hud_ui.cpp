@@ -945,8 +945,8 @@ static void duel_result_menu_draw(void) {
                     ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight, 1.0f * u);
 
         /* ImGui owns the complete visual row: native menu state still supplies the label and selection. */
-        const ImVec2 measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
-        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - measured.y) * 0.5f);
+        const ImVec2 measuredSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
+        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - measuredSize.y) * 0.5f);
         const ImU32 textColor = i == snapshot.cursor
             ? IM_COL32(244, 255, 63, 255)
             : IM_COL32(137, 195, 229, 255);
