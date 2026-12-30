@@ -35,6 +35,9 @@ if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
         exit 1
     fi
     tar -xzf port/build/android/sdl.tar.gz -C port/build/android
+    # Validate both patches against the pristine SDL tree before changing it; never allow fuzz.
+    patch --dry-run -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
+    patch --dry-run -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_OCCLUSION_PATCH"
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_OCCLUSION_PATCH"
     cmake -S "$SDL_SRC" -B port/build/android/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
