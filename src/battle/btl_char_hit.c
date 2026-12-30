@@ -60,7 +60,7 @@ extern s32 BtlChar_FrameMod(s32 n);                              /* frame counte
 extern u32 BtlChar_Rand(void);
 extern void BtlChar_PlayVoice(HitChr *chr, s32 kind);
 #ifdef PORT
-extern void BtlTheWorld_RecordHitReaction(s32 player, s32 kind, s32 line);
+extern void BtlTheWorld_RecordHitReaction(s32 player, s32 kind);
 #endif
 extern void BtlChar_Vibrate(HitChr *chr, f32 power, f32 seconds);
 extern void BtlChar_AddStageTimer(f32 seconds);
