@@ -735,82 +735,197 @@ public class LauncherActivity extends Activity {
     /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
     private void showTenkaichiTagTeamBetaMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
-        addMenuOption(currentMenuColumn, "Motor TTTRecomp", true);
-        addMenuOption(currentMenuColumn, "Archivos del juego", true);
-        addMenuOption(currentMenuColumn, "Ajustes de TTT", true);
-        addMenuOption(currentMenuColumn, "Registros de TTT", true);
+        addMenuOption(currentMenuColumn, "Comenzar", true);
+        addMenuOption(currentMenuColumn, "Opciones", true);
+        addMenuOption(currentMenuColumn, "Avanzado", true);
         addSettingNote(currentMenuColumn, tttReadinessSummary());
         currentMenuRoot = root;
         menuScreen = 8;
+        activePanel = 0;
+        activeSidePanel = null;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
 
-    /** Engine package: download/update, status and removal. */
-    private void showTttEngineMenu() {
+    /** Tag Team > Comenzar: play and the three things that must be installed first. Each button opens a right-hand panel. */
+    private void showTttStartMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, "Descargar/actualizar motor", true);
-        addMenuOption(currentMenuColumn, "Estado del motor", true);
-        addMenuOption(currentMenuColumn, "Eliminar motor", true);
+        addMenuOption(currentMenuColumn, "Jugar", true);
+        addMenuOption(currentMenuColumn, "Importar ISO", true);
+        addMenuOption(currentMenuColumn, "Importar EBOOT", true);
+        addMenuOption(currentMenuColumn, "Instalar/Actualizar motor", true);
         currentMenuRoot = root;
-        menuScreen = 9;
+        menuScreen = 13;
+        activePanel = 0;
+        activeSidePanel = null;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
 
-    /** The user's own game files (never downloaded): decrypted EBOOT ELF and the game ISO. */
-    private void showTttFilesMenu() {
+    /** Tag Team > Opciones: settings by category. They are applied when Tag Team starts. */
+    private void showTttOptionsMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, "Importar EBOOT ELF descifrado", true);
-        addMenuOption(currentMenuColumn, "Importar ISO del juego PSP", true);
-        addMenuOption(currentMenuColumn, "Estado de los archivos", true);
-        addMenuOption(currentMenuColumn, "Eliminar archivos importados", true);
-        addSettingNote(currentMenuColumn, "El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.");
+        addMenuOption(currentMenuColumn, "Pantalla", true);
+        addMenuOption(currentMenuColumn, "Controles", true);
+        addMenuOption(currentMenuColumn, "Sonido", true);
+        addMenuOption(currentMenuColumn, "Rendimiento", true);
         currentMenuRoot = root;
-        menuScreen = 10;
+        menuScreen = 14;
+        activePanel = 0;
+        activeSidePanel = null;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
 
-    /** Screen mode and on-screen controls of Tag Team. Each option changes when tapped. */
-    private void showTttSettingsMenu() {
+    /** Tag Team > Avanzado: Tag Team's own logs (the BT3 ones stay in BT3 > Avanzado > Historial). */
+    private void showTttAdvancedMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, TttSettings.screenLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.touchLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.alphaLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.sizeLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.musicLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.jitLabel(this), true);
-        addMenuOption(currentMenuColumn, TttSettings.apiLabel(this), true);
-        addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan. El compilador JIT acelera la emulación del código del juego; es experimental y nunca se ha probado en un dispositivo real: si el juego falla o se comporta raro, déjalo en NO. Vulkan es una API gráfica nueva y experimental: si no se puede iniciar, el motor vuelve solo a GLES.");
+        addMenuOption(currentMenuColumn, "Historial", true);
         currentMenuRoot = root;
-        menuScreen = 12;
+        menuScreen = 15;
+        activePanel = 0;
+        activeSidePanel = null;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
 
-    private final java.util.Map<String, File> tttLogByLabel = new java.util.LinkedHashMap<>();
-
-    /** Logs of Tag Team only (the BT3 ones stay in Avanzado > Historial). */
-    private void showTttLogsMenu() {
-        FrameLayout root = createMenuRoot(true);
-        tttLogByLabel.clear();
-        File[] logs = TttDiagnostics.listLogs(this);
-        if (logs.length == 0) {
-            addSettingNote(currentMenuColumn, "Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.");
+    private void refreshTttPanel(int panel) {
+        if (activeSidePanel != null && currentMenuRoot != null) {
+            currentMenuRoot.removeView(activeSidePanel);
+            activeSidePanel = null;
         }
-        for (File log : logs) {
-            String label = "Registro " + log.getName().replace("ttt_", "").replace(".txt", "")
-                    + " (" + Math.max(1, log.length() / 1024) + " KB)";
-            tttLogByLabel.put(label, log);
-            addMenuOption(currentMenuColumn, label, true);
+        activePanel = 0;
+        showTttPanel(panel);
+    }
+
+    /** An on/off row of a Tag Team panel; the panel is redrawn after the change. */
+    private void addTttToggle(LinearLayout content, String label, boolean value, Runnable toggle, int panel) {
+        addPanelAction(content, label + " · " + (value ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            toggle.run();
+            refreshTttPanel(panel);
+        });
+    }
+
+    /** A row that cycles through its values on each tap (the label already carries the current value). */
+    private void addTttCycle(LinearLayout content, String label, Runnable cycle, int panel) {
+        addPanelAction(content, label, true, () -> {
+            cycle.run();
+            refreshTttPanel(panel);
+        });
+    }
+
+    /**
+     * Right-hand panel of the Tag Team menus (same frame and artwork as the BT3 panels).
+     * 1 Jugar, 2 Importar ISO, 3 Importar EBOOT, 4 Motor, 5 Pantalla, 6 Controles, 7 Sonido, 8 Rendimiento, 9 Historial.
+     */
+    private void showTttPanel(int panel) {
+        if (transitioning || menuScreen < 13 || menuScreen > 15 || panel < 1 || panel > 9) return;
+        if (activePanel == panel && activeSidePanel != null) return;
+        if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
+
+        activePanel = panel;
+        FrameLayout panelRoot = new FrameLayout(this);
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
+        panelRoot.setElevation(dp(8));
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
+
+        ScrollView panelScroll = new ScrollView(this);
+        panelScroll.setFillViewport(false);
+        panelScroll.setClipToPadding(false);
+        panelScroll.setVerticalScrollBarEnabled(true);
+        panelScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.TOP);
+        content.setPadding(dp(8), dp(10), dp(8), dp(8));
+        panelScroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        final String[] titles = {"", "JUGAR", "IMPORTAR ISO", "IMPORTAR EBOOT", "MOTOR", "PANTALLA", "CONTROLES", "SONIDO", "RENDIMIENTO", "HISTORIAL"};
+        final String[] subtitles = {"",
+                "Inicia Tenkaichi Tag Team con el motor y los archivos importados.",
+                "Importa la imagen ISO de tu propio juego PSP.",
+                "Importa el EBOOT descifrado (ELF MIPS) de tu propio juego.",
+                "Descarga, actualiza o elimina el motor TTTRecomp para Android.",
+                "Cómo se muestra la imagen. Se aplica al iniciar Tag Team.",
+                "Controles táctiles en pantalla. Con un mando conectado se ocultan.",
+                "Volumen de la música del juego.",
+                "Opciones experimentales para ir más rápido. Si algo falla, déjalas como están.",
+                "Registros de Tag Team (los de BT3 están en BT3 > Avanzado > Historial)."};
+        TextView title = createPanelText(titles[panel], 23, HIGHLIGHT_COLOR);
+        content.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        TextView subtitle = createPanelText(subtitles[panel], 12, Color.rgb(210, 210, 210));
+        subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        subtitle.setLetterSpacing(0.01f);
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subtitleParams.topMargin = dp(5);
+        content.addView(subtitle, subtitleParams);
+
+        if (panel == 1) {
+            addPanelAction(content, "INICIAR TAG TEAM", true, this::startTttGame);
+            addSettingNote(content, tttReadinessSummary());
+            addSettingNote(content, "Motor alpha: el arranque completo aún no está verificado en un dispositivo real.");
+        } else if (panel == 2) {
+            addPanelAction(content, "IMPORTAR ISO DEL JUEGO PSP", true, this::openTttIsoPicker);
+            addPanelAction(content, "ESTADO DE LOS ARCHIVOS", true, this::showTttFilesStatus);
+            addPanelAction(content, "ELIMINAR ARCHIVOS IMPORTADOS", true, this::confirmTttClearFiles);
+            addSettingNote(content, (TttBootFileStore.hasIso(this) ? "✓ ISO importada." : "Todavía no hay ISO importada.")
+                    + " La ISO es obligatoria: el motor lee los datos del juego de ella.");
+        } else if (panel == 3) {
+            addPanelAction(content, "IMPORTAR EBOOT ELF DESCIFRADO", true, () -> openTttBootPicker(true));
+            addPanelAction(content, "ESTADO DE LOS ARCHIVOS", true, this::showTttFilesStatus);
+            addSettingNote(content, (TttBootFileStore.hasElf(this) ? "✓ EBOOT importado." : "Todavía no hay EBOOT importado.")
+                    + " Debe estar descifrado (ELF MIPS). El descifrado automático aún no existe.");
+        } else if (panel == 4) {
+            addPanelAction(content, "INSTALAR / ACTUALIZAR MOTOR", true, this::requestTttEngineDownload);
+            addPanelAction(content, "ESTADO DEL MOTOR", true, this::showTttEngineStatus);
+            addPanelAction(content, "ELIMINAR MOTOR", true, this::confirmTttRemoveEngine);
+            String version = TttEngineInstaller.installedVersion(this);
+            addSettingNote(content, version == null ? "El motor no está instalado." : "Motor instalado: " + version + ".");
+            addSettingNote(content, "El motor se descarga fuera de la APK y se verifica con SHA-256. El EBOOT y los datos del juego nunca se descargan.");
+        } else if (panel == 5) {
+            addTttToggle(content, "Estirar a toda la pantalla", TttSettings.stretch(this), () -> TttSettings.toggleStretch(this), 5);
+            addSettingNote(content, "Desactivado: imagen proporcional con barras negras.");
+            addTttToggle(content, "API gráfica Vulkan (experimental)", TttSettings.vulkan(this), () -> TttSettings.toggleVulkan(this), 5);
+            addSettingNote(content, "Por defecto se usa GLES. Vulkan presenta la imagen y los controles táctiles por Vulkan; si no se puede iniciar, el motor vuelve solo a GLES. Requiere el motor actualizado.");
+        } else if (panel == 6) {
+            addTttToggle(content, "Controles táctiles", TttSettings.touch(this), () -> TttSettings.toggleTouch(this), 6);
+            addTttCycle(content, TttSettings.alphaLabel(this), () -> TttSettings.cycleAlpha(this), 6);
+            addTttCycle(content, TttSettings.sizeLabel(this), () -> TttSettings.cycleSize(this), 6);
+            addSettingNote(content, "Toca la opacidad o el tamaño para cambiar de valor.");
+        } else if (panel == 7) {
+            addTttCycle(content, TttSettings.musicLabel(this), () -> TttSettings.cycleMusic(this), 7);
+            addSettingNote(content, "Toca para cambiar el volumen de la música (0, 25, 50, 75 o 100 %).");
+        } else if (panel == 8) {
+            addTttToggle(content, "Compilador JIT (experimental)", TttSettings.jit(this), () -> TttSettings.toggleJit(this), 8);
+            addSettingNote(content, "Acelera la emulación del código del juego. Es experimental: si el juego falla o se comporta raro, déjalo desactivado.");
+        } else {
+            File[] logs = TttDiagnostics.listLogs(this);
+            if (logs.length == 0) {
+                addSettingNote(content, "Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.");
+            } else {
+                addPanelAction(content, "BORRAR REGISTROS DE TTT", true, () -> {
+                    Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
+                    refreshTttPanel(9);
+                });
+                for (File log : logs) {
+                    String label = log.getName().replace("ttt_", "").replace(".txt", "")
+                            + "  ·  " + Math.max(1, log.length() / 1024) + " KB";
+                    addPanelAction(content, label, true, () -> showLogActions(log));
+                }
+            }
         }
-        if (logs.length > 0) addMenuOption(currentMenuColumn, "Borrar registros de TTT", true);
-        currentMenuRoot = root;
-        menuScreen = 11;
-        displayMenuRoot(root);
-        applyImmersiveMode();
+
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
+        currentMenuRoot.addView(panelRoot);
+        activeSidePanel = panelRoot;
     }
 
     /** One line saying what is still missing before the game can be started. */
@@ -834,7 +949,7 @@ public class LauncherActivity extends Activity {
                     boolean ok = TttEngineInstaller.remove(this);
                     TttDiagnostics.record(this, "Motor eliminado: " + ok);
                     Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
-                    showTttEngineMenu();
+                    if (menuScreen == 13 && activePanel == 4) refreshTttPanel(4);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -848,7 +963,7 @@ public class LauncherActivity extends Activity {
                     boolean ok = TttBootFileStore.clear(this);
                     TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
                     Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
-                    showTttFilesMenu();
+                    if (menuScreen == 13 && activePanel >= 2 && activePanel <= 3) refreshTttPanel(activePanel);
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
@@ -3903,7 +4018,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void onOptionSelected(TextView option) {
-        if (menuScreen >= 8 && menuScreen <= 12) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
+        if (menuScreen == 8 || (menuScreen >= 13 && menuScreen <= 15)) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
         else DiagnosticsManager.record("Opción seleccionada: " + option.getText());
         Object originalOption = option.getTag();
         CharSequence selectedText = originalOption instanceof CharSequence ? (CharSequence) originalOption : option.getText();
@@ -3932,49 +4047,22 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Tenkaichi Tag Team [Beta]".contentEquals(selectedText)) {
             showTenkaichiTagTeamBetaMenu();
-        } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
-            startTttGame();
-        } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
-            showTttEngineMenu();
-        } else if (menuScreen == 8 && "Archivos del juego".contentEquals(option.getText())) {
-            showTttFilesMenu();
-        } else if (menuScreen == 8 && "Ajustes de TTT".contentEquals(option.getText())) {
-            showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Pantalla:")) {
-            TttSettings.toggleStretch(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Controles táctiles:")) {
-            TttSettings.toggleTouch(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Opacidad de los controles:")) {
-            TttSettings.cycleAlpha(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Tamaño de los controles:")) {
-            TttSettings.cycleSize(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("API gráfica:")) {
-            TttSettings.toggleVulkan(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Compilador JIT")) {
-            TttSettings.toggleJit(this); showTttSettingsMenu();
-        } else if (menuScreen == 12 && option.getText().toString().startsWith("Volumen de la música:")) {
-            TttSettings.cycleMusic(this); showTttSettingsMenu();
-        } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
-            showTttLogsMenu();
-        } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
-            Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
-            showTttLogsMenu();
-        } else if (menuScreen == 11 && tttLogByLabel.containsKey(option.getText().toString())) {
-            showLogActions(tttLogByLabel.get(option.getText().toString()));
-        } else if (menuScreen == 9 && "Descargar/actualizar motor".contentEquals(option.getText())) {
-            requestTttEngineDownload();
-        } else if (menuScreen == 9 && "Estado del motor".contentEquals(option.getText())) {
-            showTttEngineStatus();
-        } else if (menuScreen == 9 && "Eliminar motor".contentEquals(option.getText())) {
-            confirmTttRemoveEngine();
-        } else if (menuScreen == 10 && "Importar EBOOT ELF descifrado".contentEquals(option.getText())) {
-            openTttBootPicker(true);
-        } else if (menuScreen == 10 && "Importar ISO del juego PSP".contentEquals(option.getText())) {
-            openTttIsoPicker();
-        } else if (menuScreen == 10 && "Estado de los archivos".contentEquals(option.getText())) {
-            showTttFilesStatus();
-        } else if (menuScreen == 10 && "Eliminar archivos importados".contentEquals(option.getText())) {
-            confirmTttClearFiles();
+        } else if (menuScreen == 8) {
+            if ("Comenzar".contentEquals(selectedText)) showTttStartMenu();
+            else if ("Opciones".contentEquals(selectedText)) showTttOptionsMenu();
+            else if ("Avanzado".contentEquals(selectedText)) showTttAdvancedMenu();
+        } else if (menuScreen == 13) {
+            if ("Jugar".contentEquals(selectedText)) showTttPanel(1);
+            else if ("Importar ISO".contentEquals(selectedText)) showTttPanel(2);
+            else if ("Importar EBOOT".contentEquals(selectedText)) showTttPanel(3);
+            else if ("Instalar/Actualizar motor".contentEquals(selectedText)) showTttPanel(4);
+        } else if (menuScreen == 14) {
+            if ("Pantalla".contentEquals(selectedText)) showTttPanel(5);
+            else if ("Controles".contentEquals(selectedText)) showTttPanel(6);
+            else if ("Sonido".contentEquals(selectedText)) showTttPanel(7);
+            else if ("Rendimiento".contentEquals(selectedText)) showTttPanel(8);
+        } else if (menuScreen == 15) {
+            if ("Historial".contentEquals(selectedText)) showTttPanel(9);
         } else if (menuScreen == 1
                 && "Empezar".contentEquals(selectedText)) {
             transitionToEmpezarMenu();
@@ -4052,7 +4140,7 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen >= 9 && menuScreen <= 12) {
+        } else if (menuScreen >= 13 && menuScreen <= 15) {
             showTenkaichiTagTeamBetaMenu();
         } else {
             showMainMenu();
