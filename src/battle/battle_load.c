@@ -175,6 +175,12 @@ s32 BtlJob_GetFreeCount(void) {
 
 /* Shuts the stage-dependent systems down before the stage file is replaced. */
 void BtlLoad_BeginStageSwap(void) {
+#ifdef PORT
+    /* Reject delayed GPU occlusion samples from the stage being unloaded. */
+    extern unsigned int gGsFrame;
+    extern void GsGpu_OcclusionSceneBegin(unsigned int first_frame);
+    GsGpu_OcclusionSceneBegin(gGsFrame + 1u);
+#endif
     EftStage_ResetAll();
     BtlStage_Term();
     StgFx_SetDisabled(1);
