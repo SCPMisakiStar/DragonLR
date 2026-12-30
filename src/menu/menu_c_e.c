@@ -24,6 +24,68 @@ static s32 sPortModIndex[CHARSEL_SIDES];
 static s32 sPortModTab[CHARSEL_SIDES]; /* 0 = installed mods, 1 = native saved characters */
 static s32 sPortModBattleBlocked;
 static MTexRes *sPortModPortrait[CHARSEL_SIDES];
+
+/* Remaster random-character shuffle bags: one independent bag per side, rebuilt for each
+   character-select visit (one fight). Entries are grid-cell indices, so forms remain a
+   separate random choice exactly as in the original selector. */
+static s32 sRemasterRandomBag[CHARSEL_SIDES][MCHR_CELL_MAX];
+static s32 sRemasterRandomBagCount[CHARSEL_SIDES];
+static s32 sRemasterRandomBagPos[CHARSEL_SIDES];
+static s32 sRemasterRandomBagLast[CHARSEL_SIDES];
+extern int Port_GameplayModern(void);
+
+static void CharSel_RandomBagShuffle(s32 side) {
+    s32 i;
+    s32 j;
+    s32 tmp;
+
+    for (i = sRemasterRandomBagCount[side] - 1; i > 0; i--) {
+        j = Rand_Range((u32)i + 1);
+        tmp = sRemasterRandomBag[side][i];
+        sRemasterRandomBag[side][i] = sRemasterRandomBag[side][j];
+        sRemasterRandomBag[side][j] = tmp;
+    }
+
+    /* Avoid repeating the last draw at the boundary between two complete bags. */
+    if (sRemasterRandomBagCount[side] > 1 &&
+        sRemasterRandomBag[side][0] == sRemasterRandomBagLast[side]) {
+        tmp = sRemasterRandomBag[side][0];
+        sRemasterRandomBag[side][0] = sRemasterRandomBag[side][1];
+        sRemasterRandomBag[side][1] = tmp;
+    }
+    sRemasterRandomBagPos[side] = 0;
+}
+
+static void CharSel_RandomBagReset(void) {
+    s32 side;
+    s32 i;
+
+    for (side = 0; side < CHARSEL_SIDES; side++) {
+        sRemasterRandomBagCount[side] = 0;
+        sRemasterRandomBagPos[side] = 0;
+        sRemasterRandomBagLast[side] = -1;
+        for (i = 0; i < gCharSel->masterCount[side] && i < MCHR_CELL_MAX; i++) {
+            if (gCharSel->cells[side][i].id < MCHR_RANDOM) {
+                sRemasterRandomBag[side][sRemasterRandomBagCount[side]++] = i;
+            }
+        }
+        CharSel_RandomBagShuffle(side);
+    }
+}
+
+static s32 CharSel_RandomBagNext(s32 side) {
+    s32 index;
+
+    if (sRemasterRandomBagCount[side] <= 0) {
+        return 0;
+    }
+    if (sRemasterRandomBagPos[side] >= sRemasterRandomBagCount[side]) {
+        CharSel_RandomBagShuffle(side);
+    }
+    index = sRemasterRandomBag[side][sRemasterRandomBagPos[side]++];
+    sRemasterRandomBagLast[side] = index;
+    return index;
+}
 static u32 sPortModPortraitId[CHARSEL_SIDES];
 static s32 sPortModPortraitValid[CHARSEL_SIDES];
 /* The port's stage-name overlay (port/src/gs/ui.cpp / gs_draw.c): the names of added stages are drawn by the
@@ -691,6 +753,12 @@ void CharSel_Init(s32 section) {
             gCharSel->rows[i]++;
         }
     }
+#ifdef PORT
+    /* A fresh character-select screen marks the start of a new fight. */
+    if (Port_GameplayModern()) {
+        CharSel_RandomBagReset();
+    }
+#endif
 
     gCharSel->faceFile[0] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gCharSel->faceFile[1] = Heap_Alloc(0x16800, 0x40, 0, 2);
@@ -1976,13 +2044,22 @@ void CharSel_Input(s32 *running) {
                     CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CUSTOM_CHIP, "fl_off_start");
                 } else {
                     if (CS_CELL.id == MCHR_RANDOM) {
-                        /* the random cell: draw a cell that is a character, then one of its forms */
-                        for (;;) {
-                            n = Rand_Range(gCharSel->masterCount[CS_N]);
-                            id = gCharSel->cells[CS_N][n].id;
-                            if (id < MCHR_RANDOM) {
-                                chara = id;
-                                break;
+                        /* Remaster draws without replacement from this side's shuffled bag.
+                           The original selector keeps its stock random-cell algorithm. */
+#ifdef PORT
+                        if (Port_GameplayModern()) {
+                            n = CharSel_RandomBagNext(CS_N);
+                            chara = gCharSel->cells[CS_N][n].id;
+                        } else
+#endif
+                        {
+                            for (;;) {
+                                n = Rand_Range(gCharSel->masterCount[CS_N]);
+                                id = gCharSel->cells[CS_N][n].id;
+                                if (id < MCHR_RANDOM) {
+                                    chara = id;
+                                    break;
+                                }
                             }
                         }
                         if (gCharSel->cells[CS_N][n].formCount != 0) {
