@@ -55,6 +55,8 @@ extern void Gfx_EndFrame(s32 vsyncs);
 extern void Snd_Update(void);
 #ifdef PORT
 extern void Port_CreepyEgg_Update(void);
+extern void ModernHud_SetResultVisible(int result);
+extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
 #endif
 extern void Fade_Start(s32 idx, s32 dir, f32 seconds);
 extern void Fade_ResetAll(void);
@@ -141,6 +143,12 @@ extern void Gsc_Update(void);
 extern void BtlScript_Update(void);
 /* Puts every battle subsystem back to the start of a match (first start and rematch) and fades in over 1 s. */
 s32 Battle_Restart(void) {
+#ifdef PORT
+    /* A rematch reuses the battle allocation, so clear the previous result UI before
+       resetting fighters and beginning the loading/fade transition. */
+    ModernHud_SetResultVisible(0);
+    ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+#endif
     Snd_StopBankAndResume(0x3C);
     Battle_ResetWork();
     BtlScene_Reset(0);
