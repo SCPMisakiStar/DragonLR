@@ -268,11 +268,19 @@ bool ttt_vulkan_presenter_draw(TttVulkanPresenter* presenter,const uint8_t* rgba
     if(wait(s->device,1,&s->fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS) return false;
     const uint32_t w=s->extent.width,h=s->extent.height;
     const bool bgra=s->format==VK_FORMAT_B8G8R8A8_UNORM || s->format==VK_FORMAT_B8G8R8A8_SRGB;
-    for(uint32_t y=0;y<h;++y) {
-        const int sy=std::min(sh-1,(int)((uint64_t)y*(uint32_t)sh/h));
-        for(uint32_t x=0;x<w;++x) {
-            const int sx=std::min(sw-1,(int)((uint64_t)x*(uint32_t)sw/w));
-            const uint8_t* p=rgba+((size_t)sy*sw+sx)*4; uint8_t* d=s->mapped+((size_t)y*w+x)*4;
+    std::memset(s->mapped,0,s->bytes);
+    uint32_t dw=w,dh=h,ox=0,oy=0;
+    if(presenter->scale_mode==0) {
+        const double src_aspect=(double)sw/(double)sh, dst_aspect=(double)w/(double)h;
+        if(dst_aspect>src_aspect) { dw=(uint32_t)((double)h*src_aspect); ox=(w-dw)/2; }
+        else { dh=(uint32_t)((double)w/src_aspect); oy=(h-dh)/2; }
+    }
+    if(!dw||!dh) return false;
+    for(uint32_t y=0;y<dh;++y) {
+        const int sy=std::min(sh-1,(int)((uint64_t)y*(uint32_t)sh/dh));
+        for(uint32_t x=0;x<dw;++x) {
+            const int sx=std::min(sw-1,(int)((uint64_t)x*(uint32_t)sw/dw));
+            const uint8_t* p=rgba+((size_t)sy*sw+sx)*4; uint8_t* d=s->mapped+((size_t)(y+oy)*w+(x+ox))*4;
             d[0]=p[bgra?2:0]; d[1]=p[1]; d[2]=p[bgra?0:2]; d[3]=255;
         }
     }
