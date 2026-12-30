@@ -37,25 +37,25 @@ extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
 extern void PortAdx_TheWorldPauseBgm(s32 on);
 
-static s32 sBtlTheWorldLastHitLine[2] = { -1, -1 };
+static s32 sBtlTheWorldLastHitKind[2] = { -1, -1 };
 static s32 sBtlTheWorldLastHitValid[2];
-static s32 sBtlTheWorldFreezeHitLine = -1;
+static s32 sBtlTheWorldFreezeHitKind = -1;
 static s32 sBtlTheWorldFreezeHitValid;
-static s32 sBtlTheWorldReplayLine = -1;
+static s32 sBtlTheWorldReplayKind = -1;
 static s32 sBtlTheWorldReplayPlayer = -1;
 static s32 sBtlTheWorldReplayPending;
 
-extern void BtlCharSnd_PlayOwn(BtlMgrChr *chr, s32 id);
+extern void BtlChar_PlayVoice(BtlMgrChr *chr, s32 kind);
 
 s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
 }
 
 /* Called only by BtlHit_ApplyHit after the engine accepts a real damage-reaction voice. */
-void BtlTheWorld_RecordHitReaction(s32 player, s32 kind, s32 line) {
-    if (player >= 0 && player < 2 && kind >= 0 && kind < 5 && line >= 0) {
-        /* Keep the most recent accepted damage reaction even if it happened just before activation. */
-        sBtlTheWorldLastHitLine[player] = line;
+void BtlTheWorld_RecordHitReaction(s32 player, s32 kind) {
+    if (player >= 0 && player < 2 && kind >= 0 && kind < 5) {
+        /* Keep the latest real damage-reaction kind, even if its voice is on cooldown. */
+        sBtlTheWorldLastHitKind[player] = kind;
         sBtlTheWorldLastHitValid[player] = 1;
     }
 }
@@ -73,12 +73,12 @@ static void BtlTheWorld_Clear(void) {
         PortAdx_TheWorldPauseBgm(0);
         Snd_SetPause(SND_BANK_SIDE_1, 0);
         if (sBtlTheWorldFreezeHitValid) {
-            sBtlTheWorldReplayLine = sBtlTheWorldFreezeHitLine;
+            sBtlTheWorldReplayKind = sBtlTheWorldFreezeHitKind;
             sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
             sBtlTheWorldReplayPending = 1;
         }
     }
-    sBtlTheWorldFreezeHitLine = -1;
+    sBtlTheWorldFreezeHitKind = -1;
     sBtlTheWorldFreezeHitValid = 0;
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
@@ -98,10 +98,10 @@ static void BtlTheWorld_Update(void) {
     }
     /* This runs after the frame's request queue is cleared, so the reaction survives to playback. */
     if (sBtlTheWorldReplayPending && sBtlTheWorldTarget < 0 &&
-        sBtlTheWorldReplayLine >= 0 && sBtlTheWorldReplayPlayer >= 0 &&
+        sBtlTheWorldReplayKind >= 0 && sBtlTheWorldReplayPlayer >= 0 &&
         sBtlTheWorldReplayPlayer < BtlChar_GetCount()) {
-        BtlCharSnd_PlayOwn(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayLine);
-        sBtlTheWorldReplayLine = -1;
+        BtlChar_PlayVoice(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayKind);
+        sBtlTheWorldReplayKind = -1;
         sBtlTheWorldReplayPlayer = -1;
         sBtlTheWorldReplayPending = 0;
     }
@@ -183,11 +183,11 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
     }
     sBtlTheWorldTarget = target->side;
     sBtlTheWorldFreezeHitValid = sBtlTheWorldLastHitValid[target->side];
-    sBtlTheWorldFreezeHitLine = sBtlTheWorldFreezeHitValid ?
-        sBtlTheWorldLastHitLine[target->side] : -1;
+    sBtlTheWorldFreezeHitKind = sBtlTheWorldFreezeHitValid ?
+        sBtlTheWorldLastHitKind[target->side] : -1;
     /* Consume the saved hit so a later activation cannot replay a stale reaction. */
     sBtlTheWorldLastHitValid[target->side] = 0;
-    sBtlTheWorldLastHitLine[target->side] = -1;
+    sBtlTheWorldLastHitKind[target->side] = -1;
     sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
     target->freeze = 1;
     target->freezeNext = 0;
