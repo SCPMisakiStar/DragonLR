@@ -35,6 +35,10 @@
 
 extern BtlMenuWork *gBtlMenu;
 extern void *gCommonRes;
+#ifdef PORT
+extern BtlMenu gPauseMenuResultVersus;
+extern int Port_GameplayModern(void);
+#endif
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern u64 *Dma_BeginDirect(void);
@@ -420,6 +424,13 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
         }
         x = (0x200 - w) >> 1;
         y = (0x1C0 - h) >> 1;
+#ifdef PORT
+        /* In Remaster, keep only the Duel result tree in the lower-left, just above the victory beam. */
+        if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
+            x = 0x18;
+            y = 0x161 - h;
+        }
+#endif
         BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, skills != 0);
         return;
     case BTL_MENU_STATE_ACTIVE:
@@ -428,6 +439,13 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
             h = BtlMenu_GetHeight(menu);
             x = (0x200 - BtlMenu_GetWidth(menu)) >> 1;
             y = (0x1C0 - BtlMenu_GetHeight(menu)) >> 1;
+#ifdef PORT
+            /* Match the result menu's lower-left placement throughout its opening and active states. */
+            if (gBtlMenu->top == &gPauseMenuResultVersus && Port_GameplayModern()) {
+                x = 0x18;
+                y = 0x161 - h;
+            }
+#endif
             if (skills) {
                 s32 x1 = x + w;
 
@@ -453,7 +471,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 i = 0;
                 Font_PushStyle();
                 Font_PushCursor();
-                Font_SetHome(0x100, ty + 0x2A);
+                Font_SetHome(x + (w >> 1), ty + 0x2A);
                 Font_SetScale(menu->scale);
                 Font_SetSpacing(0, 0x1C - Font_GetGlyphHeight());
                 Font_SetAlign(1);
