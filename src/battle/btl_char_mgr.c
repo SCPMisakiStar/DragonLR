@@ -51,7 +51,7 @@ s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
 }
 
-/* Called only by BtlHit_ApplyHit after the engine accepts a real damage-reaction voice. */
+/* Called by BtlHit_ApplyHit for a real damage reaction, independently of voice cooldown. */
 void BtlTheWorld_RecordHitReaction(s32 player, s32 kind) {
     if (player >= 0 && player < 2 && kind >= 0 && kind < 5) {
         /* Keep the latest real damage-reaction kind, even if its voice is on cooldown. */
