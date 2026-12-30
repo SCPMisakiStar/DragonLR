@@ -309,12 +309,18 @@ BtlMenu *BtlMenu_FindOwner(BtlMenu *menu, s32 id) {
 /* Box width: 20 / 22 glyph heights for the two special pages, else the widest item text (at least 128),
    times the scale, plus the margins. */
 s32 BtlMenu_GetWidth(BtlMenu *menu) {
-    s32 pad = gBtlMenu->pad;
+    s32 pad;
     s32 w = 0;
     s32 i;
 
-    if (menu == NULL) {
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || gBtlMenu == NULL) {
         return 0;
+    }
+    /* A result menu may be updated for "nobody" (pad -1). Layout still needs
+       one of the two localized text columns; never index text[] with -1. */
+    pad = gBtlMenu->pad;
+    if (pad < 0 || pad > 1) {
+        pad = 0;
     }
     if (BtlMenu_IsSkillList(menu)) {
         w = Font_GetGlyphHeight() * 20;
@@ -322,8 +328,15 @@ s32 BtlMenu_GetWidth(BtlMenu *menu) {
         w = Font_GetGlyphHeight() * 22;
     } else {
         for (i = 0; i < menu->count; i++) {
-            s32 n = Font_GetWidth(BtlMenu_GetItemText(menu->items[i].text[pad]));
+            s32 text = menu->items[i].text[pad];
+            s32 n;
 
+            /* Negative IDs select sprite-sheet parts (e.g. 1P / 2P PAUSE),
+               not strings. Passing one to GetItemText indexes before the text table. */
+            if (text < 0) {
+                continue;
+            }
+            n = Font_GetWidth(BtlMenu_GetItemText(text));
             if (w < n) {
                 w = n;
             }
@@ -410,8 +423,16 @@ void BtlMenu_DrawPageTab(u64 **pkt, s32 x, s32 y, s32 page) {
 /* Draws a menu: the growing box while it opens or closes; when active, the deepest open menu's box and
    contents (skill list, controls page, or the item texts). */
 void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
-    s32 pad = gBtlMenu->pad;
-    BtlMenuList *list = &gBtlMenu->list[pad];
+    s32 pad;
+    BtlMenuList *list;
+    if (gBtlMenu == NULL || menu == NULL || menu->items == NULL || menu->count <= 0) {
+        return;
+    }
+    pad = gBtlMenu->pad;
+    if (pad < 0 || pad > 1) {
+        pad = 0;
+    }
+    list = &gBtlMenu->list[pad];
     s32 padX = menu->padX;
     s32 padY = menu->padY;
     s32 skills = BtlMenu_IsSkillList(menu);
@@ -649,6 +670,9 @@ void BtlMenu_DrawAll(void) {
     u64 *pkt;
     s32 first;
 
+    if (gBtlMenu == NULL) {
+        return;
+    }
     if (gBtlMenu->active && gBtlMenu->top != NULL) {
         BtlMenu_UploadTex();
         first = Font_GetCmdCount();
@@ -729,10 +753,16 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
     s32 ph;
     s32 w;
     s32 h;
+    s32 validPad = pad >= 0 && pad <= 1;
 
+    if (gBtlMenu == NULL || menu == NULL || menu->items == NULL || menu->count <= 0) {
+        return 0;
+    }
     gBtlMenu->active = 1;
-    gBtlMenu->pad = pad;
-    if (Battle_GetMode() == 5) {
+    /* -1 means the menu has no input owner. Keep its visual/text port valid
+       while preserving the no-input behavior below. */
+    gBtlMenu->pad = validPad ? pad : 0;
+    if (Battle_GetMode() == 5 || !validPad) {
         gBtlMenu->padType = BtlMenu_GetDefaultPadType();
     } else {
         gBtlMenu->padType = Pad_GetLastStatus(pad);
@@ -755,7 +785,7 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
     if (menu->items[menu->cursor].active && menu->items[menu->cursor].func != NULL) {
         goto end;
     }
-    press = gPad[pad].gamePressed;
+    press = validPad ? gPad[pad].gamePressed : 0;
     if (BtlMenu_IsSkillList(menu)) {
         gBtlMenu->skillList = 1;
     }
@@ -816,7 +846,7 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
         s32 move;
         s32 old;
 
-        if (pad >= 0) {
+        if (validPad) {
             if (gBtlMenu->top != menu) {
                 if (press & PADG_TRIANGLE) {
                     menu->state = BTL_MENU_STATE_CLOSE;
@@ -860,7 +890,7 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
                 }
                 menu->cursor += move;
             }
-        } else if (pad >= 0) {
+        } else if (validPad) {
             BtlMenuItem *item = &menu->items[menu->cursor];
 
             if (press & PADG_CROSS) {
