@@ -958,12 +958,20 @@ static void duel_result_menu_draw(void) {
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float base = bottom - (float)snapshot.count * rowHeight - (float)(snapshot.count - 1) * rowGap;
 
+    /* Give every option the width required by the longest label, so all capsule edges align. */
+    float widestLabel = 0.0f;
+    for (int i = 0; i < snapshot.count; ++i) {
+        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, snapshot.labels[i]).x;
+        if (measured > widestLabel) widestLabel = measured;
+    }
+    const float capsuleWidth = fminf((float)gUiPresentW - 48.0f * u,
+                                     fmaxf(142.0f * u, widestLabel + 42.0f * u));
+
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
     for (int i = 0; i < snapshot.count; ++i) {
         const char *label = snapshot.labels[i];
-        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label).x;
-        const float width = fminf((float)gUiPresentW - 48.0f * u, fmaxf(142.0f * u, measured + 42.0f * u));
+        const float width = capsuleWidth;
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
         const ImU32 fill = IM_COL32(3, 6, 11, 255);
