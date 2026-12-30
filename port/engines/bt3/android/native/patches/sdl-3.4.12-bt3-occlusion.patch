@@ -136,13 +136,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +        commandBuffer->bt3OccActive = false;
 +    }
      return (SDL_GPUCommandBuffer *)commandBuffer;
-@@ -10578,6 +10578,53 @@
- static void VULKAN_INTERNAL_CleanCommandBuffer(
-     VulkanRenderer *renderer,
-     VulkanCommandBuffer *commandBuffer,
-     bool cancel)
- {
-+    /* A submitted command buffer reaches this cleanup path only after its fence signals
+@@ -10580,3 +10580,50 @@
+     commandBuffer->bt3Frame = false;
+ 
 +       (or after vkDeviceWaitIdle). Never read query results while recording/submitting. */
 +    if (!cancel && commandBuffer->bt3OccCount > 0 && commandBuffer->bt3OccPool != VK_NULL_HANDLE &&
 +        renderer->vkGetQueryPoolResults != NULL) {
@@ -190,7 +186,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    }
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
+ 
      if (commandBuffer->autoReleaseFence) {
+
 @@ -12504,1 +12504,6 @@
      // specifying used device features
  
