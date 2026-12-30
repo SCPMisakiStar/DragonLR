@@ -4,7 +4,7 @@
 extern void Port_TransformSelectorReset(void);
 extern int Port_Setting(const char *name, int def);
 extern int Port_GameplayModern(void);
-extern void ModernHud_SetVictoryVisible(int visible);
+extern void ModernHud_SetResultVisible(int result);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
@@ -639,7 +639,7 @@ s32 BtlSeq_Call(BtlSeqFunc func, s32 state) {
 s32 BtlSeq_Reset(void) {
 #ifdef PORT
     Port_TransformSelectorReset();
-    ModernHud_SetVictoryVisible(0);
+    ModernHud_SetResultVisible(0);
 #endif
     memset(gBtlSeq, 0, sizeof(BtlSeq));
     BtlSeq_ResetClocks();
@@ -1022,7 +1022,7 @@ s32 BtlSeqWinTalk_Setup(BtlSeqTalkCtx *ctx) {
         HudNotice_Show(6);
 #ifdef PORT
         if (Port_GameplayModern()) {
-            ModernHud_SetVictoryVisible(1);
+            ModernHud_SetResultVisible(1);
         }
 #endif
     } else {
@@ -1035,6 +1035,11 @@ s32 BtlSeqWinTalk_Setup(BtlSeqTalkCtx *ctx) {
         ctx->step = 0;
         ctx->line[0] = 0x2A;
         HudNotice_Show(7);
+#ifdef PORT
+        if (Battle_GetMode() == 0 && Port_GameplayModern()) {
+            ModernHud_SetResultVisible(2);
+        }
+#endif
     }
     Ramp_Start(&ctx->timer, 10.0f, 0.0f, 1.0f);
     return 1;
