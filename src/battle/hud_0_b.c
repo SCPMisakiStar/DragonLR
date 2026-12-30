@@ -532,7 +532,14 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                         Font_Print(BtlMenu_GetItemText(text));
                         Font_NewLine();
                     } else {
-                        BtlMenu_DrawPart(pkt, x + w / 2, ty + 0xE, 0x100, 0x20, 0, ~text, 1);
+#ifdef PORT
+                        /* The negative-text sprite in the Duel result tree is its 1P / 2P PAUSE
+                           heading. Keep it hidden in Remaster without changing the actual pause menu. */
+                        if (!hideFrame)
+#endif
+                        {
+                            BtlMenu_DrawPart(pkt, x + w / 2, ty + 0xE, 0x100, 0x20, 0, ~text, 1);
+                        }
                     }
                 }
                 Font_PopCursor();
