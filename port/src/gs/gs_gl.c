@@ -462,6 +462,11 @@ static int gso_init(void) {
     const char *version;
     int major = 0, minor = 0, isEs = 0;
     if (sGsoState >= 0) return sGsoState == 1;
+#if defined(__ANDROID__)
+    /* Android diagnostic build tests cube-proxy submission only; no GL query objects. */
+    sGsoState = 0;
+    return 0;
+#endif
     if (getenv("BT3_GL_OCCLUSION_PROBE") == NULL && getenv("BT3_VULKAN_OCCLUSION_PROBE") == NULL && Port_Setting("gpu_occlusion_probe", 0) == 0) return 0;
     sGsoState = 0;
     version = (const char *)glGetString(GL_VERSION);
