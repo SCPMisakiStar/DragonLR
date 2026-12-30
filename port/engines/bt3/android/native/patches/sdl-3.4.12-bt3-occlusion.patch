@@ -32,7 +32,7 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Bt3OccResult bt3OccResults[BT3_OCCLUSION_RESULTS];
 +    Uint32 bt3OccResultHead, bt3OccResultCount;
 +    SDL_Mutex *bt3OccResultLock;
-+    VulkanCommandBuffer **submittedCommandBuffers;
+     VulkanCommandBuffer **submittedCommandBuffers;
 @@ -3214,3 +3233,7 @@
          commandBuffer = commandPool->inactiveCommandBuffers[i];
  
