@@ -752,6 +752,27 @@ void ADXT_Pause(void *adxt, int sw) {
     }
 }
 
+/* The World pauses only the game's BGM player and restores its previous pause state. */
+void PortAdx_TheWorldPauseBgm(int on) {
+    static int held;
+    static int wasPaused;
+    Player *bgm;
+    if (gPortAdxCount <= 0) {
+        return;
+    }
+    bgm = &sPlayers[0];
+    if (on) {
+        if (!held) {
+            wasPaused = bgm->paused;
+            held = 1;
+        }
+        ADXT_Pause(bgm, 1);
+    } else if (held) {
+        ADXT_Pause(bgm, wasPaused);
+        held = 0;
+    }
+}
+
 void ADXT_SetOutVol(void *adxt, int vol) {
     Player *p = adxt;
 
