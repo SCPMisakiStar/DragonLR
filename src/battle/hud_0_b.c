@@ -41,7 +41,7 @@ extern s32 gPauseMenuWhich;
 extern s32 Battle_GetMode(void);
 extern s32 BattleReplay_IsActive(void);
 extern int Port_GameplayModern(void);
-extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u16 *const *labels);
+extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
 
 /* The root pointer remains the Duel result tree while BtlMenu_Draw recursively visits
    an open child. Identify the result menu from that stable root, not gPauseMenuWhich,
