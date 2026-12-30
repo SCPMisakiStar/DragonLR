@@ -1186,7 +1186,7 @@ static bool result_draw(void) {
     for (int i = 0; i < letterCount; ++i) {
         char glyph[2] = { word[i], '\0' };
         const ImVec2 glyphAt(glyphX, at.y);
-        /* Thin luminous cyan outline with a restrained blue outer glow. */
+        /* Keep the Win cyan treatment and give Lose a matching light-violet glow. */
         for (int ring = 0; ring < 2; ++ring) {
             const float radius = (ring == 0 ? 1.35f : 2.8f) * u;
             const int steps = ring == 0 ? 12 : 16;
