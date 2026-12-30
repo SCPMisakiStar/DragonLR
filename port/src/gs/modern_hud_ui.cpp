@@ -977,7 +977,7 @@ static void duel_result_menu_draw(void) {
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
         const bool selected = i == snapshot.cursor;
-        const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(3, 6, 11, 128);
+        const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(0, 0, 0, 128);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
 
