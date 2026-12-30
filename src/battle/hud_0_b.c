@@ -502,7 +502,17 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 i = 0;
                 Font_PushStyle();
                 Font_PushCursor();
-                Font_SetHome(x + (w >> 1), ty + 0x2A);
+                /* Keep the native labels aligned with the left edge of the Remaster capsules. */
+#ifdef PORT
+                if (hideFrame) {
+                    Font_SetHome(x + 0x0F, ty + 0x2A);
+                    Font_SetAlign(0);
+                } else
+#endif
+                {
+                    Font_SetHome(x + (w >> 1), ty + 0x2A);
+                    Font_SetAlign(1);
+                }
                 Font_SetScale(menu->scale);
                 Font_SetSpacing(0, 0x1C - Font_GetGlyphHeight());
                 Font_SetAlign(1);
