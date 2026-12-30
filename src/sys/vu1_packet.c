@@ -207,8 +207,10 @@ void Vu1Pkt_DrawOcclusionProxy(u16 cellToken, f32 x, f32 y, f32 z, f32 half, f32
     if (cellToken == 0 || cellToken > 0x7FFFu) {
         return;
     }
-    p = Dma_Alloc(0x50);
-    p[0] = VU1_DMA_CNT | 4;
+    /* One DMA tag quadword plus exactly three payload quadwords:
+       FLUSHE/MARK, STCYCL/STMOD, UNPACK header + 2 V4_32 vectors + MSCALF. */
+    p = Dma_Alloc(0x40);
+    p[0] = VU1_DMA_CNT | 3;
     p[1] = 0;
     p[2] = VU1_VIF_FLUSHE;
     p[3] = 0x07000000u | (0x8000u | cellToken);
