@@ -4605,6 +4605,7 @@ void GsGpu_Quit(void) {
         sBackend = NULL;
         backend->destroy();
     }
+    GsGpu_OcclusionResultsClear();
     /* The backend is idle and gone: borrowed pack pixels are no longer in flight. */
     pack_pins_release();
     free(sPackPins);
