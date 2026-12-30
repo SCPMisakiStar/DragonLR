@@ -134,7 +134,7 @@ void setup_diagnostics(const char* path) {
 #endif
 
 // Entry point for SDLActivity (SDL3 dlopens this library and calls the named function on its "SDL main" thread).
-// argv: [0]=program, [1]=EBOOT (decrypted ELF), [2]=game directory, [3]=recomp.txt, [4]=psp_nids.json, [5]=log file, [6..8]=display/touch settings.
+// argv: [0]=program, [1]=EBOOT, [2]=game dir, [3]=recomp.txt, [4]=psp_nids.json, [5]=log, [6..8]=display/touch, [9]=music, [10]=JIT, [11]=GPU presenter.
 extern "C" __attribute__((visibility("default")))
 int ttt_sdl_main(int argc, char** argv) {
 #if defined(__ANDROID__)
