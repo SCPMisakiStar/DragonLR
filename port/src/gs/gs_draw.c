@@ -2488,6 +2488,27 @@ static int backface_culling_on(void) {
     return on;
 }
 
+/* Optional CPU-side accounting of draws that pass the conservative eligibility test.
+   It counts pipeline requests, not triangles actually rejected by the GPU. */
+static void backface_culling_log(int eligible, int active) {
+    static unsigned frame = ~0u;
+    static uint64_t eligibleDraws, activeDraws;
+    static int enabled = -1;
+    if (enabled < 0) { enabled = getenv("BT3_BACKFACE_LOG") != NULL; }
+    if (!enabled) return;
+    if (frame != gGsFrame) {
+        if (frame != ~0u && gGsFrame % 120u == 0) {
+            fprintf(stderr, "gpu-backface: frames %u-%u: eligible pipeline requests %llu, culling-enabled %llu (not GPU triangle counts)\\n",
+                    frame >= 119u ? frame - 119u : 0u, frame,
+                    (unsigned long long)eligibleDraws, (unsigned long long)activeDraws);
+            eligibleDraws = activeDraws = 0;
+        }
+        frame = gGsFrame;
+    }
+    if (eligible) eligibleDraws++;
+    if (active) activeDraws++;
+}
+
 static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     uint64_t test = gGs.test[ctx], zb = gGs.zbuf[ctx];
     int zte = (test >> 16) & 1, ztst = (test >> 17) & 3, zwrite = !((zb >> 32) & 1);
@@ -2506,10 +2527,12 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     /* VU4 stage geometry is emitted as triangle strips. Keep culling off for every other topology;
        depth-disabled / ALWAYS-depth passes can contain overlays or two-sided surfaces. Fighters,
        sprites, effects, shadows and blended layers keep both sides. */
-    if (vu == 2 && topo == 2 && !shadow &&
-        zte && (ztst == 2 || ztst == 3) && zwrite &&
-        !(bkey & 1u) && backface_culling_on()) {
-        key |= 1u << 27;
+    {
+        const int eligible = vu == 2 && topo == 2 && !shadow &&
+            zte && (ztst == 2 || ztst == 3) && zwrite && !(bkey & 1u);
+        const int active = eligible && backface_culling_on();
+        backface_culling_log(eligible, active);
+        if (active) key |= 1u << 27;
     }
     {   /* Bit 23: the fragment shader without its own depth output (gsnz.frag; see the end of gs.frag for why
            writing depth in the shader costs). Taken where it changes nothing: a draw that does not write depth
