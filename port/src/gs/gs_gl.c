@@ -1617,7 +1617,9 @@ static void frame_end(void) {
             if (sPresentColorEnabledLoc >= 0) glUniform1i(sPresentColorEnabledLoc, Port_Setting("color_enabled", 0) != 0);
             if (sPresentColorAdjustLoc >= 0) glUniform3f(sPresentColorAdjustLoc, (float)Port_Setting("color_saturation", 100) / 100.0f, (float)Port_Setting("color_contrast", 100) / 100.0f, (float)Port_Setting("color_brightness", 0) / 100.0f);
             if (sPresentUvScaleLoc >= 0) glUniform2f(sPresentUvScaleLoc, nativeSource ? 1.0f : 512.0f / (float)GS_W, nativeSource ? 1.0f : 448.0f / (float)GS_H);
-            if (sPresentInvResLoc >= 0) glUniform2f(sPresentInvResLoc, 1.0f / (float)outputW, 1.0f / (float)outputH);
+            if (sPresentInvResLoc >= 0) glUniform2f(sPresentInvResLoc,
+                1.0f / (float)(nativeSource ? outputW : (GS_W * SCALE)),
+                1.0f / (float)(nativeSource ? outputH : (GS_H * SCALE)));
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
