@@ -741,7 +741,9 @@ BtlMenuWork *BtlMenu_GetWork(void) {
 
 /* Sets the tree to draw. */
 void BtlMenu_SetTop(BtlMenu *menu) {
-    gBtlMenu->top = menu;
+    if (gBtlMenu != NULL) {
+        gBtlMenu->top = menu;
+    }
 }
 
 /* One frame of a menu for controller port `pad` (parent = the menu it was opened from, NULL for the top).
@@ -771,6 +773,9 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
     BtlText_CountEntries();
     gBtlMenu->skillList = 0;
     BtlMenu_FixCursor(menu);
+    if (menu->open < -1 || menu->open >= menu->count) {
+        menu->open = -1;
+    }
     if (menu->open >= 0) {
         if (menu->items[menu->open].sub != NULL) {
             BtlMenu_CallItem(menu, menu->open, 0);
@@ -859,7 +864,7 @@ s32 BtlMenu_Update(s32 which, BtlMenu *parent, BtlMenu *menu, s32 pad) {
         }
         move = 0;
         old = menu->cursor;
-        if (pad >= 0) {
+        if (validPad) {
             if (press & PADG_UP) {
                 if (sound) {
                     Snd_PlaySe(1, 0);
