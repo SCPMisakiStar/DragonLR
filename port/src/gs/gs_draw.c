@@ -2498,7 +2498,7 @@ static void backface_culling_log(int eligible, int active) {
     if (!enabled) return;
     if (frame != gGsFrame) {
         if (frame != ~0u && gGsFrame % 120u == 0) {
-            fprintf(stderr, "gpu-backface: frames %u-%u: eligible pipeline requests %llu, culling-enabled %llu (not GPU triangle counts)\\n",
+            fprintf(stderr, "gpu-backface: frames %u-%u: eligible pipeline requests %llu, culling-enabled %llu (not GPU triangle counts)\n",
                     frame >= 119u ? frame - 119u : 0u, frame,
                     (unsigned long long)eligibleDraws, (unsigned long long)activeDraws);
             eligibleDraws = activeDraws = 0;
