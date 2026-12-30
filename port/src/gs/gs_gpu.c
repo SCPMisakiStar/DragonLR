@@ -2043,7 +2043,7 @@ static int vk_init(void) {
             fprintf(stderr, "POST_VK pipeline creation FAILED: %s\n", SDL_GetError());
         } else {
             fprintf(stderr, "POST_VK pipeline ready: vertex=ready fragment=ready\n");
-            if (!fxaa_texture_resize()) {
+            if (!fxaa_texture_resize((Uint32)(512.0f * SCALE), (Uint32)(448.0f * SCALE))) {
                 fprintf(stderr, "POST_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
         }
@@ -2058,7 +2058,7 @@ static int vk_init(void) {
             sFsrPipe = NULL;
         }
         /* FSR may have become available after the initial post target was made. */
-        (void)fxaa_texture_resize();
+        (void)fxaa_texture_resize((Uint32)(512.0f * SCALE), (Uint32)(448.0f * SCALE));
     }
     copies_create();
 #if SDL_VERSION_ATLEAST(3, 4, 0)
@@ -4095,57 +4095,72 @@ static void vk_frame_end(void) {
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
         SDL_GPUTexture *presentSource = sTgCol[best];
-        /* React to an FSR toggle without changing the legacy FXAA target dimensions
-           when FSR is off. Reallocation happens only when the target size changes. */
-        (void)fxaa_texture_resize();
+        /* FSR follows the real presentation viewport. EASU is used only for an upscale;
+           at equal or higher internal resolution RCAS sharpens without an invalid downscale. */
         int postEnabled = Port_Setting("post_filter", 0) == 1 ||
                           Port_Setting("cas_enabled", 0) != 0 ||
                           Port_Setting("color_enabled", 0) != 0;
-        int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 &&
-                         SCALE >= 0.5f && SCALE < 1.0f &&
-                         sFsrPipe != NULL && sFsrTexture[0] != NULL && sFsrTexture[1] != NULL;
-        int nativeSource = 0;
-        if (fsrEnabled) {
+        Uint32 sourceW = (Uint32)(512.0f * SCALE), sourceH = (Uint32)(448.0f * SCALE);
+        Uint32 pictureW = sw, pictureH = sh, outputW, outputH;
+        SDL_GPUTexture *presentSource = sTgCol[best];
+        int fsrApplied = 0;
+        int fsrEnabled = Port_Setting("fsr_enabled", 0) != 0 && sFsrPipe != NULL;
+        {
+            extern int Port_PageAspectMilli(void);
+            float want = (float)Port_PageAspectMilli() / 1000.0f;
+            if ((float)sw > (float)sh * want) pictureW = (Uint32)((float)sh * want + 0.5f);
+            else pictureH = (Uint32)((float)sw / want + 0.5f);
+        }
+        outputW = sourceW; outputH = sourceH;
+        if (fsrEnabled && sourceW && sourceH && pictureW && pictureH) {
             GsFsr1Params fp;
-            memset(&fp, 0, sizeof(fp));
-            GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
-                             GS_W * SCALE, GS_H * SCALE, 512.0f, 448.0f,
-                             (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
-                             fp.easu, fp.rcas);
-            fp.control[0] = 0; fp.control[1] = 512; fp.control[2] = 448;
-            if (fsr_draw_pass(cmd, sTgCol[best], sFsrTexture[0], &fp)) {
-                fp.control[0] = 1;
-                if (fsr_draw_pass(cmd, sFsrTexture[0], sFsrTexture[1], &fp)) {
-                    presentSource = sFsrTexture[1];
-                    nativeSource = 1;
+            int useEasu = sourceW < pictureW && sourceH < pictureH;
+            outputW = useEasu ? pictureW : sourceW;
+            outputH = useEasu ? pictureH : sourceH;
+            if (fsr_textures_resize(outputW, outputH)) {
+                memset(&fp, 0, sizeof(fp));
+                GsFsr1_Constants(512.0f * SCALE, 448.0f * SCALE,
+                                 GS_W * SCALE, GS_H * SCALE, (float)outputW, (float)outputH,
+                                 (100.0f - (float)Port_Setting("fsr_sharpness", 50)) * 0.04f,
+                                 fp.easu, fp.rcas);
+                fp.control[0] = useEasu ? 0u : 1u;
+                fp.control[1] = outputW; fp.control[2] = outputH;
+                if ((!useEasu || fsr_draw_pass(cmd, sTgCol[best], sFsrTexture[0], &fp, outputW, outputH)) &&
+                    fsr_draw_pass(cmd, useEasu ? sFsrTexture[0] : sTgCol[best],
+                                  sFsrTexture[1], &fp, outputW, outputH)) {
+                    presentSource = sFsrTexture[1]; fsrApplied = 1;
                     if (!sFsrVkPassLogged) {
-                        fprintf(stderr, "FSR1_VK EASU+RCAS submitted: input=%ux%u output=512x448\n",
-                                (unsigned)(512 * SCALE), (unsigned)(448 * SCALE));
+                        fprintf(stderr, "FSR1_VK %s submitted: input=%ux%u output=%ux%u\\n",
+                                useEasu ? "EASU+RCAS" : "RCAS-only", sourceW, sourceH, outputW, outputH);
                         sFsrVkPassLogged = 1;
                     }
                 } else {
-                    fsrEnabled = 0;
+                    outputW = sourceW; outputH = sourceH;
+                    if (!sFsrVkPassFailLogged) {
+                        fprintf(stderr, "FSR1_VK pass failed; retaining native renderer output (%s)\\n", SDL_GetError());
+                        sFsrVkPassFailLogged = 1;
+                    }
                 }
             } else {
-                fsrEnabled = 0;
-            }
-            if (!fsrEnabled && !sFsrVkPassFailLogged) {
-                fprintf(stderr, "FSR1_VK pass failed; retaining native renderer output (%s)\n", SDL_GetError());
-                sFsrVkPassFailLogged = 1;
+                outputW = sourceW; outputH = sourceH;
+                if (!sFsrVkPassFailLogged) {
+                    fprintf(stderr, "FSR1_VK target resize failed; retaining native renderer output (%s)\\n", SDL_GetError());
+                    sFsrVkPassFailLogged = 1;
+                }
             }
         }
+        (void)fxaa_texture_resize(outputW, outputH);
         if (postEnabled && sFxaaPipe != NULL && sFxaaTexture != NULL &&
-            sFxaaWidth == (nativeSource ? 512u : (Uint32)(512.0f * SCALE)) &&
-            sFxaaHeight == (nativeSource ? 448u : (Uint32)(448.0f * SCALE))) {
+            sFxaaWidth == outputW && sFxaaHeight == outputH) {
             SDL_GPUColorTargetInfo ft;
             SDL_GPUTextureSamplerBinding binding;
             SDL_GPUViewport viewport;
             SDL_Rect scissor;
             float params[12] = {
-                1.0f / (nativeSource ? 512.0f : GS_W * SCALE),
-                1.0f / (nativeSource ? 448.0f : GS_H * SCALE),
-                nativeSource ? 1.0f : 512.0f / GS_W,
-                nativeSource ? 1.0f : 448.0f / GS_H,
+                1.0f / (float)outputW,
+                1.0f / (float)outputH,
+                fsrApplied ? 1.0f : 512.0f / GS_W,
+                fsrApplied ? 1.0f : 448.0f / GS_H,
                 (float)(Port_Setting("post_filter", 0) == 1),
                 (float)(Port_Setting("cas_enabled", 0) != 0),
                 (float)Port_Setting("cas_strength", 50) / 100.0f,
@@ -4200,8 +4215,8 @@ static void vk_frame_end(void) {
         }
         SDL_zero(bl);
         bl.source.texture = presentSource;
-        bl.source.w = nativeSource ? 512 : 512 * SCALE;
-        bl.source.h = nativeSource ? 448 : 448 * SCALE;
+        bl.source.w = outputW;
+        bl.source.h = outputH;
         bl.destination.texture = swap;
         {
             /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
