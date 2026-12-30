@@ -119,11 +119,12 @@ struct TttVk {
     Tex frame_tex, panel_tex;
 
     bool lost = false;          // the surface is gone (Android background): rebuilt on the next present
-    bool rebuild = false;       // swapchain out of date / suboptimal / size changed
+    bool rebuild = false;       // swapchain out of date or window size changed (SUBOPTIMAL is only counted: Android reports it on every
+                                // present while preTransform differs from the display rotation, and rebuilding then would loop)
     int last_view_w = 0, last_view_h = 0;
 
     // counters for the log
-    uint64_t n_present = 0, n_rebuild = 0, n_lost = 0, n_skipped = 0, n_slow = 0;
+    uint64_t n_present = 0, n_rebuild = 0, n_lost = 0, n_skipped = 0, n_slow = 0, n_subopt = 0;
     uint64_t slow_ns = 0;
 };
 
@@ -588,7 +589,7 @@ int ttt_vk_present(TttVk* v, const TttVkFrame* fr) {
     if (fr->view_w != v->last_view_w || fr->view_h != v->last_view_h) { v->rebuild = true; v->last_view_w = fr->view_w; v->last_view_h = fr->view_h; }
     if (v->rebuild) {
         v->f.DeviceWaitIdle(v->dev);
-        if (!build_swapchain(v, fr->view_w, fr->view_h, true)) {
+        if (!build_swapchain(v, fr->view_w, fr->view_h, v->n_rebuild < 4)) {
             v->lost = true; drop_surface(v); v->n_lost++; return 0;
         }
         v->rebuild = false; v->n_rebuild++;
@@ -603,7 +604,7 @@ int ttt_vk_present(TttVk* v, const TttVkFrame* fr) {
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { v->rebuild = true; v->n_skipped++; return 0; }
     if (r == VK_ERROR_SURFACE_LOST_KHR) { v->lost = true; drop_surface(v); v->n_lost++; v->n_skipped++; return 0; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { std::printf("vulkan: AcquireNextImageKHR fallo (%d)\n", (int)r); v->n_skipped++; return 0; }
-    if (r == VK_SUBOPTIMAL_KHR) v->rebuild = true;
+    if (r == VK_SUBOPTIMAL_KHR) v->n_subopt++;
     v->f.ResetFences(v->dev, 1, &v->fence[f]);
 
     VkCommandBuffer cb = v->cmd[f];
@@ -692,21 +693,23 @@ int ttt_vk_present(TttVk* v, const TttVkFrame* fr) {
     VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &v->render_done[idx]; pi.swapchainCount = 1; pi.pSwapchains = &v->sc; pi.pImageIndices = &idx;
     r = v->f.QueuePresentKHR(v->queue, &pi);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) v->rebuild = true;
+    if (r == VK_SUBOPTIMAL_KHR) v->n_subopt++;
+    else if (r == VK_ERROR_OUT_OF_DATE_KHR) v->rebuild = true;
     else if (r == VK_ERROR_SURFACE_LOST_KHR) { v->lost = true; drop_surface(v); v->n_lost++; return 0; }
     else if (r != VK_SUCCESS) { std::printf("vulkan: QueuePresentKHR fallo (%d)\n", (int)r); return 0; }
     v->n_present++;
     const uint64_t dt = SDL_GetTicksNS() - t0;
     v->slow_ns = std::max(v->slow_ns, dt);
     if (dt > 50000000ull) v->n_slow++;
+    if (v->n_present % 1800 == 0) { ttt_vk_report(v); v->slow_ns = 0; }   // the process may be killed without a clean shutdown
     return 1;
 }
 
 void ttt_vk_report(const TttVk* v) {
     if (!v) return;
-    std::printf("vulkan: %llu cuadros presentados, %llu omitidos, %llu swapchains reconstruidas, %llu perdidas de superficie, %llu cuadros de mas de 50 ms (peor %.1f ms)\n",
+    std::printf("vulkan: %llu cuadros presentados, %llu omitidos, %llu swapchains reconstruidas, %llu perdidas de superficie, %llu avisos subopt., %llu cuadros de mas de 50 ms (peor %.1f ms)\n",
                 (unsigned long long)v->n_present, (unsigned long long)v->n_skipped, (unsigned long long)v->n_rebuild, (unsigned long long)v->n_lost,
-                (unsigned long long)v->n_slow, (double)v->slow_ns / 1e6);
+                (unsigned long long)v->n_subopt, (unsigned long long)v->n_slow, (double)v->slow_ns / 1e6);
 }
 
 void ttt_vk_destroy(TttVk* v) {
