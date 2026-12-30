@@ -422,27 +422,6 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
     s32 y;
 #ifdef PORT
     s32 hideFrame = BtlMenu_IsModernDuelResult();
-    if (!hideFrame && menu == gBtlMenu->top) {
-        ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
-    } else if (hideFrame) {
-        /* The visible menu may be a child of the result tree. Publish the exact menu
-           being drawn, rather than requiring it to be the tree root. */
-        if (menu->count > 0 && menu->count <= 8) {
-            const u16 *labels[8];
-            s32 valid = 1;
-            for (i = 0; i < menu->count; i++) {
-                s32 text = menu->items[i].text[pad];
-                if (text < 0) {
-                    valid = 0;
-                    break;
-                }
-                labels[i] = BtlMenu_GetItemText(text);
-            }
-            ModernHud_SetDuelResultMenu(valid, valid ? menu->count : 0, menu->cursor, valid ? labels : NULL);
-        } else {
-            ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
-        }
-    }
 #else
     s32 hideFrame = 0;
 #endif
