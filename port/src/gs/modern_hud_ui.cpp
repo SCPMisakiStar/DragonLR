@@ -975,7 +975,8 @@ static void duel_result_menu_draw(void) {
         const float width = capsuleWidth;
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
-        const ImU32 fill = IM_COL32(3, 6, 11, 128);
+        const bool selected = i == snapshot.cursor;
+        const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(3, 6, 11, 128);
         const ImU32 edge = IM_COL32(95, 171, 220, 128);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
@@ -985,7 +986,7 @@ static void duel_result_menu_draw(void) {
         /* ImGui owns the complete visual row: native menu state still supplies the label and selection. */
         const ImVec2 measuredSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
         const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - measuredSize.y) * 0.5f);
-        const ImU32 textColor = IM_COL32(255, 255, 255, 255);
+        const ImU32 textColor = selected ? IM_COL32(244, 255, 63, 255) : IM_COL32(255, 255, 255, 255);
         dl->AddText(font, fontSize, ImVec2(textAt.x + 1.0f * u, textAt.y + 1.5f * u),
                     IM_COL32(0, 0, 0, 150), label);
         dl->AddText(font, fontSize, textAt, textColor, label);
