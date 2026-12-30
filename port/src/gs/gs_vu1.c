@@ -44,13 +44,18 @@ static struct {
 /* See Gs_StateKeep (gs_core.c): the vertex unit's memory and loaded programs, kept (0) or brought back (1). */
 void GsVu1_StateKeep(int restore) {
     static unsigned char *kept;
+    static uint16_t keptVifMark, keptP4CellToken;
     if (!restore) {
         if (kept == NULL) {
             kept = malloc(sizeof(vu));
         }
         memcpy(kept, &vu, sizeof(vu));
+        keptVifMark = sVifMark;
+        keptP4CellToken = sP4CellToken;
     } else if (kept != NULL) {
         memcpy(&vu, kept, sizeof(vu));
+        sVifMark = keptVifMark;
+        sP4CellToken = keptP4CellToken;
     }
 }
 
@@ -63,6 +68,7 @@ static struct { unsigned size, calls, samples; uint64_t ns; } sVuProfile[16];
 static unsigned sVuProfileSequence;
 static unsigned sVuProfileCurrentSlot = 16;
 static uint16_t sVifMark; /* next VIF MARK, consumed by exactly one MSCALF */
+static uint16_t sP4CellToken; /* cell assigned by the most recent program-4 proxy MARK */
 
 static uint64_t vu_profile_now_ns(void) {
     struct timespec ts;
@@ -587,7 +593,6 @@ static int hle_program1(void) {
    quadwords each (position, colour as floats, texture coordinates). One batch is one strip. */
 static int sP4Batches; /* MSCNTs since the last MSCALF */
 static uint32_t sP4ObjectId; /* stable identity shared by every batch after one MSCALF */
-static uint16_t sP4CellToken; /* VIF MARK cell token attached to this program-4 MSCALF */
 
 static int hle_program4(void) {
     uint64_t tag[2];
@@ -840,6 +845,7 @@ void GsVu1_Call(int addr) {
     }
     if (addr >= 0) {
         sVifMark = 0;
+        sP4CellToken = 0; /* a cell token belongs only to MSCNT batches before the next MSCALF */
     }
     unsigned slot = sVuProfileCurrentSlot;
     if (sProgSize != 0 && (slot >= 16 || sVuProfile[slot].size != sProgSize)) {
