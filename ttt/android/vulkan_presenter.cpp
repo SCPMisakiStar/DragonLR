@@ -239,7 +239,17 @@ bool ttt_vulkan_presenter_init(TttVulkanPresenter* presenter, SDL_Window* window
     sci.imageSharingMode=VK_SHARING_MODE_EXCLUSIVE; sci.preTransform=caps.currentTransform; sci.compositeAlpha=alpha;
     sci.presentMode=VK_PRESENT_MODE_FIFO_KHR; sci.clipped=VK_TRUE;
     if (create_swap(s->device,&sci,nullptr,&s->swapchain)!=VK_SUCCESS) { std::fprintf(stderr,"vulkan: fallo al crear swapchain\n"); cleanup(s); SDL_Vulkan_UnloadLibrary(); return false; }
-    uint32_t ni=0; get_images(s->device,s->swapchain,&ni,nullptr); s->images.resize(ni); get_images(s->device,s->swapchain,&ni,s->images.data());
+    uint32_t ni=0;
+    if (get_images(s->device,s->swapchain,&ni,nullptr)!=VK_SUCCESS || ni==0) {
+        std::fprintf(stderr,"vulkan: no se pudieron consultar las imagenes del swapchain\\n");
+        cleanup(s); SDL_Vulkan_UnloadLibrary(); return false;
+    }
+    s->images.resize(ni);
+    if (get_images(s->device,s->swapchain,&ni,s->images.data())!=VK_SUCCESS || ni==0) {
+        std::fprintf(stderr,"vulkan: no se pudieron obtener las imagenes del swapchain\\n");
+        cleanup(s); SDL_Vulkan_UnloadLibrary(); return false;
+    }
+    s->images.resize(ni);
     s->layouts.assign(ni,VK_IMAGE_LAYOUT_UNDEFINED);
     VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; pci.queueFamilyIndex=s->family; pci.flags=VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     if (create_pool(s->device,&pci,nullptr,&s->pool)!=VK_SUCCESS) { cleanup(s); SDL_Vulkan_UnloadLibrary(); return false; }
