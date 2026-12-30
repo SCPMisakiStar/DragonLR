@@ -115,6 +115,10 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +                                            VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
 +            Uint32 visibleCells = 0, zeroSampleCells = 0;
 +            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
++                fprintf(stderr, "bt3-vk-occlusion-result: token=%u query=%u samples=%llu\\n",
++                        commandBuffer->bt3OccCellTokens[i], i, (unsigned long long)samples[i]);
++            }
++            for (Uint32 i = 0; i < commandBuffer->bt3OccCount; i += 1) {
 +                Uint32 cellToken = commandBuffer->bt3OccCellTokens[i];
 +                bool seenCell = false, cellHasSamples = false;
 +                for (Uint32 j = 0; j < i; j += 1) {
