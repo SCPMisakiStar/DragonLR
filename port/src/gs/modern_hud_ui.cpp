@@ -379,6 +379,7 @@ static void labels(Labels *lb) {
 
 // Shared between the visibility check and draw call within the same ImGui frame.
 static bool sFrameSnapshotReady;
+static bool duel_result_menu_active(void);
 
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
@@ -389,6 +390,11 @@ bool ModernHud_Active(void) {
     const int hudVisibility = Hud_GetModernVisibility();
     if (!Port_GameplayModern()) {
         return false;
+    }
+    /* The post-battle Duel menu is an independent overlay. It must keep ImGui's frame
+       alive even when the combat HUD is hidden or no fight-panel snapshot is available. */
+    if (duel_result_menu_active()) {
+        return true;
     }
     if (hudVisibility == 0) {
         // Hud_Reset hides every native HUD part; discard the old animation state as well.
@@ -864,6 +870,11 @@ struct DuelResultMenuSnapshot {
 static std::mutex sDuelResultMenuMutex;
 static DuelResultMenuSnapshot sDuelResultMenu = {};
 
+static bool duel_result_menu_active(void) {
+    std::lock_guard<std::mutex> lock(sDuelResultMenuMutex);
+    return sDuelResultMenu.visible != 0 && sDuelResultMenu.count > 0;
+}
+
 static void duel_result_utf8(char *out, size_t capacity, const unsigned short *in) {
     size_t used = 0;
     if (capacity == 0) return;
@@ -937,8 +948,8 @@ static void duel_result_menu_draw(void) {
         const float width = fminf((float)gUiPresentW - 48.0f * u, fmaxf(142.0f * u, measured + 42.0f * u));
         const float y = base + (float)i * (rowHeight + rowGap);
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
-        const ImU32 fill = IM_COL32(3, 6, 11, 218);
-        const ImU32 edge = IM_COL32(95, 151, 190, 82);
+        const ImU32 fill = IM_COL32(3, 6, 11, 255);
+        const ImU32 edge = IM_COL32(95, 171, 220, 190);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
         dl->AddRect(a, b, edge, 11.0f * u,
