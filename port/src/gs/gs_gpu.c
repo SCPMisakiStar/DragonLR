@@ -37,7 +37,7 @@ extern int Port_AspectMilli(void);
 extern bool SDL_BT3_BeginGPUOcclusionQuery(SDL_GPURenderPass *pass, uint32_t cellToken, uint32_t frameId);
 extern void SDL_BT3_EndGPUOcclusionQuery(SDL_GPURenderPass *pass);
 #else
-#define SDL_BT3_BeginGPUOcclusionQuery(pass, objectId) (false)
+#define SDL_BT3_BeginGPUOcclusionQuery(pass, cellToken, frameId) (false)
 #define SDL_BT3_EndGPUOcclusionQuery(pass) ((void)0)
 #endif
 
