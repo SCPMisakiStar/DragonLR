@@ -352,7 +352,7 @@ s32 BtlMenu_GetWidth(BtlMenu *menu) {
 s32 BtlMenu_GetHeight(BtlMenu *menu) {
     s32 h;
 
-    if (menu == NULL) {
+    if (menu == NULL || menu->items == NULL || menu->count <= 0) {
         return 0;
     }
     if (BtlMenu_IsSkillList(menu)) {
@@ -1023,6 +1023,9 @@ BtlMenuItem *BtlMenu_FindResult(BtlMenu *top, BtlMenu *menu) {
     BtlMenuItem *found = NULL;
     s32 i;
 
+    if (menu == NULL || menu->items == NULL || menu->count <= 0) {
+        return NULL;
+    }
     for (i = 0; i < menu->count; i++) {
         if (menu->items[i].type == BTL_MENU_ITEM_RESULT && menu->items[i].picked) {
             if (top == NULL) {
