@@ -77,7 +77,7 @@ static s32 CharSel_RandomBagNext(s32 side) {
     s32 index;
 
     if (sRemasterRandomBagCount[side] <= 0) {
-        return 0;
+        return -1;
     }
     if (sRemasterRandomBagPos[side] >= sRemasterRandomBagCount[side]) {
         CharSel_RandomBagShuffle(side);
@@ -2049,7 +2049,19 @@ void CharSel_Input(s32 *running) {
 #ifdef PORT
                         if (Port_GameplayModern()) {
                             n = CharSel_RandomBagNext(CS_N);
-                            chara = gCharSel->cells[CS_N][n].id;
+                            if (n >= 0) {
+                                chara = gCharSel->cells[CS_N][n].id;
+                            } else {
+                                /* Keep the stock fallback if a malformed grid has no candidates. */
+                                for (;;) {
+                                    n = Rand_Range(gCharSel->masterCount[CS_N]);
+                                    id = gCharSel->cells[CS_N][n].id;
+                                    if (id < MCHR_RANDOM) {
+                                        chara = id;
+                                        break;
+                                    }
+                                }
+                            }
                         } else
 #endif
                         {
