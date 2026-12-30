@@ -8,6 +8,7 @@ struct TttVulkanPresenter {
     void* impl = nullptr;
     bool initialized = false;
     bool suspended = false;
+    int scale_mode = 1; // 0 = preserve aspect ratio with bars, 1 = stretch
 };
 
 // Presents the software GE framebuffer through Vulkan transfer commands.
