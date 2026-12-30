@@ -4983,8 +4983,14 @@ int GsGpu_OcclusionResultFind(uint32_t cell_token, uint32_t current_frame, uint3
         GsOcclusionResultSlot *entry = &sOcclusionResults[i];
         uint32_t age;
         if (!entry->valid || entry->cell_token != cell_token) continue;
+        /* A query is usable only after its completion frame, and both the
+           issue and completion must still be recent. Unsigned subtraction
+           keeps the age test valid across the 32-bit frame counter wrap. */
         age = current_frame - entry->issue_frame;
-        if (age <= max_age && age < best_age) {
+        if (age <= max_age &&
+            (uint32_t)(current_frame - entry->completed_frame) <= max_age &&
+            (uint32_t)(entry->completed_frame - entry->issue_frame) <= max_age &&
+            age < best_age) {
             best = i;
             best_age = age;
         }
