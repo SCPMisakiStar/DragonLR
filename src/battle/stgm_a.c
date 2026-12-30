@@ -240,6 +240,16 @@ static const void *sStgOccStage, *sStgOccData, *sStgOccModel, *sStgOccRoot, *sSt
 static u32 sStgOccVisSize;
 static f32 sStgOccSize;
 
+/* Release cached stage pointers before the stage allocation is replaced or freed. */
+void StgModel_OccRegistryClear(void) {
+    free(sStgOccEntries);
+    sStgOccEntries = NULL;
+    sStgOccCount = 0;
+    sStgOccStage = sStgOccData = sStgOccModel = sStgOccRoot = sStgOccVis = sStgOccAlways = NULL;
+    sStgOccVisSize = 0;
+    sStgOccSize = 0.0f;
+}
+
 /* Sort by the integer representation of the mesh address. This avoids relying on pointer
    ordering and removes the open-addressing table that faulted during stage registration. */
 static int stgm_occ_compare(const void *a, const void *b) {
