@@ -978,11 +978,8 @@ static void duel_result_menu_draw(void) {
         const ImVec2 a(left, y), b(left + width, y + rowHeight);
         const bool selected = i == snapshot.cursor;
         const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(3, 6, 11, 128);
-        const ImU32 edge = IM_COL32(95, 171, 220, 128);
         dl->AddRectFilled(a, b, fill, 11.0f * u,
                           ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
-        dl->AddRect(a, b, edge, 11.0f * u,
-                    ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight, 1.0f * u);
 
         /* ImGui owns the complete visual row: native menu state still supplies the label and selection. */
         const ImVec2 measuredSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
