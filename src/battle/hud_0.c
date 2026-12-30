@@ -455,15 +455,14 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     void (*set)(s32, s32);
     BtlMenu *menu;
     BtlMenuItem *item;
+    s32 scriptPad;
 
     gPauseMenuWhich = which;
     menu = PauseMenu_GetMenu(which);
     /* A result menu can have no input owner; its skill-list script is unused there,
-       but keep the source pointer valid for the shared menu engine. */
-    if (pad < 0 || pad > 1) {
-        pad = 0;
-    }
-    BtlMenu_SetScript(BtlObj_Get(BattleSide_GetObjId(pad))->skillText);
+       but keep the source pointer valid without granting controller 0 input. */
+    scriptPad = (pad >= 0 && pad <= 1) ? pad : 0;
+    BtlMenu_SetScript(BtlObj_Get(BattleSide_GetObjId(scriptPad))->skillText);
     set = BattleResult_Set;
 #ifdef PORT
     gPortMenuTouch = 1; /* the pause / result menu is on screen: the touch overlay's swipes and taps drive it */
