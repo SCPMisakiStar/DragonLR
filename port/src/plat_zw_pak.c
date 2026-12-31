@@ -1871,7 +1871,8 @@ static int zw_effects_get_camera_entry(const void *donor_bytes, size_t donor_siz
         return -1;
     if (common_size == 0u) return 1;
     if (!PortPak_InspectMemory(common, common_size, &common_info)) return -1;
-    if (common_info.entry_count <= 7u || common_info.entry_count > 16u) return 0;
+    if (common_info.entry_count > 16u) return -1;
+    if (common_info.entry_count <= 7u) return 1;
     if (!zw_effects_get_pak_part(common, common_size, 7u,
                                  &camera_pack, &camera_pack_size, NULL)) return -1;
     if (camera_pack_size == 0u) return 1;
@@ -2066,7 +2067,11 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     /* Technique and Ultimate cameras live in effects part 5 -> sub-part 7. */
     {
         PortZwEffectsWarriorSpec camera_spec = *spec;
-        int has_camera = spec->ultimate_loop_camera_pak != NULL;
+        if (camera_spec.ultimate_is_rush) {
+            camera_spec.ultimate_loop_camera_pak = NULL;
+            camera_spec.ultimate_loop_camera_size = 0u;
+        }
+        int has_camera = camera_spec.ultimate_loop_camera_pak != NULL;
         for (j = 0; j < 3; ++j) {
             has_camera |= spec->technique_camera_paks[j] != NULL;
             if (camera_spec.technique_camera_paks[j] == NULL &&
