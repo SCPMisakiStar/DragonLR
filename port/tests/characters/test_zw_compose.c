@@ -373,10 +373,18 @@ int main(void) {
             CHECK(((picture_tex0 >> 37) & 0x3fffu) == 7u);
             CHECK(((ramp_tex0 >> 37) & 0x3fffu) == 0x44u);
             memcpy(texture_snapshot, texture_mesh, sizeof(texture_snapshot));
+            model.batches[0].texture_key = 0x00070006u;
+            model.batches[0].shading_ramp_key = 0x44u;
+            remap.pictures[0].source_key = 0x00070006u;
+            remap.pictures[0].destination_key = 0x00080009u;
             remap.ramp_count = 0u;
             CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
             remap.ramp_count = 1u;
+            model.batches[0].texture_key = 0x00020001u;
+            model.batches[0].shading_ramp_key = 0x33u;
+            remap.pictures[0].source_key = 0x00020001u;
+            remap.pictures[0].destination_key = 0x00070006u;
             model.batches[0].offset = 0x7fu;
             CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
