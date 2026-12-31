@@ -333,9 +333,7 @@ int main(void) {
     CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            2u, &nested_camera_entry));
-    CHECK(nested_camera_entry.size == sizeof(camera_base_blob));
-    CHECK(memcmp(nested_camera + nested_camera_entry.offset,
-                 camera_base_blob, sizeof(camera_base_blob)) == 0);
+    CHECK(nested_camera_entry.size == 0u); /* no replacement: retain the base's empty loop slot */
     free(composed_effects);
     composed_effects = NULL;
     composed_effects_size = 0u;
