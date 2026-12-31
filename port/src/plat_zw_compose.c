@@ -483,6 +483,40 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_data, size_t mesh_size,
     return 1;
 }
 
+
+int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
+                                  const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
+                                  PortZwNodeSource *out) {
+    int slot, body_index;
+
+    if (body == NULL || out == NULL || body->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    out->slot = PORT_ZW_COMPOSE_NO_ORIGIN;
+    out->geometry_origin = PORT_ZW_COMPOSE_NO_ORIGIN;
+    out->skeleton_origin = PORT_ZW_COMPOSE_NO_ORIGIN;
+    out->has_mesh_record = 0;
+    if (node >= 0x47u) return 1;
+
+    body_index = find_record_by_node(body, node);
+    if (body_index < 0) return 1;
+
+    slot = PortZwCompose_SlotForNode(node);
+    out->slot = (int16_t)slot;
+    out->geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    out->skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    out->has_mesh_record = 1;
+
+    if (slot >= 0 && slot < PORT_ZW_SLOT_COUNT && donors != NULL && donors[slot].selected) {
+        if (!donors[slot].empty && donors[slot].model == NULL) return 0;
+        out->geometry_origin = (int16_t)slot;
+        out->skeleton_origin = donors[slot].empty
+                                   ? PORT_ZW_COMPOSE_BODY_ORIGIN
+                                   : (int16_t)slot;
+        out->has_mesh_record = !donors[slot].empty &&
+                               find_record_by_node(donors[slot].model, node) >= 0;
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
