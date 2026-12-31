@@ -567,12 +567,19 @@ int PortZwChain_BuildComposed(const void *body_bytes, size_t body_size,
     for (i = 0; i < binding_count; ++i) {
         PortZwChainInfo source_info;
         const PortZwChainBinding *binding = &bindings[i];
+        int source_node_found = 0;
+        uint32_t source_slot;
         if (binding->output_node < 0x47u || binding->output_node >= PORT_ZW_MODEL_NODE_COUNT ||
             binding->source_node < 0x47u || binding->source_node >= PORT_ZW_MODEL_NODE_COUNT ||
             binding->source_origin < 0 || (uint32_t)binding->source_origin >= source_count ||
             sources[(uint32_t)binding->source_origin].bytes == NULL ||
             !PortZwChain_Inspect(sources[(uint32_t)binding->source_origin].bytes,
                                  sources[(uint32_t)binding->source_origin].size, &source_info)) return 0;
+        for (source_slot = 0; source_slot < PORT_ZW_CHAIN_A_SLOTS; ++source_slot)
+            if (source_info.node_a[source_slot] == binding->source_node) source_node_found = 1;
+        for (source_slot = 0; source_slot < PORT_ZW_CHAIN_B_SLOTS; ++source_slot)
+            if (source_info.node_b[source_slot] == binding->source_node) source_node_found = 1;
+        if (!source_node_found) return 0;
         for (j = 0; j < i; ++j)
             if (bindings[j].output_node == binding->output_node) return 0;
         if ((uint32_t)binding->source_origin == body_origin &&
