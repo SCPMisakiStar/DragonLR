@@ -42,7 +42,7 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             needed = 22u + (size_t)nv * 12u + 1u;
             if (needed > (size_t)(words - p) || info->batch_count >= PORT_ZW_MODEL_MAX_BATCHES ||
                 nv > UINT32_MAX - info->vertex_count) return 0;
-            texture_key = read_texture_key(w + 4u);
+            texture_key = read_texture_key(w + 1u);
             info->batches[info->batch_count].offset = (uint32_t)(cursor + 8u + (size_t)p * 4u);
             info->batches[info->batch_count].vertex_offset = info->batches[info->batch_count].offset +
                 22u * 4u;
@@ -79,7 +79,8 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         uint16_t pop, terminal, node;
         int next_depth;
         PortZwModelRecord *record;
-        if (offset > size || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) goto fail;
+        if (depth < 0 || depth >= (int)PORT_ZW_MODEL_MAX_DEPTH ||
+            offset > size || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) goto fail;
         record_size = read_le32(bytes + offset);
         pop = read_le16(bytes + offset + 4u);
         terminal = read_le16(bytes + offset + 6u);
@@ -89,6 +90,28 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         record = &info->records[count];
         record->offset = offset; record->size = record_size; record->node = node;
         record->depth = (uint16_t)depth; record->pop = pop; record->terminal = terminal;
+        record->declared_vertex_count = read_le32(bytes + offset + 8u);
+        {
+            unsigned int axis;
+            for (axis = 0; axis < 3u; ++axis) {
+                record->pivot_a[axis] = read_le_float(bytes + offset + 0x10u + axis * 4u);
+                record->pivot_b[axis] = read_le_float(bytes + offset + 0x20u + axis * 4u);
+                record->pivot_delta[axis] = read_le_float(bytes + offset + 0x30u + axis * 4u);
+                if (record_size >= 0x60u) {
+                    record->bounds_center[axis] = read_le_float(bytes + offset + 0x40u + axis * 4u);
+                    record->bounds_half_size[axis] = read_le_float(bytes + offset + 0x50u + axis * 4u);
+                }
+                if (!isfinite(record->pivot_a[axis]) || !isfinite(record->pivot_b[axis]) ||
+                    !isfinite(record->pivot_delta[axis]) ||
+                    (record_size >= 0x60u && (!isfinite(record->bounds_center[axis]) ||
+                                              !isfinite(record->bounds_half_size[axis]) ||
+                                              record->bounds_half_size[axis] < 0.0f))) goto fail;
+            }
+            if (record_size >= 0x60u) {
+                record->bounds_radius = read_le_float(bytes + offset + 0x5cu);
+                if (!isfinite(record->bounds_radius) || record->bounds_radius < 0.0f) goto fail;
+            }
+        }
         record->parent = depth > 0 ? (int16_t)stack[depth - 1] : -1;
         next_depth = depth + 1 - (int)pop;
         if (next_depth < 0 || next_depth >= (int)PORT_ZW_MODEL_MAX_DEPTH) goto fail;
