@@ -206,6 +206,21 @@ int main(void) {
     tinted_pak = NULL;
     tinted_pak_size = 0u;
 
+    /* The full Warrior PAK builder applies the configured tint as its final effects pass. */
+    CHECK(PortZwEffects_BuildWarriorPak(tint_outer, tint_outer_size, &tint_spec,
+                                        &tinted_pak, &tinted_pak_size, &tint_info));
+    CHECK(PortPak_GetEntry(tinted_pak, tinted_pak_size, &tint_info, 0u, &tint_outer_entry));
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                                tint_outer_entry.size, &tint_info));
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                           tint_outer_entry.size, &tint_info, 0u, &tint_inner_entry));
+    memcpy(tint_rgb, (unsigned char *)tinted_pak + tint_outer_entry.offset +
+                     tint_inner_entry.offset, sizeof(tint_rgb));
+    CHECK(tint_rgb[0] == 0.0f && tint_rgb[1] == 0.0f && tint_rgb[2] == 255.0f);
+    free(tinted_pak);
+    tinted_pak = NULL;
+    tinted_pak_size = 0u;
+
     /* Aura colour recursively tints the effect packs held by common-effects part 5. */
     tint_common_size = make_pak_with_entry_at(tint_common, sizeof(tint_common),
                                                1u, 0u, tint_inner, tint_inner_size);
