@@ -59,6 +59,9 @@ extern void BtlChar_SetFxBit(HitChr *chr, s32 bit);              /* one-frame ef
 extern s32 BtlChar_FrameMod(s32 n);                              /* frame counter % n */
 extern u32 BtlChar_Rand(void);
 extern void BtlChar_PlayVoice(HitChr *chr, s32 kind);
+#ifdef PORT
+extern void BtlTheWorld_RecordHitReaction(s32 player, s32 kind);
+#endif
 extern void BtlChar_Vibrate(HitChr *chr, f32 power, f32 seconds);
 extern void BtlChar_AddStageTimer(f32 seconds);
 extern void BtlChar_RaiseFirstClash(HitChr *chr);
@@ -1271,11 +1274,24 @@ void BtlHit_ApplyHit(HitChr *atk) {
         if (af & 0x400000) {
             BtlChar_SetHeldFlag(def, 0x1E);
         }
-        if (def->react.silent == 0) {
-            BtlChar_PlayVoice(def, BtlHit_GetVoiceKind(def->react.reaction));
+        {
+            s32 reactionKind = BtlHit_GetVoiceKind(def->react.reaction);
+            if (def->react.silent == 0) {
+                BtlChar_PlayVoice(def, reactionKind);
+            }
+#ifdef PORT
+            /* Track the latest damage reaction even when its original voice is intentionally suppressed. */
+            if (def->react.reaction >= 1 && def->react.reaction <= 49) {
+                BtlTheWorld_RecordHitReaction(def->player, reactionKind);
+            }
+#endif
         }
     } else {
         def->react.unk38 = 3;
+#ifdef PORT
+        /* Armour can suppress flinch, but it is still the latest received hit. */
+        BtlTheWorld_RecordHitReaction(def->player, 0);
+#endif
         if (drain) {
             BtlMember_SpendKi(def, 2000, 0);
         }

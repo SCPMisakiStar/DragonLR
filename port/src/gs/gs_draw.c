@@ -1008,6 +1008,7 @@ typedef struct Tex {
     GsTex tex;
     unsigned last; /* frame last used */
     int replaced;  /* 1: texture pack, 2: vector menu labels, 3: packed shared glyphs */
+    int mipmapped; /* complete mip chain for stage LOD */
     int battleText; /* the source texture has Battle font artwork, even with Original selected */
     uint32_t ow, oh, rw, rh; /* then: the original's size and the replacement's */
     uint32_t amax;           /* and the largest alpha byte of the original */
@@ -2026,7 +2027,37 @@ static void tex_decode(const TexDecode *d) {
 
 /* GS memory -> an RGBA texture for the current TEX0 (alpha as stored: 0x80 is opaque). The back end makes
    the texture and takes the decoded pixels (freed after it has uploaded them). */
-static GsTex texture_get(int ctx) {
+static int texture_mip_level_count(uint32_t w, uint32_t h) {
+    int levels = 1;
+    if (w < 64 || h < 64) return 1;
+    while ((w > 1 || h > 1) && levels < 12) { w = w > 1 ? w / 2 : 1; h = h > 1 ? h / 2 : 1; levels++; }
+    return levels;
+}
+
+/* Build a box-filtered RGBA mip chain. The base stays caller-owned; generated levels are separately allocated. */
+static int texture_build_mips(uint32_t *base, uint32_t w, uint32_t h, uint32_t *pixels[12], uint32_t widths[12], uint32_t heights[12]) {
+    int levels = 1;
+    pixels[0] = base; widths[0] = w; heights[0] = h;
+    while ((w > 1 || h > 1) && levels < 12) {
+        uint32_t nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1, x, y;
+        uint32_t *dst = (uint32_t *)malloc((size_t)nw * nh * 4);
+        if (dst == NULL) break;
+        for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) {
+            uint32_t sx = x * 2, sy = y * 2, sx1 = sx + 1 < w ? sx + 1 : sx, sy1 = sy + 1 < h ? sy + 1 : sy;
+            const uint8_t *a = (const uint8_t *)&pixels[levels - 1][(size_t)sy * w + sx];
+            const uint8_t *b = (const uint8_t *)&pixels[levels - 1][(size_t)sy * w + sx1];
+            const uint8_t *c = (const uint8_t *)&pixels[levels - 1][(size_t)sy1 * w + sx];
+            const uint8_t *d = (const uint8_t *)&pixels[levels - 1][(size_t)sy1 * w + sx1];
+            uint8_t *o = (uint8_t *)&dst[(size_t)y * nw + x]; int k;
+            for (k = 0; k < 4; k++) o[k] = (uint8_t)((a[k] + b[k] + c[k] + d[k] + 2) >> 2);
+        }
+        pixels[levels] = dst; widths[levels] = nw; heights[levels] = nh;
+        levels++; w = nw; h = nh;
+    }
+    return levels;
+}
+
+static GsTex texture_get(int ctx, int stageLod) {
     uint64_t t0 = gGs.tex0[ctx] & 0x1FFFFFFFFFFFFFFFull, texa = gGs.texa;
     uint32_t tbp = t0 & 0x3FFF, tbw = (t0 >> 14) & 0x3F, psm = (t0 >> 20) & 0x3F, tw = 1u << ((t0 >> 26) & 15), th = 1u << ((t0 >> 30) & 15);
     uint32_t cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15;
@@ -2037,6 +2068,9 @@ static GsTex texture_get(int ctx) {
     TexPackImage pack;
     uint32_t packMaxAlpha = 255, rw = tw, rh = th;
     int replaced = 0, menuText = 0, sharedText = 0, battleText = 0, packWait = -1, packId = -1, packHeld = 0;
+    int mipLevels = 1;
+    uint32_t *mipPixels[12] = {0};
+    uint32_t mipWidths[12] = {0}, mipHeights[12] = {0};
 
     if (tw > 1024) { tw = 1024; }
     if (th > 1024) { th = 1024; }
@@ -2062,6 +2096,7 @@ static GsTex texture_get(int ctx) {
         }
     }
     gen = pageHash;
+    if (stageLod) gen ^= 0x6D2B79F5u; /* keep mipmapped stage copies distinct from ordinary texture users */
     if (bits <= 8) {
         gen = (gen ^ clut_hash(cbp, cpsm, bits == 8 ? 256 : 16)) * 16777619u;
     }
@@ -2180,7 +2215,7 @@ static GsTex texture_get(int ctx) {
         rw = tw;
         rh = th;
     }
-    if (!replaced && !mobile_texture_create_budget(rw, rh, GS_TEXFMT_RGBA8, 1, 0)) {
+    if (!replaced && !mobile_texture_create_budget(rw, rh, GS_TEXFMT_RGBA8, stageLod ? texture_mip_level_count(rw, rh) : 1, 0)) {
         texture_fallback_log("create_budget", t0, tw, th, bits);
         return gsWhite;
     }
@@ -2268,7 +2303,7 @@ static GsTex texture_get(int ctx) {
         }
     }
     if (!replaced && !menuText && px != NULL && rw >= 512 && rh >= 512 && (rw & 1) == 0 && (rh & 1) == 0 &&
-        tex_reduce_on()) {
+        tex_reduce_on() && !stageLod) {
         /* opt-in (default off): textures of 512 px and over are halved with a 2x2 average (a quarter of the memory and upload);
            the shader reads textureSize, so the size change is transparent, at the cost of some sharpness */
         uint32_t hw = rw / 2, hh = rh / 2, x, y;
@@ -2292,6 +2327,13 @@ static GsTex texture_get(int ctx) {
         rw = hw;
         rh = hh;
     }
+    if (!replaced && stageLod && !menuText && !sharedText && !battleText && px != NULL) {
+        mipLevels = texture_build_mips(px, rw, rh, mipPixels, mipWidths, mipHeights);
+        if (mipLevels > 1 && sBackend->texSlotsLeft() < mipLevels) {
+            int k; for (k = 1; k < mipLevels; k++) free(mipPixels[k]);
+            mipLevels = 1;
+        }
+    }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
     if (gDrawTexProfileActive) { gDrawTexBuildNs += gpu_now() - tex_t0; }
@@ -2299,10 +2341,10 @@ static GsTex texture_get(int ctx) {
     t = &sTex[gsTexCount];
     if (gDrawTexProfileActive) {
         uint64_t createStart = gpu_now();
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, mipLevels, 0);
         gDrawTexCreateNs += gpu_now() - createStart;
     } else {
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, mipLevels, 0);
     }
     if (replaced && !packHeld) { TexPack_Release(packId); }
     if (t->tex == 0) {
@@ -2312,6 +2354,7 @@ static GsTex texture_get(int ctx) {
                     gGsFrame, (unsigned long long)t0, rw, rh, psm, tbp, bits);
         }
         free(px);
+        { int k; for (k = 1; k < mipLevels; k++) free(mipPixels[k]); }
         return gsWhite;
     }
     if (!replaced) {
@@ -2326,7 +2369,14 @@ static GsTex texture_get(int ctx) {
                 fclose(df);
             }
         }
-        if (gDrawTexProfileActive) {
+        if (mipLevels > 1) {
+            int level;
+            for (level = 0; level < mipLevels; level++) {
+                uint32_t *levelPixels = level == 0 ? px : mipPixels[level];
+                sBackend->texUpload(t->tex, level, mipWidths[level], mipHeights[level], GS_TEXFMT_RGBA8,
+                                    levelPixels, mipWidths[level] * mipHeights[level] * 4);
+            }
+        } else if (gDrawTexProfileActive) {
             uint64_t uploadStart = gpu_now();
             sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
             gDrawTexUploadNs += gpu_now() - uploadStart;
@@ -2359,6 +2409,7 @@ static GsTex texture_get(int ctx) {
     t->gen = gen;
     t->last = gGsFrame;
     t->replaced = replaced ? 1 : sharedText ? 3 : menuText ? 2 : 0;
+    t->mipmapped = replaced ? (pack.levels > 1 && !battleText) : (mipLevels > 1 && !menuText && !sharedText && !battleText);
     t->battleText = battleText;
     t->ow = tw;
     t->oh = th;
@@ -2488,6 +2539,27 @@ static int backface_culling_on(void) {
     return on;
 }
 
+/* Optional CPU-side accounting of draws that pass the conservative eligibility test.
+   It counts pipeline requests, not triangles actually rejected by the GPU. */
+static void backface_culling_log(int eligible, int active) {
+    static unsigned frame = ~0u;
+    static uint64_t eligibleDraws, activeDraws;
+    static int enabled = -1;
+    if (enabled < 0) { enabled = getenv("BT3_BACKFACE_LOG") != NULL; }
+    if (!enabled) return;
+    if (frame != gGsFrame) {
+        if (frame != ~0u && gGsFrame % 120u == 0) {
+            fprintf(stderr, "gpu-backface: frames %u-%u: eligible pipeline requests %llu, culling-enabled %llu (not GPU triangle counts)\n",
+                    frame >= 119u ? frame - 119u : 0u, frame,
+                    (unsigned long long)eligibleDraws, (unsigned long long)activeDraws);
+            eligibleDraws = activeDraws = 0;
+        }
+        frame = gGsFrame;
+    }
+    if (eligible) eligibleDraws++;
+    if (active) activeDraws++;
+}
+
 static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     uint64_t test = gGs.test[ctx], zb = gGs.zbuf[ctx];
     int zte = (test >> 16) & 1, ztst = (test >> 17) & 3, zwrite = !((zb >> 32) & 1);
@@ -2506,10 +2578,12 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
     /* VU4 stage geometry is emitted as triangle strips. Keep culling off for every other topology;
        depth-disabled / ALWAYS-depth passes can contain overlays or two-sided surfaces. Fighters,
        sprites, effects, shadows and blended layers keep both sides. */
-    if (vu == 2 && topo == 2 && !shadow &&
-        zte && (ztst == 2 || ztst == 3) && zwrite &&
-        !(bkey & 1u) && backface_culling_on()) {
-        key |= 1u << 27;
+    {
+        const int eligible = vu == 2 && topo == 2 && !shadow &&
+            zte && (ztst == 2 || ztst == 3) && zwrite && !(bkey & 1u);
+        const int active = eligible && backface_culling_on();
+        backface_culling_log(eligible, active);
+        if (active) key |= 1u << 27;
     }
     {   /* Bit 23: the fragment shader without its own depth output (gsnz.frag; see the end of gs.frag for why
            writing depth in the shader costs). Taken where it changes nothing: a draw that does not write depth
@@ -2898,11 +2972,12 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             }
         } else {
             uint64_t tg0 = gpu_now();
-            d->tex = texture_get(ctx);
+            d->tex = texture_get(ctx, vu == 2 && Port_Setting("gpu_texture_lod", 0) != 0);
             gDrawLookNs += gpu_now() - tg0; /* (BT3_DRAW_LOG: all of the texture lookups, the new ones' work in it) */
         }
     }
     d->sampler = (int)((gGs.tex1[ctx] >> 5) & 1) | ((cl & 3) ? 2 : 0) | (((cl >> 2) & 3) ? 4 : 0);
+    if (vu == 2 && sLast != NULL && sLast->tex == d->tex && sLast->mipmapped) d->sampler |= 8;
     /* A replacement is several times the original's size: with the nearest-texel sampling the game asks for on
        its text and 2D art (right for a texture drawn 1:1) it is shown smaller than it is, and its edges come out
        jagged. Replacements are always sampled with filtering. */

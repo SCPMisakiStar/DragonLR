@@ -9,6 +9,9 @@
 #include "sys/heap.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#ifdef PORT
+#include "sys/snd.h"
+#endif
 
 /* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
 typedef struct BtlBodySwapTechBackup {
@@ -32,9 +35,33 @@ static s32 sBtlTheWorldPollValid;
 
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
+extern void PortAdx_TheWorldPauseBgm(s32 on);
+
+static s32 sBtlTheWorldLastHitKind[2] = { -1, -1 };
+static s32 sBtlTheWorldLastHitValid[2];
+static s32 sBtlTheWorldFreezeHitKind = -1;
+static s32 sBtlTheWorldFreezeHitValid;
+static s32 sBtlTheWorldReplayKind = -1;
+static s32 sBtlTheWorldReplayPlayer = -1;
+static s32 sBtlTheWorldReplayPending;
+
+extern void BtlChar_PlayVoiceForced(void *chr, s32 kind);
 
 s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
+}
+
+/* Called by BtlHit_ApplyHit for a real damage reaction, independently of voice cooldown. */
+void BtlTheWorld_RecordHitReaction(s32 player, s32 kind) {
+    if (player >= 0 && player < 2 && kind >= 0 && kind < 5) {
+        /* Keep the latest real damage reaction, including hits delivered during stopped time. */
+        sBtlTheWorldLastHitKind[player] = kind;
+        sBtlTheWorldLastHitValid[player] = 1;
+        if (sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget) {
+            sBtlTheWorldFreezeHitKind = kind;
+            sBtlTheWorldFreezeHitValid = 1;
+        }
+    }
 }
 
 static void BtlTheWorld_Clear(void) {
@@ -46,25 +73,44 @@ static void BtlTheWorld_Clear(void) {
         target->freeze = 0;
         target->freezeNext = 0;
         target->freezeDelay = 0;
+        if (sBtlTheWorldFreezeHitValid) {
+            sBtlTheWorldReplayKind = sBtlTheWorldFreezeHitKind;
+            sBtlTheWorldReplayPlayer = sBtlTheWorldTarget;
+            sBtlTheWorldReplayPending = 1;
+        }
+        /* The frozen hit has now been consumed; do not replay it again next activation. */
+        sBtlTheWorldLastHitKind[sBtlTheWorldTarget] = -1;
+        sBtlTheWorldLastHitValid[sBtlTheWorldTarget] = 0;
     }
+    /* Restore audio even if the battle roster has already been torn down. */
+    PortAdx_TheWorldPauseBgm(0);
+    Snd_SetPause(SND_BANK_SIDE_1, 0);
+    sBtlTheWorldFreezeHitKind = -1;
+    sBtlTheWorldFreezeHitValid = 0;
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
 }
 
 static void BtlTheWorld_Update(void) {
     BtlMgrChr *target;
-    if (sBtlTheWorldFrames <= 0) {
-        return;
+    if (sBtlTheWorldFrames > 0) {
+        if (--sBtlTheWorldFrames <= 0) {
+            BtlTheWorld_Clear();
+        } else if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+            target = BtlChar_Get(sBtlTheWorldTarget);
+            target->freeze = 1;
+            target->freezeNext = 0;
+            target->freezeDelay = 0;
+        }
     }
-    if (--sBtlTheWorldFrames <= 0) {
-        BtlTheWorld_Clear();
-        return;
-    }
-    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
-        target = BtlChar_Get(sBtlTheWorldTarget);
-        target->freeze = 1;
-        target->freezeNext = 0;
-        target->freezeDelay = 0;
+    /* This runs after the frame's request queue is cleared, so the reaction survives to playback. */
+    if (sBtlTheWorldReplayPending && sBtlTheWorldTarget < 0 &&
+        sBtlTheWorldReplayKind >= 0 && sBtlTheWorldReplayPlayer >= 0 &&
+        sBtlTheWorldReplayPlayer < BtlChar_GetCount()) {
+        BtlChar_PlayVoiceForced(BtlChar_Get(sBtlTheWorldReplayPlayer), sBtlTheWorldReplayKind);
+        sBtlTheWorldReplayKind = -1;
+        sBtlTheWorldReplayPlayer = -1;
+        sBtlTheWorldReplayPending = 0;
     }
 }
 
@@ -95,9 +141,15 @@ s32 BtlTheWorld_PollInput(void) {
                        (rawButtons & chord) == chord;
             s32 pressed = held && !sBtlTheWorldInputLatched[i];
             sBtlTheWorldInputLatched[i] = held;
-            if (pressed && !BtlChars_IsTimeStopped() && sBtlTheWorldFrames <= 0 &&
-                sBtlTheWorldPollSide == 0) {
-                sBtlTheWorldPollSide = i + 1;
+            if (pressed && sBtlTheWorldPollSide == 0) {
+                if (sBtlTheWorldFrames > 0) {
+                    /* During stopped time only the unfrozen attacker may request an early resume. */
+                    if (i != sBtlTheWorldTarget) {
+                        sBtlTheWorldPollSide = i + 1;
+                    }
+                } else if (!BtlChars_IsTimeStopped()) {
+                    sBtlTheWorldPollSide = i + 1;
+                }
             }
         }
     } else {
@@ -137,10 +189,20 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
         return 0;
     }
     sBtlTheWorldTarget = target->side;
+    sBtlTheWorldFreezeHitValid = sBtlTheWorldLastHitValid[target->side];
+    sBtlTheWorldFreezeHitKind = sBtlTheWorldFreezeHitValid ?
+        sBtlTheWorldLastHitKind[target->side] : -1;
+    /* Consume the saved hit so a later activation cannot replay a stale reaction. */
+    sBtlTheWorldLastHitValid[target->side] = 0;
+    sBtlTheWorldLastHitKind[target->side] = -1;
     sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
     target->freeze = 1;
     target->freezeNext = 0;
     target->freezeDelay = 0;
+    /* Pause the general BGM and silence existing P2 effects for the freeze. */
+    PortAdx_TheWorldPauseBgm(1);
+    Snd_StopBank(SND_BANK_SIDE_1);
+    Snd_SetPause(SND_BANK_SIDE_1, 1);
     return 1;
 }
 
@@ -1582,6 +1644,9 @@ void BtlChar_AllocAll(s32 count) {
 /* Frees the roster. */
 void BtlChar_FreeAll(void) {
 #ifdef PORT
+    if (sBtlTheWorldTarget >= 0 || sBtlTheWorldFrames > 0) {
+        BtlTheWorld_Clear();
+    }
     Bt3Gameplay_EndMatch();
 #endif
     Heap_Free(gBtlChars->unkC);
@@ -1613,10 +1678,24 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unk40, 0, 0x60);
     memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
 #ifdef PORT
+    if (sBtlTheWorldTarget >= 0 || sBtlTheWorldFrames > 0) {
+        BtlTheWorld_Clear();
+    }
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
+    sBtlTheWorldLastHitKind[0] = -1;
+    sBtlTheWorldLastHitKind[1] = -1;
+    sBtlTheWorldLastHitValid[0] = 0;
+    sBtlTheWorldLastHitValid[1] = 0;
+    sBtlTheWorldFreezeHitKind = -1;
+    sBtlTheWorldFreezeHitValid = 0;
+    sBtlTheWorldReplayKind = -1;
+    sBtlTheWorldReplayPlayer = -1;
+    sBtlTheWorldReplayPending = 0;
     sBtlTheWorldInputLatched[0] = 0;
     sBtlTheWorldInputLatched[1] = 0;
+    sBtlTheWorldTauntPending[0] = 0;
+    sBtlTheWorldTauntPending[1] = 0;
     sBtlTheWorldPollSide = 0;
     sBtlTheWorldPollValid = 0;
 #endif
@@ -1702,10 +1781,10 @@ void BtlChars_UpdateInput(void) {
     }
     BtlChars_CheckRoundReset();
     BtlChars_UpdateFreeze();
+    BtlCharSnd_ClearRequests();
 #ifdef PORT
     BtlTheWorld_Update();
 #endif
-    BtlCharSnd_ClearRequests();
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_BeginFrame(BtlChar_Get(i));
     }

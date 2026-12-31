@@ -1017,13 +1017,22 @@ static void video_tab(PortVideo &v) {
                                   "cannot keep up it may stutter where the original order would not.");
         }
         {
+            bool lod = Port_Setting("gpu_texture_lod", 0) != 0;
+            if (ImGui::Checkbox("Stage texture LOD (experimental)", &lod)) {
+                Port_SettingSave("gpu_texture_lod", lod ? 1 : 0);
+                Port_SettingsWrite();
+                sRestartNeeded = true;
+            }
+            ImGui::SetItemTooltip("Uses progressively smaller mip levels when stage textures occupy fewer screen pixels, reducing shimmering and texture bandwidth. Only original VU4 stage textures are included; fighters, HUD, text, particles and render targets are excluded. Keeps full-resolution source textures and adds GPU memory for mip levels. Restart required.");
+        }
+        {
             bool backface = Port_Setting("gpu_backface_culling", 0) != 0;
             if (ImGui::Checkbox("Back-face culling (experimental)", &backface)) {
                 Port_SettingSave("gpu_backface_culling", backface ? 1 : 0);
                 Port_SettingsWrite();
                 sRestartNeeded = true;
             }
-            ImGui::SetItemTooltip("Rejects back-facing triangles only in opaque, depth-writing VU4 stage geometry. It does not affect fighters, HUD, particles or blended effects. Some two-sided stage surfaces may disappear; turn it off if that happens. Applies after restarting the game.");
+            ImGui::SetItemTooltip("Conservative stage-only mode: rejects back-facing triangles only in opaque VU4 triangle strips that test and write depth. Fighters, HUD, particles, shadows and blended effects are excluded. Vulkan and OpenGL use their respective front-face conventions. It still assumes the stage mesh is consistently wound; two-sided or inconsistently wound surfaces may disappear. Set BT3_BACKFACE_LOG=1 to log eligible pipeline requests (not GPU triangle counts). Restart required.");
         }
         {
             bool probe = Port_Setting("gpu_occlusion_probe", 0) != 0;
