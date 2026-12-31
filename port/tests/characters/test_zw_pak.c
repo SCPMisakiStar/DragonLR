@@ -175,6 +175,10 @@ int main(void) {
     CHECK(model_info.records[0].parent == -1 && model_info.records[0].depth == 0u);
     CHECK(model_info.records[1].parent == 0 && model_info.records[1].depth == 1u);
     CHECK(model_info.records[2].parent == 0 && model_info.records[2].depth == 1u);
+    /* Empty hierarchy records may be 0x40 bytes; an enabled mesh needs the native bounds at +0x40/+0x50. */
+    put_le32(mesh + 0x90u + 8u, 1u);
+    CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
+    put_le32(mesh + 0x90u + 8u, 0u);
     mesh[0xd0u + 0x0au] = 0xffu;
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     mesh[0xd0u + 0x0au] = 2u;
