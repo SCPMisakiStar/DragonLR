@@ -139,7 +139,7 @@ void McFlow_UpdateReplayScan(void);
 void McFlow_UpdateReplaySave(void);
 void McFlow_UpdateReplayLoad(void);
 void McFlow_UpdateReplayAsk(void);
-void McFlow_Init(void);
+void McFlow_Init(s32 mode);
 void McFlow_Term(void);
 void McFlow_Start(s32 mode);
 void McFlow_SetDoneCb(s32 idx, McFlowCb cb, s32 arg);
