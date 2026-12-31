@@ -509,12 +509,13 @@ int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
     if (slot >= 0 && slot < PORT_ZW_SLOT_COUNT && donors != NULL && donors[slot].selected) {
         if (!donors[slot].empty && (donors[slot].model == NULL ||
             donors[slot].model->record_count > PORT_ZW_MODEL_MAX_RECORDS)) return 0;
+        int donor_record = -1;
         out->geometry_origin = (int16_t)slot;
-        out->skeleton_origin = donors[slot].empty
-                                   ? PORT_ZW_COMPOSE_BODY_ORIGIN
-                                   : (int16_t)slot;
-        out->has_mesh_record = !donors[slot].empty &&
-                               find_record_by_node(donors[slot].model, node) >= 0;
+        if (!donors[slot].empty) {
+            donor_record = find_record_by_node(donors[slot].model, node);
+        }
+        out->skeleton_origin = donor_record >= 0 ? (int16_t)slot : PORT_ZW_COMPOSE_BODY_ORIGIN;
+        out->has_mesh_record = donor_record >= 0;
     }
     return 1;
 }
