@@ -16,6 +16,12 @@ static void put_le32(unsigned char *p, uint32_t value) {
     p[3] = (unsigned char)(value >> 24);
 }
 
+static void put_le_float(unsigned char *p, float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    put_le32(p, bits);
+}
+
 static void make_mesh_header(unsigned char *mesh, size_t size, uint32_t first_record) {
     memset(mesh, 0, size);
     put_le32(mesh, 0x6c646d70u); /* pmdl */
@@ -32,6 +38,7 @@ int main(void) {
     uint32_t i;
     unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
+    PortZwModelVertex decoded_vertex;
     unsigned char texture_table[0x60] = {0};
     PortZwTextureInfo texture_info;
 
@@ -78,6 +85,17 @@ int main(void) {
     put_le32(mesh + 0xf8u + 5u * 4u, 0x00001234u);
     put_le32(mesh + 0xf8u + 6u * 4u, 0x00000020u);
     put_le32(mesh + 0xf8u + 13u * 4u, 1u); /* one vertex */
+    put_le_float(mesh + 0xf8u + 22u * 4u, 1.0f);
+    put_le_float(mesh + 0xf8u + 23u * 4u, 2.0f);
+    put_le_float(mesh + 0xf8u + 24u * 4u, 3.0f);
+    put_le_float(mesh + 0xf8u + 25u * 4u, 0.75f);
+    put_le_float(mesh + 0xf8u + 26u * 4u, 0.0f);
+    put_le_float(mesh + 0xf8u + 27u * 4u, 1.0f);
+    put_le_float(mesh + 0xf8u + 28u * 4u, 0.0f);
+    put_le_float(mesh + 0xf8u + 29u * 4u, 0.25f);
+    put_le_float(mesh + 0xf8u + 30u * 4u, 0.75f);
+    put_le_float(mesh + 0xf8u + 31u * 4u, 1.0f);
+    put_le_float(mesh + 0xf8u + 32u * 4u, 0.0f);
     put_le32(mesh + 0xf8u + 34u * 4u, 0u); /* VIF batch terminator */
     put_le32(mesh + 0x190u, 0x40u);
     mesh[0x190u + 4u] = 1u;
@@ -112,6 +130,15 @@ int main(void) {
     CHECK(model_info.records[0].declared_vertex_count == 1u);
     CHECK(model_info.records[0].pivot_a[0] == 0.0f);
     CHECK(model_info.records[0].bounds_radius == 0.0f);
+    CHECK(PortZwModel_ReadBatchVertices(mesh, sizeof(mesh), &model_info, 0u,
+                                        &decoded_vertex, 1u));
+    CHECK(decoded_vertex.position[0] == 1.0f && decoded_vertex.position[1] == 2.0f &&
+          decoded_vertex.position[2] == 3.0f);
+    CHECK(decoded_vertex.weight > 0.74f && decoded_vertex.weight < 0.76f);
+    CHECK(decoded_vertex.normal[1] == 1.0f);
+    CHECK(decoded_vertex.uv[0] == 0.25f && decoded_vertex.uv[1] == 0.75f);
+    CHECK(!PortZwModel_ReadBatchVertices(mesh, sizeof(mesh), &model_info, 0u,
+                                         &decoded_vertex, 0u));
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     put_le32(mesh + 0x90u, 0x40u);
