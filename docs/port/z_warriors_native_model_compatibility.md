@@ -197,3 +197,14 @@ The original packer also tracks face texture placement, fade texture inclusion, 
 
 
 Fusion implementation update: commits 9fd46bf, f1245ed, 75f031c, 75ed204, a84fd92, 74cba5d, dc4698f, and 230a411 add conditional seam preservation, output-offset rebuilding, body-origin TEX0 remapping for seam triangles, bounds validation, and regression fixtures for retained and invalidated seams. These tests are committed but have not been executed; no APK build was started. The implementation deliberately keeps the conservative whole-section drop when a seam touches replaced geometry.
+
+
+## 15. Native source-origin banks and first visual-layer emitter support
+
+The source composer has 30 model origins in this exact order: primary slot donors 0..11, per-slot layer donors 12..23, body origin 24, four extended-layer origins 25..28, and the shading-only source 29. Fusion's compose constants now match that layout; the earlier body-origin value 12 was incorrect once per-slot layers were introduced and collided with the first layer donor. Texture remap tables still permit up to 32 origins as a generic capacity, but the composer validates actual model origins against the 30-entry source layout.
+
+Fusion's donor descriptor now accepts a separate per-slot layer model and selection/empty flags. The record planner adds each matching overlay mesh as a second native mesh record with the same body node ID, body skeleton/header origin, and the layer bank's geometry origin. It inserts that record after the complete body-node subtree, not immediately after the primary record, so child-bone parent links remain intact. The normal native mesh parser and renderer can then process the overlay's independent VIF chain and texture references without merging unlike texture origins into one batch stream. The donor geometry is fitted against the corresponding body node by the existing planned-mesh transform stage.
+
+This is the first layer-composition increment only. It does not yet apply WP_PUFF's surface lift, the source's hair/face batch filtering, four extended layers, tail-layer chain rules, layer-specific shading-ramp modes, glow/outline ownership, or patch-hole skirts. Callers must place each layer model in sources[12 + slot] as well as supplying its metadata through the matching PortZwComposeDonor.layer_model. Do not claim full visual-layer parity until those remaining rules are ported.
+
+Regression fixtures now cover the 30-origin layout, layer sibling ordering after descendants, native node identity, layer-source geometry selection, and the seam-preservation/remapping cases described above. These tests have been committed but not executed in this environment.
