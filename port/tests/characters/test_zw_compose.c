@@ -129,6 +129,48 @@ int main(void) {
     CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_CHEST, 1, 0, donors));
     CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 10, PORT_ZW_SLOT_EXTRAS, 1, 1, donors));
     CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_EXTRAS, 1, 1, donors));
+
+    /* Layer-owned hair chains are imported under the mapped body head, with their own origin. */
+    {
+        PortZwModelInfo chain_body, chain_layer;
+        PortZwComposeExtraLayer extras[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT] = {{0}};
+        memset(&chain_body, 0, sizeof(chain_body));
+        chain_body.record_count = 1u;
+        set_record(&chain_body, 0u, 46u, -1, 0u);
+        chain_body.records[0].size = 0x80u;
+        memset(&chain_layer, 0, sizeof(chain_layer));
+        chain_layer.record_count = 3u;
+        set_record(&chain_layer, 0u, 46u, -1, 0u);
+        set_record(&chain_layer, 1u, 71u, 0, 1u);
+        set_record(&chain_layer, 2u, 72u, 1, 2u);
+        chain_layer.records[0].size = 0x40u;
+        chain_layer.records[1].size = 0x80u;
+        chain_layer.records[2].size = 0x80u;
+        extras[0].model = &chain_layer;
+        extras[0].selected = 1;
+        extras[0].slot = PORT_ZW_SLOT_HAIR;
+        CHECK(PortZwCompose_BuildRecordPlanEx(&chain_body, NULL, extras, &record_plan));
+        CHECK(record_plan.record_count == 3u);
+        CHECK(record_plan.entries[1].node == 71u && record_plan.entries[1].parent_plan_index == 0);
+        CHECK(record_plan.entries[1].header_origin == PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE);
+        CHECK(record_plan.entries[1].geometry_origin == PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE);
+        CHECK((record_plan.entries[1].flags & PORT_ZW_PLAN_CHAIN) != 0u);
+        CHECK(record_plan.entries[2].node == 72u && record_plan.entries[2].parent_plan_index == 1);
+
+        memset(donors, 0, sizeof(donors));
+        donors[PORT_ZW_SLOT_HAIR].layer_model = &chain_layer;
+        donors[PORT_ZW_SLOT_HAIR].layer_selected = 1;
+        CHECK(PortZwCompose_BuildRecordPlan(&chain_body, donors, &record_plan));
+        CHECK(record_plan.record_count == 3u);
+        CHECK(record_plan.entries[1].node == 71u);
+        CHECK(record_plan.entries[1].header_origin ==
+              PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
+        CHECK(record_plan.entries[1].geometry_origin ==
+              PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
+        CHECK(record_plan.entries[2].node == 72u && record_plan.entries[2].parent_plan_index == 1);
+    }
+
+    memset(donors, 0, sizeof(donors));
     donors[PORT_ZW_SLOT_HAIR].selected = 1;
     CHECK(!PortZwCompose_ShouldKeepBodyChain(&model, 2, donors));
     CHECK(PortZwCompose_ShouldKeepBodyChain(&model, 3, donors));
