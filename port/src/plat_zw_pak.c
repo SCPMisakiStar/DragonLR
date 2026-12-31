@@ -2141,6 +2141,25 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
         free(built);
         return 0;
     }
+    if (spec->skill_colour[0] != 0u || spec->skill_colour[1] != 0u ||
+        spec->technique_colour[0] != 0u || spec->technique_colour[1] != 0u ||
+        spec->technique_colour[2] != 0u || spec->aura_colour != 0u) {
+        void *tinted_effects = NULL;
+        size_t tinted_effects_size = 0u;
+        if (!PortZwEffects_TintWarriorPak(built, total, spec,
+                                          &tinted_effects, &tinted_effects_size) ||
+            tinted_effects_size != total) {
+            free(tinted_effects);
+            free(built);
+            return 0;
+        }
+        free(built);
+        built = (unsigned char *)tinted_effects;
+        if (!PortZwPak_InspectEffectsFile(built, total, &validated)) {
+            free(built);
+            return 0;
+        }
+    }
     *out_bytes = built;
     *out_size = total;
     if (out_info != NULL) *out_info = validated;
