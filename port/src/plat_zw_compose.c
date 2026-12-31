@@ -879,6 +879,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
         int replace_special = 0;
         int keep_chain = 1;
         int geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        int skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
         int has_mesh = record->size > 0x60u;
 
         if (record->node >= 0xa2u || record->parent < -1 ||
@@ -908,6 +909,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
             PortZwNodeSource source;
             if (!PortZwCompose_ResolveBodyNode(body, record->node, donors, &source)) return 0;
             geometry_origin = source.geometry_origin;
+            skeleton_origin = source.skeleton_origin;
             has_mesh = source.has_mesh_record && record->size > 0x60u;
             if (geometry_origin != PORT_ZW_COMPOSE_BODY_ORIGIN && donors != NULL &&
                 geometry_origin >= 0 && geometry_origin < PORT_ZW_SLOT_COUNT &&
@@ -926,6 +928,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
         entry = &plan.entries[plan.record_count];
         entry->header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
         entry->geometry_origin = (int16_t)geometry_origin;
+        entry->skeleton_origin = (int16_t)skeleton_origin;
         entry->parent_plan_index = parent_plan;
         entry->source_record_index = (uint16_t)i;
         entry->source_node = record->node;
@@ -1001,6 +1004,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                     }
                     entry->header_origin = (int16_t)slot;
                     entry->geometry_origin = (int16_t)slot;
+                    entry->skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
                     entry->parent_plan_index = parent_index;
                     entry->source_record_index = (uint16_t)a;
                     entry->source_node = source->node;
