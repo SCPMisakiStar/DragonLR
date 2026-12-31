@@ -413,6 +413,67 @@ int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModel
     return 1;
 }
 
+
+static uint32_t compose_read_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void compose_write_le32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
+
+static float compose_read_le_float(const unsigned char *p) {
+    uint32_t bits = compose_read_le32(p);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static void compose_write_le_float(unsigned char *p, float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    compose_write_le32(p, bits);
+}
+
+int PortZwCompose_TransformBatchInPlace(void *mesh_data, size_t mesh_size,
+                                        const PortZwModelInfo *model, uint32_t batch_index,
+                                        const PortZwBatchFit *fit,
+                                        const PortZwSkeletonInfo *skeleton) {
+    unsigned char *bytes = (unsigned char *)mesh_data;
+    const PortZwModelBatch *batch;
+    size_t vertex_bytes, i;
+
+    if (bytes == NULL || model == NULL || fit == NULL ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES || batch_index >= model->batch_count ||
+        mesh_size > UINT32_MAX) return 0;
+    batch = &model->batches[batch_index];
+    if (batch->vertex_offset > mesh_size ||
+        (size_t)batch->vertex_count > ((size_t)-1) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
+    vertex_bytes = (size_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
+    if (vertex_bytes > mesh_size - batch->vertex_offset) return 0;
+
+    for (i = 0; i < batch->vertex_count; ++i) {
+        unsigned char *vertex = bytes + batch->vertex_offset + i * PORT_ZW_MODEL_VERTEX_STRIDE;
+        float input[4], output[3];
+        uint32_t q;
+
+        for (q = 0; q < 4u; ++q) {
+            input[q] = compose_read_le_float(vertex + q * 4u);
+            if (!isfinite(input[q])) return 0;
+        }
+        if (!PortZwCompose_MoveVertex(fit, skeleton, input, output)) return 0;
+        for (q = 0; q < 3u; ++q) {
+            if (!isfinite(output[q])) return 0;
+            compose_write_le_float(vertex + q * 4u, output[q]);
+        }
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
