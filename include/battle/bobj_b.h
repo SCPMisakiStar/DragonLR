@@ -208,7 +208,7 @@ typedef struct BObjLink {
     /* 0x00 */ Quat rot;       /* (v) rotation written to the node last frame */
     /* 0x10 */ Vec4 offset;    /* A: smoothed offset; B: last frame's parent rotation */
     /* 0x20 */ s8 slot;        /* (v) parameter slot, -1 = unused */
-    /* 0x21 */ u8 node;        /* (v) unsigned model node id (0..168); s8 truncated valid Z Warriors chain IDs 0x80..0xA1 */
+    /* 0x21 */ u8 node;        /* (v) unsigned model node id (0..161); s8 truncated valid Z Warriors chain IDs 0x80..0xA1 */
     /* 0x22 */ s8 depthA;      /* (v) A: depth in the hierarchy.  B: id of the previous bounds record's node */
     /* 0x23 */ s8 depthB;      /* (v) B: depth in the hierarchy */
     /* 0x24 */ struct BObjLink *parent; /* (v) link one level up, NULL for the chain's root */
