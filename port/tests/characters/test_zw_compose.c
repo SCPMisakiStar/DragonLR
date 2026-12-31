@@ -593,5 +593,99 @@ int main(void) {
         }
     }
 
+
+    {
+        unsigned char body_bytes[0x110u] = {0};
+        unsigned char donor_bytes[0x110u] = {0};
+        PortZwModelInfo body_model;
+        PortZwModelInfo donor_model;
+        PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
+        PortZwComposeRecordPlan plan;
+        unsigned char *stream = NULL;
+        size_t stream_size = 0u;
+
+        write_le32(body_bytes, 0x6c646d70u);
+        write_le32(body_bytes + 0x6cu, 0x90u);
+        write_le32(donor_bytes, 0x6c646d70u);
+        write_le32(donor_bytes + 0x6cu, 0x90u);
+        memset(&body_model, 0, sizeof(body_model));
+        body_model.record_count = 2u;
+        body_model.records_offset = 0x90u;
+        body_model.records[0].offset = 0x90u;
+        body_model.records[0].size = 0x40u;
+        body_model.records[0].node = 16u;
+        body_model.records[0].parent = -1;
+        body_model.records[0].depth = 0u;
+        body_model.records[1].offset = 0xd0u;
+        body_model.records[1].size = 0x40u;
+        body_model.records[1].node = 17u;
+        body_model.records[1].parent = 0;
+        body_model.records[1].depth = 1u;
+        write_le32(body_bytes + 0x90u, 0x40u);
+        write_le32(body_bytes + 0xd0u, 0x40u);
+        write_le32(body_bytes + 0x70u, 0x100u);
+
+        memset(&donor_model, 0, sizeof(donor_model));
+        donor_model.record_count = 1u;
+        donor_model.records_offset = 0x90u;
+        donor_model.records[0].offset = 0x90u;
+        donor_model.records[0].size = 0x80u;
+        donor_model.records[0].node = 17u;
+        donor_model.records[0].parent = -1;
+        donor_model.records[0].depth = 0u;
+        write_le32(donor_bytes + 0x90u, 0x80u);
+        memset(donor_bytes + 0x90u + 0x40u, 0x5au, 0x40u);
+
+        memset(sources, 0, sizeof(sources));
+        sources[PORT_ZW_COMPOSE_BODY_ORIGIN].bytes = body_bytes;
+        sources[PORT_ZW_COMPOSE_BODY_ORIGIN].size = sizeof(body_bytes);
+        sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model = &body_model;
+        sources[PORT_ZW_SLOT_CHEST].bytes = donor_bytes;
+        sources[PORT_ZW_SLOT_CHEST].size = sizeof(donor_bytes);
+        sources[PORT_ZW_SLOT_CHEST].model = &donor_model;
+
+        memset(&plan, 0, sizeof(plan));
+        plan.record_count = 2u;
+        plan.entries[0].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[0].geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[0].skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[0].parent_plan_index = -1;
+        plan.entries[0].source_record_index = 0u;
+        plan.entries[0].geometry_record_index = 0u;
+        plan.entries[0].source_node = 16u;
+        plan.entries[0].node = 16u;
+        plan.entries[0].depth = 0u;
+
+        plan.entries[1].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[1].geometry_origin = PORT_ZW_SLOT_CHEST;
+        plan.entries[1].skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[1].parent_plan_index = 0;
+        plan.entries[1].source_record_index = 1u;
+        plan.entries[1].geometry_record_index = 0u;
+        plan.entries[1].source_node = 17u;
+        plan.entries[1].node = 17u;
+        plan.entries[1].depth = 1u;
+        plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH;
+
+        CHECK(PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
+        CHECK(stream != NULL && stream_size == 0x150u);
+        CHECK(read_le32(stream + 8u) == 2u);
+        CHECK(read_le32(stream + 0x70u) == 0u);
+        CHECK(read_le32(stream + 0x90u) == 0x40u);
+        CHECK(stream[0x90u + 0x0au] == 16u);
+        CHECK(stream[0x90u + 4u] == 0u);
+        CHECK(read_le32(stream + 0xd0u) == 0x80u);
+        CHECK(stream[0xd0u + 0x0au] == 17u);
+        CHECK(stream[0xd0u + 4u] == 2u);
+        CHECK(stream[0xd0u + 6u] == 1u);
+        CHECK(stream[0x110u] == 0x5au);
+        free(stream);
+        stream = NULL;
+
+        plan.entries[1].depth = 2u;
+        CHECK(!PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
+        CHECK(stream == NULL && stream_size == 0u);
+    }
+
     return 0;
 }
