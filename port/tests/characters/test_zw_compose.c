@@ -162,6 +162,8 @@ int main(void) {
     CHECK(record_plan.entries[0].node == 16u && record_plan.entries[1].node == 46u);
     CHECK(record_plan.entries[2].node == 71u);
     CHECK(record_plan.entries[2].source_node == 80u);
+    CHECK(record_plan.entries[2].source_record_index == 1u);
+    CHECK(record_plan.entries[2].geometry_record_index == 1u);
     CHECK(record_plan.entries[2].header_origin == PORT_ZW_SLOT_HAIR);
     CHECK(record_plan.entries[2].geometry_origin == PORT_ZW_SLOT_HAIR);
     CHECK(record_plan.entries[2].parent_plan_index == 1);
@@ -173,6 +175,7 @@ int main(void) {
     CHECK(record_plan.entries[3].parent_plan_index == 0);
     CHECK(record_plan.entries[4].node == 17u);
     CHECK(record_plan.entries[4].geometry_origin == PORT_ZW_SLOT_CHEST);
+    CHECK(record_plan.entries[4].geometry_record_index == UINT16_MAX);
     CHECK(record_plan.entries[4].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
     CHECK((record_plan.entries[4].flags & PORT_ZW_PLAN_HAS_MESH) == 0u);
 
