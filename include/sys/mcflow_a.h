@@ -10,7 +10,7 @@
  * through one of eight state machines, one per kind of card operation. The card itself is handled by the
  * layer below (0x115478..0x1198D8, stem stgm_a), which is only called here.
  *
- * Use: McFlow_Init(); McFlow_SetDoneCb() / McFlow_SetModeCb(); McFlow_Start(mode); then McFlow_Update()
+ * Use: McFlow_Init(); McFlow_RegisterDoneCallback() / McFlow_SetModeCb(); McFlow_Start(mode); then McFlow_Update()
  * once per frame until it returns 0; McFlow_Term(). The dialog must exist (Dialog_Init) before.
  *
  * Every flow runs as: state 0x23 opens the window, the flow's own states follow, state 0x25 closes the
@@ -142,7 +142,7 @@ void McFlow_UpdateReplayAsk(void);
 void McFlow_Init(s32 mode);
 void McFlow_Term(void);
 void McFlow_Start(s32 mode);
-void McFlow_SetDoneCb(s32 idx, McFlowCb cb, s32 arg);
+void McFlow_RegisterDoneCallback(s32 idx, McFlowCb cb, s32 arg);
 void McFlow_SetModeCb(s32 mode, s32 idx, McFlowCb cb, s32 arg);
 void McFlow_SetSlot(s32 slot);
 s32 McFlow_PollCard(void);
