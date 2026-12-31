@@ -170,7 +170,7 @@ int main(void) {
     anim_range.pak_bytes = companion;
     anim_range.pak_size = companion_size;
     anim_range.source_first_part = 0u;
-    anim_range.destination_first_part = 0u;
+    anim_range.destination_first_part = 1u;
     anim_range.part_count = 1u;
     CHECK(PortZwAnim_BuildComposedPak(companion, companion_size,
                                       &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
@@ -180,7 +180,7 @@ int main(void) {
     CHECK(PortPak_InspectMemory(companion, companion_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(companion, companion_size, &composed_anim_info, 0u, &source_anim_entry));
     CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
-    CHECK(PortPak_GetEntry(composed_anim, composed_anim_size, &composed_anim_info, 0u, &output_anim_entry));
+    CHECK(PortPak_GetEntry(composed_anim, composed_anim_size, &composed_anim_info, 1u, &output_anim_entry));
     CHECK(source_anim_entry.size == output_anim_entry.size);
     CHECK(memcmp((const unsigned char *)companion + source_anim_entry.offset,
                  (const unsigned char *)composed_anim + output_anim_entry.offset,
