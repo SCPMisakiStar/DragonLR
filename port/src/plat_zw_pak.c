@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
+#include "plat_zw_compose.h"
 
 #define PORT_ZW_MODEL_SIGNATURE 0x6c646d70u /* pmdl */
 
@@ -981,5 +982,195 @@ int PortZwTexture_FindRamp(const PortZwTextureInfo *info, uint32_t block_key, ui
             return 1;
         }
     }
+    return 0;
+}
+
+
+typedef struct PortZwPackedTextureItem {
+    PortZwTextureEntry entry;
+    int16_t origin;
+    uint8_t is_ramp;
+    uint32_t destination_key;
+} PortZwPackedTextureItem;
+
+static size_t zw_texture_align16(size_t value) {
+    return (value + 15u) & ~(size_t)15u;
+}
+
+static int zw_texture_add_size(size_t *total, uint32_t payload_size, uint32_t payload_offset_words) {
+    size_t padded;
+    if (payload_offset_words == 0u) return 1;
+    padded = zw_texture_align16((size_t)payload_size);
+    if (padded > (size_t)-1 - *total) return 0;
+    *total += padded;
+    return 1;
+}
+
+static void zw_texture_write32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
+
+static void zw_texture_write_entry(unsigned char *dst, const PortZwTextureEntry *entry) {
+    zw_texture_write32(dst + 0x00u, entry->pixel_offset_words);
+    zw_texture_write32(dst + 0x04u, entry->palette_offset_words);
+    zw_texture_write32(dst + 0x08u, entry->pixel_size);
+    zw_texture_write32(dst + 0x0cu, entry->palette_size);
+    zw_texture_write32(dst + 0x10u, entry->pixel_block_step);
+    zw_texture_write32(dst + 0x14u, entry->palette_block_step);
+    zw_texture_write32(dst + 0x18u, entry->pixel_blit);
+    zw_texture_write32(dst + 0x1cu, entry->palette_blit);
+    zw_texture_write32(dst + 0x20u, entry->pixel_block_offset);
+    zw_texture_write32(dst + 0x24u, entry->palette_block_offset);
+    zw_texture_write32(dst + 0x28u, entry->unknown_28);
+    zw_texture_write32(dst + 0x2cu, entry->unknown_2c);
+    zw_texture_write32(dst + 0x30u, (uint32_t)entry->tex0);
+    zw_texture_write32(dst + 0x34u, (uint32_t)(entry->tex0 >> 32));
+}
+
+static int zw_texture_get_source_entry(const PortZwTextureSource *sources,
+                                       uint32_t source_count, int16_t origin,
+                                       uint32_t key, int is_ramp,
+                                       PortZwTextureEntry *out) {
+    PortZwTextureInfo info;
+    const PortZwTextureSource *source;
+    uint32_t first, count, i;
+    if (sources == NULL || out == NULL || origin < 0 ||
+        (uint32_t)origin >= source_count || source_count > PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
+    source = &sources[(uint32_t)origin];
+    if (source->bytes == NULL || source->size == 0u ||
+        !PortZwTexture_Inspect(source->bytes, source->size, &info)) return 0;
+    if (source->picture_count > info.entry_count ||
+        source->ramp_count > info.entry_count - source->picture_count) return 0;
+    first = is_ramp ? source->picture_count : 0u;
+    count = is_ramp ? source->ramp_count : source->picture_count;
+    for (i = first; i < first + count; ++i) {
+        const PortZwTextureEntry *entry = &info.entries[i];
+        if ((!is_ramp && entry->pixel_block_offset == (key & 0x3fffu) &&
+             entry->palette_block_offset == ((key >> 16) & 0x3fffu)) ||
+            (is_ramp && entry->pixel_block_offset == (key & 0x3fffu))) {
+            *out = *entry;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int zw_texture_copy_payload(unsigned char *out, size_t out_size, size_t *cursor,
+                                   const PortZwTextureSource *source,
+                                   uint32_t source_offset_words, uint32_t payload_size,
+                                   uint32_t *out_offset_words) {
+    size_t source_offset, padded;
+    if (source_offset_words == 0u) {
+        *out_offset_words = 0u;
+        return 1;
+    }
+    if (source_offset_words > UINT32_MAX / 4u) return 0;
+    source_offset = (size_t)source_offset_words * 4u;
+    if (source_offset > source->size || payload_size > source->size - source_offset) return 0;
+    if ((*cursor & 3u) != 0u) return 0;
+    if (*cursor / 4u > UINT32_MAX) return 0;
+    padded = zw_texture_align16((size_t)payload_size);
+    if (*cursor > out_size || padded > out_size - *cursor) return 0;
+    *out_offset_words = (uint32_t)(*cursor / 4u);
+    if (payload_size != 0u) memcpy(out + *cursor, (const unsigned char *)source->bytes + source_offset, payload_size);
+    *cursor += padded;
+    return 1;
+}
+
+int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t source_count,
+                              PortZwTextureRemap *remap, void **out_bytes, size_t *out_size) {
+    PortZwTextureRemap updated;
+    PortZwPackedTextureItem items[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    unsigned char *buffer = NULL;
+    uint32_t item_count, i, pixel_end = 0u, palette_end = 0u, ramp_end = 0u;
+    size_t total, cursor;
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (sources == NULL || remap == NULL || source_count == 0u ||
+        source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
+        remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
+        remap->ramp_count > 16u ||
+        remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+
+    updated = *remap;
+    item_count = updated.picture_count + updated.ramp_count;
+    memset(items, 0, sizeof(items));
+
+    /* Resolve and validate every source entry before allocating or changing caller data. */
+    for (i = 0; i < item_count; ++i) {
+        PortZwTextureRemapEntry *mapping;
+        PortZwPackedTextureItem *item = &items[i];
+        uint32_t j;
+        if (i < updated.picture_count) {
+            mapping = &updated.pictures[i];
+            item->is_ramp = 0u;
+        } else {
+            mapping = &updated.ramps[i - updated.picture_count];
+            item->is_ramp = 1u;
+        }
+        if (mapping->source_origin < 0 || (uint32_t)mapping->source_origin >= source_count ||
+            mapping->source_key == 0u ||
+            !zw_texture_get_source_entry(sources, source_count, mapping->source_origin,
+                                         mapping->source_key, item->is_ramp, &item->entry)) return 0;
+        item->origin = mapping->source_origin;
+        for (j = 0; j < i; ++j) {
+            if (items[j].origin == item->origin &&
+                ((items[j].is_ramp == item->is_ramp) &&
+                 ((i < updated.picture_count && items[j].entry.pixel_block_offset == item->entry.pixel_block_offset &&
+                   items[j].entry.palette_block_offset == item->entry.palette_block_offset) ||
+                  (i >= updated.picture_count && items[j].entry.pixel_block_offset == item->entry.pixel_block_offset)))) return 0;
+        }
+        if (item->is_ramp) {
+            if (item->entry.pixel_block_step == 0u ||
+                item->entry.pixel_block_step > PORT_ZW_TEXTURE_RAMP_BLOCK_LIMIT - ramp_end) return 0;
+            item->entry.pixel_block_offset = ramp_end;
+            item->destination_key = ramp_end;
+            ramp_end += item->entry.pixel_block_step;
+        } else {
+            if (item->entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - pixel_end ||
+                item->entry.palette_block_step > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT - palette_end) return 0;
+            item->entry.pixel_block_offset = pixel_end;
+            item->entry.palette_block_offset = palette_end;
+            item->destination_key = pixel_end | (palette_end << 16);
+            pixel_end += item->entry.pixel_block_step;
+            palette_end += item->entry.palette_block_step;
+        }
+        mapping->destination_key = item->destination_key;
+    }
+
+    total = 0x20u + (size_t)item_count * PORT_ZW_TEXTURE_ENTRY_SIZE;
+    for (i = 0; i < item_count; ++i) {
+        const PortZwPackedTextureItem *item = &items[i];
+        const PortZwTextureSource *source = &sources[(uint32_t)item->origin];
+        if (!zw_texture_add_size(&total, item->entry.pixel_size, item->entry.pixel_offset_words) ||
+            (!item->is_ramp && !zw_texture_add_size(&total, item->entry.palette_size,
+                                                     item->entry.palette_offset_words))) return 0;
+        (void)source;
+    }
+    if (total > UINT32_MAX) return 0;
+    buffer = (unsigned char *)calloc(1u, total);
+    if (buffer == NULL) return 0;
+    zw_texture_write32(buffer + 0x00u, item_count);
+    zw_texture_write32(buffer + 0x04u, 8u);
+    zw_texture_write32(buffer + 0x08u, pixel_end);
+    zw_texture_write32(buffer + 0x0cu, palette_end);
+    cursor = 0x20u + (size_t)item_count * PORT_ZW_TEXTURE_ENTRY_SIZE;
+
+    for (i = 0; i < item_count; ++i) {
+        PortZwPackedTextureItem *item = &items[i];
+        const PortZwTextureSource *source = &sources[(uint32_t)item->origin];
+        if (!zw_texture_copy_payload(buffer, total, &cursor, source,
+                                     item->entry.pixel_offset_words == UINT32_MAX ? 0u :
+                                     (item->is_ramp ? 0u : 0u), 0u, &item->entry.pixel_offset_words)) {
+            free(buffer);
+            return 0;
+        }
+    }
+    /* Payload source offsets are copied in a separate pass; retain originals in local metadata. */
+    free(buffer);
     return 0;
 }
