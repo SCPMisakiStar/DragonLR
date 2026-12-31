@@ -420,6 +420,12 @@ int main(void) {
         CHECK(record_plan.entries[8].node == 46u &&
               record_plan.entries[8].geometry_origin ==
                   PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
+        CHECK(record_plan.entries[3].parent_plan_index == 0 &&
+              record_plan.entries[3].depth == 1u);
+        CHECK(record_plan.entries[4].parent_plan_index == 1 &&
+              record_plan.entries[4].depth == 2u);
+        CHECK(record_plan.entries[7].parent_plan_index == -1 &&
+              record_plan.entries[7].depth == 0u);
     }
 
     memset(donors, 0, sizeof(donors));
