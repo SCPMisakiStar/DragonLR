@@ -48,6 +48,7 @@ int main(void) {
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     /* First node has one DMA packet containing a single VIF vertex batch. */
     put_le32(mesh + 0x90u, 0x100u);
+    put_le32(mesh + 0x98u, 1u);
     mesh[0x90u + 0x0au] = 1u;
     put_le32(mesh + 0xf0u, 0x60000009u); /* DMA END, nine quadwords */
     put_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
@@ -84,7 +85,10 @@ int main(void) {
     CHECK(model_info.vertex_count == 1u);
     CHECK(model_info.batches[0].record_index == 0u);
     CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
-    CHECK(model_info.batches[0].texture_key == 0x00101234u);
+    CHECK(model_info.batches[0].texture_key == 0x00011234u);
+    CHECK(model_info.records[0].declared_vertex_count == 1u);
+    CHECK(model_info.records[0].pivot_a[0] == 0.0f);
+    CHECK(model_info.records[0].bounds_radius == 0.0f);
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     put_le32(mesh + 0x90u, 0x40u);
