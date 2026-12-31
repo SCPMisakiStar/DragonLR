@@ -45,7 +45,8 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
                 nv > UINT32_MAX - info->vertex_count) return 0;
             texture_key = read_texture_key(w + 1u);
             /* TEX0 for the shading ramp is stored in header words 8..9. */
-            shading_ramp_key = read_texture_key(w + 1u + 4u);
+            shading_ramp_key = read_le32(w + (1u + 8u) * 4u + 4u) >> 5;
+            shading_ramp_key &= 0x3fffu;
             info->batches[info->batch_count].offset = (uint32_t)(cursor + 8u + (size_t)p * 4u);
             info->batches[info->batch_count].vertex_offset = info->batches[info->batch_count].offset +
                 22u * 4u;
@@ -344,4 +345,29 @@ int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
     *out_bytes = buffer;
     *out_size = total;
     return 1;
+}
+
+int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index) {
+    uint32_t i, tbp = key & 0x3fffu, cbp = (key >> 16) & 0x3fffu;
+    if (info == NULL || entry_index == NULL || info->entry_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+    for (i = 0; i < info->entry_count; ++i) {
+        if (info->entries[i].pixel_block_offset == tbp &&
+            info->entries[i].palette_block_offset == cbp) {
+            *entry_index = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int PortZwTexture_FindRamp(const PortZwTextureInfo *info, uint32_t block_key, uint32_t *entry_index) {
+    uint32_t i;
+    if (info == NULL || entry_index == NULL || info->entry_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+    for (i = 0; i < info->entry_count; ++i) {
+        if (info->entries[i].pixel_block_offset == (block_key & 0x3fffu)) {
+            *entry_index = i;
+            return 1;
+        }
+    }
+    return 0;
 }
