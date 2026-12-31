@@ -813,3 +813,217 @@ int PortZwCompose_ApplyTextureHeader(void *model_data, size_t model_size,
     bytes[0x54u] = 0u;
     return 1;
 }
+
+
+static int compose_has_special_object(const PortZwModelInfo *model, uint16_t node) {
+    uint32_t i;
+    if (model == NULL || model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    for (i = 0; i < model->record_count; ++i) {
+        const PortZwModelRecord *record = &model->records[i];
+        if (record->node == node && record->size > 0x60u && record->parent >= 0 &&
+            (uint32_t)record->parent < i &&
+            model->records[record->parent].node < 0x40u) return 1;
+    }
+    return 0;
+}
+
+static int compose_find_body_plan_anchor(const PortZwComposeRecordPlan *plan, uint16_t node) {
+    uint32_t i;
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        if (entry->header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN &&
+            entry->node == node && node < 0x47u) return (int)i;
+    }
+    return -1;
+}
+
+int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
+                                  const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
+                                  PortZwComposeRecordPlan *out) {
+    PortZwComposeRecordPlan plan;
+    int16_t body_to_plan[PORT_ZW_MODEL_MAX_RECORDS];
+    uint8_t used[0xa2] = {0};
+    int skip_special_depth = -1;
+    uint32_t i, slot;
+
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&plan, 0, sizeof(plan));
+    memset(body_to_plan, 0xff, sizeof(body_to_plan));
+    if (body == NULL || body->record_count == 0u ||
+        body->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+
+    for (i = 0; i < body->record_count; ++i) {
+        const PortZwModelRecord *record = &body->records[i];
+        PortZwComposeRecordPlanEntry *entry;
+        int16_t parent_plan = -1;
+        int is_special = record->node >= 0x40u && record->node <= 0x43u;
+        int replace_special = 0;
+        int keep_chain = 1;
+        int geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        int has_mesh = record->size > 0x60u;
+
+        if (record->node >= 0xa2u || record->parent < -1 ||
+            (record->parent >= 0 && ((uint32_t)record->parent >= i ||
+             (uint32_t)record->parent >= body->record_count))) return 0;
+        if (skip_special_depth >= 0) {
+            if ((int)record->depth > skip_special_depth) continue;
+            skip_special_depth = -1;
+        }
+
+        if (is_special && donors != NULL &&
+            donors[PORT_ZW_SLOT_EXTRAS].selected &&
+            !donors[PORT_ZW_SLOT_EXTRAS].empty &&
+            compose_has_special_object(donors[PORT_ZW_SLOT_EXTRAS].model, record->node)) {
+            replace_special = 1;
+        }
+        if (replace_special) {
+            skip_special_depth = (int)record->depth;
+            continue;
+        }
+        if (record->node >= 0x47u) {
+            if (PortZwCompose_ChainSlotForRecord(body, i) < 0) return 0;
+            keep_chain = PortZwCompose_ShouldKeepBodyChain(body, i, donors);
+            if (!keep_chain) continue;
+            has_mesh = record->size > 0x60u;
+        } else {
+            PortZwNodeSource source;
+            if (!PortZwCompose_ResolveBodyNode(body, record->node, donors, &source)) return 0;
+            geometry_origin = source.geometry_origin;
+            has_mesh = source.has_mesh_record && record->size > 0x60u;
+            if (geometry_origin != PORT_ZW_COMPOSE_BODY_ORIGIN && donors != NULL &&
+                geometry_origin >= 0 && geometry_origin < PORT_ZW_SLOT_COUNT &&
+                donors[geometry_origin].model != NULL) {
+                int donor_record = find_record_by_node(donors[geometry_origin].model, record->node);
+                has_mesh = donor_record >= 0 &&
+                           donors[geometry_origin].model->records[donor_record].size > 0x60u;
+            }
+        }
+
+        if (record->parent >= 0) {
+            parent_plan = body_to_plan[(uint32_t)record->parent];
+            if (parent_plan < 0) return 0;
+        }
+        if (plan.record_count >= PORT_ZW_COMPOSE_MAX_PLAN_RECORDS) return 0;
+        entry = &plan.entries[plan.record_count];
+        entry->header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        entry->geometry_origin = (int16_t)geometry_origin;
+        entry->parent_plan_index = parent_plan;
+        entry->source_record_index = (uint16_t)i;
+        entry->source_node = record->node;
+        entry->node = record->node;
+        entry->depth = record->depth;
+        entry->flags = (uint16_t)((has_mesh ? PORT_ZW_PLAN_HAS_MESH : 0u) |
+                                  (record->node >= 0x47u ? PORT_ZW_PLAN_CHAIN : 0u) |
+                                  (is_special ? PORT_ZW_PLAN_SPECIAL_OBJECT : 0u));
+        body_to_plan[i] = (int16_t)plan.record_count;
+        plan.record_count++;
+    }
+
+    /* Import donor-owned chains and the extras donor's replacement special objects. */
+    if (donors != NULL) {
+        for (slot = 0; slot < PORT_ZW_SLOT_COUNT; ++slot) {
+            const PortZwComposeDonor *donor = &donors[slot];
+            const PortZwModelInfo *model = donor->model;
+            uint32_t j;
+            if (!donor->selected || donor->empty) continue;
+            if (model == NULL || model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+
+            for (j = 0; j < model->record_count; ++j) {
+                const PortZwModelRecord *root = &model->records[j];
+                int is_chain_root, is_object_root, anchor_plan;
+                uint16_t anchor_node;
+                uint32_t end, length, a, k, insert_at;
+
+                if (root->parent < 0 || (uint32_t)root->parent >= j ||
+                    (uint32_t)root->parent >= model->record_count) continue;
+                anchor_node = model->records[root->parent].node;
+                is_chain_root = root->node >= 0x47u && anchor_node < 0x47u;
+                is_object_root = slot == PORT_ZW_SLOT_EXTRAS &&
+                                 root->node >= 0x40u && root->node <= 0x43u &&
+                                 anchor_node < 0x40u && root->size > 0x60u;
+                if (!is_chain_root && !is_object_root) continue;
+                if (is_chain_root &&
+                    !PortZwCompose_ShouldIncludeDonorChain(model, j, (int)slot, 0, 0, donors)) continue;
+                if (root->node >= 0xa2u || anchor_node >= 0x47u) continue;
+
+                anchor_plan = compose_find_body_plan_anchor(&plan, anchor_node);
+                if (anchor_plan < 0) continue;
+                end = j + 1u;
+                while (end < model->record_count && model->records[end].depth > root->depth) ++end;
+                length = end - j;
+                if (length == 0u || plan.record_count + length > PORT_ZW_COMPOSE_MAX_PLAN_RECORDS) return 0;
+
+                insert_at = (uint32_t)anchor_plan + 1u;
+                memmove(&plan.entries[insert_at + length], &plan.entries[insert_at],
+                        (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
+                for (k = 0; k < plan.record_count; ++k) {
+                    if (k < insert_at) continue;
+                    if (plan.entries[k + length].parent_plan_index >= (int16_t)insert_at)
+                        plan.entries[k + length].parent_plan_index =
+                            (int16_t)(plan.entries[k + length].parent_plan_index + (int16_t)length);
+                }
+                for (k = 0; k < body->record_count; ++k) {
+                    if (body_to_plan[k] >= (int16_t)insert_at)
+                        body_to_plan[k] = (int16_t)(body_to_plan[k] + (int16_t)length);
+                }
+
+                for (a = j; a < end; ++a) {
+                    const PortZwModelRecord *source = &model->records[a];
+                    PortZwComposeRecordPlanEntry *entry = &plan.entries[insert_at + (a - j)];
+                    int16_t parent_index;
+                    if (source->node >= 0xa2u || source->parent < -1 ||
+                        (source->parent >= 0 && ((uint32_t)source->parent >= a ||
+                         (uint32_t)source->parent >= model->record_count))) return 0;
+                    if (a == j) {
+                        parent_index = (int16_t)anchor_plan;
+                    } else {
+                        if ((uint32_t)source->parent < j || (uint32_t)source->parent >= a) return 0;
+                        parent_index = (int16_t)(insert_at + ((uint32_t)source->parent - j));
+                    }
+                    entry->header_origin = (int16_t)slot;
+                    entry->geometry_origin = (int16_t)slot;
+                    entry->parent_plan_index = parent_index;
+                    entry->source_record_index = (uint16_t)a;
+                    entry->source_node = source->node;
+                    entry->node = source->node;
+                    entry->depth = (uint16_t)(plan.entries[anchor_plan].depth + 1u +
+                                               (source->depth - root->depth));
+                    entry->flags = (uint16_t)((source->size > 0x60u ? PORT_ZW_PLAN_HAS_MESH : 0u) |
+                                              (source->node >= 0x47u ? PORT_ZW_PLAN_CHAIN : 0u) |
+                                              ((source->node >= 0x40u && source->node <= 0x43u)
+                                                   ? PORT_ZW_PLAN_SPECIAL_OBJECT : 0u));
+                }
+                plan.record_count += length;
+                j = end - 1u;
+            }
+        }
+    }
+
+    /* Preserve body IDs; donor chain IDs that collide are assigned the next free native node. */
+    for (i = 0; i < plan.record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan.entries[i];
+        if (entry->node < 0xa2u &&
+            (entry->node < 0x47u || entry->header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN)) {
+            used[entry->node] = 1u;
+        }
+    }
+    {
+        uint16_t next_node = 0x47u;
+        for (i = 0; i < plan.record_count; ++i) {
+            PortZwComposeRecordPlanEntry *entry = &plan.entries[i];
+            if (entry->node >= 0x47u && entry->header_origin != PORT_ZW_COMPOSE_BODY_ORIGIN) {
+                if (entry->node >= 0xa2u) return 0;
+                if (used[entry->node]) {
+                    while (next_node < 0xa2u && used[next_node]) ++next_node;
+                    if (next_node >= 0xa2u) return 0;
+                    entry->node = next_node;
+                }
+            }
+            if (entry->node < 0xa2u) used[entry->node] = 1u;
+        }
+    }
+
+    *out = plan;
+    return 1;
+}
