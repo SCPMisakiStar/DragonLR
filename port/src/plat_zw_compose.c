@@ -1140,9 +1140,13 @@ static int compose_seams_keep_body_only(const PortZwComposeModelSource *body_sou
     uint32_t i, j;
     if (model->seams.offset == 0u) return 0;
     if (model->seams.vertex_count == 0u || model->seams.triangle_count == 0u ||
+        model->seams.offset > body_source->size || body_source->size - model->seams.offset < 0x10u ||
         model->seams.vertex_offset > body_source->size ||
+        model->seams.triangle_offset > body_source->size ||
         (size_t)model->seams.vertex_count >
-            (body_source->size - model->seams.vertex_offset) / PORT_ZW_MODEL_SEAM_VERTEX_STRIDE) return 0;
+            (body_source->size - model->seams.vertex_offset) / PORT_ZW_MODEL_SEAM_VERTEX_STRIDE ||
+        (size_t)model->seams.triangle_count >
+            (body_source->size - model->seams.triangle_offset) / PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE) return 0;
     for (i = 0; i < model->seams.vertex_count; ++i) {
         const unsigned char *vertex = bytes + model->seams.vertex_offset +
             (size_t)i * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
