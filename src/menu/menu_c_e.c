@@ -970,7 +970,7 @@ static void CharSel_PortDrawModOverlay(void) {
         }
     }
     if (sPortModBattleBlocked) {
-        Font_PrintAsciiAt(92, 390, "CUSTOM FIGHTER BATTLE LOADING IS NOT CONNECTED");
+        Font_PrintAsciiAt(92, 390, "CUSTOM FIGHTER COMBAT IS DISABLED UNTIL VALIDATED");
         Font_PrintAsciiAt(130, 412, "PRESS B TO RETURN TO CHARACTER SELECT");
     }
     gFontStyle = saved;
