@@ -110,12 +110,19 @@ The 252-part writer can produce a file larger than 0xCE000, and its current API 
 
 This is not changed in the current work. Do not feed an unbounded generated model PAK into the existing fixed-slot request path until this is resolved.
 
-## 10. The Z Warriors VIF batch format matches the native fighter draw contract
+## 10. The Z Warriors mesh part is already the native fighter model format
 
-The earlier stage-renderer comparison is not the relevant path for fighters. `Vu1Node_Draw` and the `0x6C038000` marker belong to animated stage objects rendered with VU1 program 8; they must not be used to judge fighter model compatibility.
+The model binding implementation is present in Fusion; `BtlObjMdl_Create` is not an unresolved external. It is implemented in `src/sys/gfxm_e_b.c` and runs this sequence:
+1. `BtlObj_BindTables` binds the PAK's model, texture, animation, face, and chain entries.
+2. `BtlObjMdl_BindFiles` treats the model entry as an `ObjMdlFile`, sets `mdl->meshes = file + file->meshOfs`, relocates texture data, and rebases the VIF texture references.
+3. `BtlObjMdl_AllocParts` walks the mesh records by their `next` byte offsets, allocates one 0xE0 pool part per record, copies its node ID, and stores the first part for each of the 162 node IDs in `parts.first[162]`.
+4. The remaining initialization binds flags, transforms, body volumes, face data, shadow data, and animation state.
 
-The fighter path is documented in `docs/systems/vu1/prog0_prog1.md`: `BtlObjDraw_DrawModel` calls program 0 (lit/cel-shaded pass), and `BtlObjDraw_DrawModelFade` calls program 1 (fade pass). Each model part's VIF chain is DMA-called from record + `0x60`. The VU1 program reads five header quadwords, then three quadwords per vertex, and the model data supplies one `MSCNT` per batch.
+The local native layouts in `include/sys/gfxm_e.h` match the Z Warriors parser:
+- `ObjMdlFile.meshOfs` is at +0x6C, exactly where `PortZwModel_InspectMesh` reads the mesh-list offset.
+- `ObjMdlMesh` has `next` at +0x00, `last` at +0x06, `enabled` at +0x08, node ID at +0x0A, and the VIF chain at +0x60.
+- The VIF chain uses the same `0x6C058000` five-quadword material block and `0x70000000` end marker consumed by `MdlTex_RebaseChain` in `src/sys/gfxm_e_c.c`.
 
-Dragon Rage's `WP_VIF_BATCH = 0x6C058000` and Fusion's parser offsets match that layout: 5 quadwords of header, a VIF UNPACK command for `3 * vertex_count` quadwords, 12 words per vertex, then `MSCNT = 0x17000000`. This is a strong format-level match with the native fighter renderer. The current parser already preserves the source offsets needed to keep these chains attached to their model records.
+`MdlTex_RebaseChain` explicitly scans for `0x6C058000` and rewrites the two TEX0 values at word offsets 5/6 and 9/10. This is the same batch structure parsed by Fusion's Z Warriors mesh and texture-key readers. The existing native fighter renderer can therefore consume the original VIF chains; no new VU1 renderer or `Vu1Node` conversion is required.
 
-The next renderer task is therefore not to convert VIF batches into `Vu1Node` streams. It is to recover the missing `BtlObjMdl_Create` transformation that builds native `BtlObjBound` and `BObjNode` records, assigns the model's transforms and bounds, and binds each original VIF chain to the corresponding native node. Keep that adapter isolated from the existing horizontal renderer.
+The remaining integration work is to port the Z Warriors composition step that produces the complete `ObjMdlFile` mesh part, preserve all 252 PAK part indices and their expected payloads, ensure the texture and chain tables are valid, and supply compatible animation/voice/effect files. The existing `PortZwModel_ExpandBatchTriangles` helper remains useful for analysis and tests, but it must not replace the native VIF chains.
