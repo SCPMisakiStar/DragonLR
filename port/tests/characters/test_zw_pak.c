@@ -355,7 +355,7 @@ int main(void) {
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
 
     /* Compose two Blast 1 effects and one technique effect into the base effects PAK. */
-    base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 6u,
+    base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 7u,
                                                5u, tiny, sizeof(tiny));
     skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
                                                1u, tiny, sizeof(tiny));
@@ -476,7 +476,7 @@ int main(void) {
                                                     8u, 7u, donor_camera_pack,
                                                     donor_camera_pack_size);
     camera_base_effects_size = make_pak_with_entry_at(camera_base_effects,
-                                                      sizeof(camera_base_effects), 6u, 5u,
+                                                      sizeof(camera_base_effects), 7u, 5u,
                                                       base_common_pack, base_common_pack_size);
     camera_donor_effects_size = make_pak_with_entry_at(camera_donor_effects,
                                                        sizeof(camera_donor_effects), 6u, 5u,
