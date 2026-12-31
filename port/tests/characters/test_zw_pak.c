@@ -182,6 +182,12 @@ int main(void) {
                                               3u, camera_donor_blob, sizeof(camera_donor_blob));
     CHECK(base_effects_size != 0u && skill_effects_size != 0u && tech_effects_size != 0u);
     memset(&effects_spec, 0, sizeof(effects_spec));
+    effects_spec.skill_paks[1] = skill_effects;
+    effects_spec.skill_sizes[1] = skill_effects_size;
+    effects_spec.skill_from[1] = 1u;
+    effects_spec.technique_paks[0] = tech_effects;
+    effects_spec.technique_sizes[0] = tech_effects_size;
+    effects_spec.technique_from[0] = 1u;
     effects_spec.skill_fx_paks[0] = skill_effects;
     effects_spec.skill_fx_sizes[0] = skill_effects_size;
     effects_spec.skill_fx_from[0] = 1u;
@@ -192,6 +198,27 @@ int main(void) {
                                         &composed_effects, &composed_effects_size,
                                         &companion_info));
     CHECK(composed_effects != NULL && composed_effects_size != 0u);
+    /* Base move-set donors populate skill slot 1 and technique slot 0 (destinations 1 and 2). */
+    CHECK(PortPak_InspectMemory(skill_effects, skill_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(skill_effects, skill_effects_size, &composed_anim_info,
+                           1u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           1u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(skill_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    CHECK(PortPak_InspectMemory(tech_effects, tech_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(tech_effects, tech_effects_size, &composed_anim_info,
+                           3u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           2u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(tech_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
     CHECK(PortPak_InspectMemory(skill_effects, skill_effects_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(skill_effects, skill_effects_size, &composed_anim_info,
                            1u, &source_anim_entry));
