@@ -1731,8 +1731,6 @@ static size_t compose_align16_size(size_t value) {
 
 int PortZwCompose_BuildOverlayFilters(
     const PortZwComposeRecordPlan *plan,
-    PortZwComposeOverlayFilter *filters, size_t capacity) int PortZwCompose_BuildOverlayFilters(
-    const PortZwComposeRecordPlan *plan,
     PortZwComposeOverlayFilter *filters, size_t capacity) {
     PortZwComposeOverlayFilter planned[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS];
     uint32_t i, j;
