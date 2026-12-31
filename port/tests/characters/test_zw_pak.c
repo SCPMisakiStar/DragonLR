@@ -350,6 +350,11 @@ int main(void) {
         invalid_remap.pictures[1].source_origin = 0;
         CHECK(!PortZwTexture_BuildPacked(sources, 2u, &invalid_remap, &pak, &packed_size));
         CHECK(pak == NULL && packed_size == 0u);
+        invalid_remap = remap;
+        put_le32(source_texture_b + 0x30u, PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT);
+        CHECK(!PortZwTexture_BuildPacked(sources, 2u, &invalid_remap, &pak, &packed_size));
+        CHECK(pak == NULL && packed_size == 0u);
+        put_le32(source_texture_b + 0x30u, 0x10u);
         free(packed);
     }
     CHECK(!PortZwTexture_FindPicture(&texture_info, 0x00021234u, &resolved_entry));
