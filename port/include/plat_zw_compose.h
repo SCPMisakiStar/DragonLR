@@ -115,6 +115,20 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out);
 
+
+typedef struct PortZwComposeModelSource {
+    const void *bytes;
+    size_t size;
+    const PortZwModelInfo *model;
+} PortZwComposeModelSource;
+
+/* Emits a structurally valid pmdl record stream from a completed record plan.
+   It copies native VIF chains unchanged, rebuilds parent/pop/terminal fields and drops
+   body seam data because seams must be regenerated after geometry composition. */
+int PortZwCompose_BuildMeshStream(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size);
+
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 /* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
