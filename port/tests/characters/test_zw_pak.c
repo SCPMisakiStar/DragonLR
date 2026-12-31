@@ -150,6 +150,9 @@ int main(void) {
     PortZwEffectsWarriorSpec effects_spec;
     PortPakInfo composed_anim_info;
     PortPakEntryInfo source_anim_entry, output_anim_entry;
+    PortPakEntryInfo nested_common_entry, nested_camera_entry;
+    const unsigned char *nested_common, *nested_camera;
+    size_t nested_common_size, nested_camera_size;
     size_t base_effects_size, skill_effects_size, tech_effects_size;
     size_t base_camera_pack_size, donor_camera_pack_size;
     size_t base_common_pack_size, donor_common_pack_size;
@@ -257,6 +260,25 @@ int main(void) {
                                         &effects_spec, &composed_effects,
                                         &composed_effects_size, &companion_info));
     CHECK(composed_effects != NULL && composed_effects_size != 0u);
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           5u, &source_anim_entry));
+    nested_common = (const unsigned char *)composed_effects + source_anim_entry.offset;
+    nested_common_size = source_anim_entry.size;
+    CHECK(PortPak_InspectMemory(nested_common, nested_common_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(nested_common, nested_common_size, &composed_anim_info,
+                           7u, &nested_common_entry));
+    nested_camera = nested_common + nested_common_entry.offset;
+    nested_camera_size = nested_common_entry.size;
+    CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
+                           0u, &nested_camera_entry));
+    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(memcmp(nested_camera + nested_camera_entry.offset,
+                 camera_donor_blob, sizeof(camera_donor_blob)) == 0);
+    free(composed_effects);
+    composed_effects = NULL;
+    composed_effects_size = 0u;
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MAX_PART_COUNT + 1u);
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
