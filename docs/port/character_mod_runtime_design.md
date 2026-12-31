@@ -504,3 +504,25 @@ When present, the binder reads entries 1..5 and entry 6. The effects PAK therefo
 The next static hardening step is to make these minimum table counts explicit at the resource-composition boundary, especially the animation count correction above. Until that is in place and verified against real base/donor PAKs, the current staging validator's structural success must not be interpreted as proof that every animation/effects lookup is safe.
 
 No runtime tests, Android build or APK compilation were run for this investigation.
+
+
+## Fusion update — enforce the native file-table minimums
+
+The static checks now enforce the exact lower bounds discovered in the native binder:
+
+- Animation companion: minimum **0x19F entries**, because the binder requests indices 1 through 0x19E.
+- Effects companion: minimum **7 entries**, because the binder requests indices 1 through 6 whenever the effects file is present.
+
+The constants are used by the common companion-file inspector, so the check applies both when validating a staged custom fighter and when composing a Warrior animation/effects package. Test fixtures were adjusted to use the newly established minimum counts and to keep the camera-effects base package valid.
+
+Changes:
+- `PORT_ZW_ANIM_MIN_PART_COUNT` raised from 0x19E to 0x19F.
+- `PORT_ZW_EFFECT_MIN_PART_COUNT` raised from 5 to 7.
+- Native effects base fixtures updated from six entries to seven; the five/six-entry donor fixtures remain valid as donor inputs because the donor-part reader validates their requested indices independently.
+
+Commits:
+- [2503ff1 — animation table minimum](https://github.com/SCPMisakiStar/DragonLR/commit/2503ff11d63ff6a22c607d79267fba6cb357ad07)
+- [dbb5b1b — effects table minimum](https://github.com/SCPMisakiStar/DragonLR/commit/dbb5b1b0e9e42b846528830f8fa6e5978d609fd3)
+- [3963d44 — updated PAK fixtures](https://github.com/SCPMisakiStar/DragonLR/commit/3963d442d5d60fe3a8d7e402eea3edc5c7a96523)
+
+The test source has been updated but the test executable has not been run in this environment. No Android build or APK compilation was started.
