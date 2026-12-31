@@ -702,6 +702,15 @@ int main(void) {
         CHECK(read_le32(stream + 0x150u) == 1u && read_le32(stream + 0x154u) == 1u);
         CHECK(read_le32(stream + 0x158u) == 0x160u && read_le32(stream + 0x15cu) == 0x1d0u);
         CHECK(read_le32(stream + 0x160u + 0x1cu) == 16u);
+        free(stream);
+        stream = NULL;
+        write_le32(body_bytes + 0x110u + 0x1cu, 17u); /* this seam now belongs to donor-replaced geometry */
+        CHECK(PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
+        CHECK(stream_size == 0x150u && read_le32(stream + 0x70u) == 0u);
+        free(stream);
+        stream = NULL;
+        write_le32(body_bytes + 0x110u + 0x1cu, 16u);
+        CHECK(PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
         CHECK(read_le32(stream + 0x90u) == 0x40u);
         CHECK(stream[0x90u + 0x0au] == 16u);
         CHECK(stream[0x90u + 4u] == 0u);
