@@ -144,6 +144,11 @@ int PortZwCompose_BuildRecordPlanEx(
     const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
     const PortZwComposeExtraLayer extra_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT],
     PortZwComposeRecordPlan *out);
+/* Converts the completed plan's chain entries into source-origin/node bindings for
+   PortZwChain_BuildComposed. Output is transactional and follows plan order. */
+int PortZwCompose_BuildChainBindings(const PortZwComposeRecordPlan *plan,
+                                     PortZwChainBinding *bindings, size_t capacity,
+                                     size_t *out_count);
 int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out);
