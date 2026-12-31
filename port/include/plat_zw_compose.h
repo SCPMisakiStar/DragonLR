@@ -4,6 +4,16 @@
 #include <stdint.h>
 #include "plat_zw_pak.h"
 
+typedef struct PortZwSkeletonSegment {
+    float start[3];
+    float end[3];
+} PortZwSkeletonSegment;
+
+typedef struct PortZwSkeletonInfo {
+    uint32_t segment_count;
+    PortZwSkeletonSegment segments[11];
+} PortZwSkeletonInfo;
+
 typedef enum PortZwPartSlot {
     PORT_ZW_SLOT_HAIR = 0,
     PORT_ZW_SLOT_HEAD,
@@ -23,6 +33,8 @@ typedef enum PortZwPartSlot {
 /* Maps the native skeleton node IDs to the creator's twelve selectable part slots. */
 int PortZwCompose_SlotForNode(uint16_t node);
 int PortZwCompose_IsHeadNode(uint16_t node);
+/* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
+int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 
 /* Classifies a chain record by its topmost chain root and its body-skeleton anchor.
    Returns -1 for an invalid record index or a non-chain record. */
