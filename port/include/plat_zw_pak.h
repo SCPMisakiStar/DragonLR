@@ -422,6 +422,10 @@ int PortZwEffects_TintWarriorPak(const void *effects_bytes, size_t effects_size,
 typedef struct PortZwLabSpec {
     uint32_t set[5];
     int32_t values[5][16];
+    /* Optional donor part 23 for each Blast 2/Ultimate LIKE selection; caller resolves fighter IDs. */
+    const void *like_super[3];
+    size_t like_super_size[3];
+    uint8_t like_column[3];
 } PortZwLabSpec;
 
 /* Applies the native Technique Lab fields to model part 23 (super techniques) and
