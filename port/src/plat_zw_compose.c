@@ -456,8 +456,9 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_data, size_t mesh_size,
     vertex_bytes = (size_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
     if (vertex_bytes > mesh_size - batch->vertex_offset) return 0;
 
+    /* Validate the complete batch first so a bad late vertex cannot leave a partial transform. */
     for (i = 0; i < batch->vertex_count; ++i) {
-        unsigned char *vertex = bytes + batch->vertex_offset + i * PORT_ZW_MODEL_VERTEX_STRIDE;
+        const unsigned char *vertex = bytes + batch->vertex_offset + i * PORT_ZW_MODEL_VERTEX_STRIDE;
         float input[4], output[3];
         uint32_t q;
 
@@ -468,8 +469,16 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_data, size_t mesh_size,
         if (!PortZwCompose_MoveVertex(fit, skeleton, input, output)) return 0;
         for (q = 0; q < 3u; ++q) {
             if (!isfinite(output[q])) return 0;
-            compose_write_le_float(vertex + q * 4u, output[q]);
         }
+    }
+    for (i = 0; i < batch->vertex_count; ++i) {
+        unsigned char *vertex = bytes + batch->vertex_offset + i * PORT_ZW_MODEL_VERTEX_STRIDE;
+        float input[4], output[3];
+        uint32_t q;
+
+        for (q = 0; q < 4u; ++q) input[q] = compose_read_le_float(vertex + q * 4u);
+        if (!PortZwCompose_MoveVertex(fit, skeleton, input, output)) return 0;
+        for (q = 0; q < 3u; ++q) compose_write_le_float(vertex + q * 4u, output[q]);
     }
     return 1;
 }
