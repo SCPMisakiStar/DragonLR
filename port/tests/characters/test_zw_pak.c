@@ -179,7 +179,7 @@ int main(void) {
     skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
                                                1u, tiny, sizeof(tiny));
     tech_effects_size = make_pak_with_entry_at(tech_effects, sizeof(tech_effects), 5u,
-                                              3u, anim_raw, 8u);
+                                              3u, camera_donor_blob, sizeof(camera_donor_blob));
     CHECK(base_effects_size != 0u && skill_effects_size != 0u && tech_effects_size != 0u);
     memset(&effects_spec, 0, sizeof(effects_spec));
     effects_spec.skill_fx_paks[0] = skill_effects;
