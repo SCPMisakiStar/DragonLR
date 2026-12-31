@@ -367,3 +367,48 @@ the associated model draw/animation entry points; then compare their expected mo
 node/bounds tables, material references and ownership rules against the composed PAK output.
 Until that comparison is complete, the stage-confirm safety gate must remain enabled. No
 tests, Android build or in-game validation have been performed.
+
+
+## Fusion update — engine symbol map and model contract
+
+The repository's matching symbol maps provide a more precise boundary for the opaque model
+implementation. In `config/symbols/btl_obj.txt`, the setup call sites are mapped to
+`BtlObj_Setup = 0x249A28`; its model teardown and construction calls resolve to the
+external engine routines at `0x1135F0` and `0x113598` respectively. Those addresses are
+not implemented in the decompiled C modules in this tree. This is stronger evidence than
+simply failing to find a C function name: the project itself treats these as external engine
+entry points.
+
+The decompiled object-side contract is nevertheless concrete:
+
+- `BtlObjMdl` is embedded at object offset `0x18`; the created model header pointer is
+  read at `obj + 0x40`, the bounds-list pointer at `obj + 0x44`, and the animation
+  table pointer at `obj + 0xB0`.
+- The model header fields read by C include flags at `+0x0C`, fade distances at
+  `+0x10/+0x14`, alpha-row index at `+0x28`, and 16 material alpha values at
+  `+0x2C`.
+- Bounds are a linked sequence of 0x60-byte records. Each record carries its next byte
+  offset, enabled flag, node index, center and extent. The update path transforms its
+  eight corners using the node matrix.
+- The object node lookup is `obj + 0xD6C + node * sizeof(BtlObjPart)`; each node
+  carries a matrix at `+0x10`. The engine-side symbol notes describe 162 model node IDs,
+  while the ordinary animation player has a separate 71-track limit. These are distinct
+  domains and must not be conflated.
+- `BtlObj_BindTables` binds the three resource files into the object. The companion
+  animation/effects files are therefore part of model initialization, not optional loose
+  attachments. `BtlObj_InitFlags` also derives object flags from model header data.
+
+The symbol map also identifies the external model setup/clear functions by their raw addresses,
+but it does not provide their instruction bodies or their allocation/relocation semantics.
+The renderer's actual geometry draw implementation remains outside the decompiled C files.
+Consequently, current native PAK validation can prove structural consistency of the package
+format we parse, but cannot yet prove that the external constructor accepts every field and
+pointer layout emitted by our composer.
+
+**New compatibility checklist:** before custom combat can be enabled, compare the composed
+model header and bounds list against the 0x30-byte header and 0x60-byte bound records consumed
+by the object code; validate every bound node against the engine's node table; verify all
+16 material-alpha references and the three file-table bindings; then instrument the external
+constructor/teardown and draw path to confirm allocation ownership and no stale pointers after
+rebind. The stage-confirm safety gate remains mandatory until those checks are performed.
+No runtime test, Android build or APK compilation was run for this documentation update.
