@@ -518,6 +518,47 @@ int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
     return 1;
 }
 
+
+int PortZwCompose_ShouldKeepBodyChain(const PortZwModelInfo *body, uint32_t record_index,
+                                      const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT]) {
+    int chain_slot, chain_part;
+
+    if (body == NULL || record_index >= body->record_count ||
+        record_index >= PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    chain_slot = PortZwCompose_ChainSlotForRecord(body, record_index);
+    chain_part = PortZwCompose_ChainPartForRecord(body, record_index);
+    if (chain_slot < 0 || chain_slot >= PORT_ZW_SLOT_COUNT) return 0;
+    if (donors == NULL) return 1;
+    return !donors[chain_slot].selected &&
+           (chain_part < 0 || chain_part >= PORT_ZW_SLOT_COUNT || !donors[chain_part].selected);
+}
+
+int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t record_index,
+                                          int donor_slot, int tail_layer,
+                                          const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]) {
+    int chain_slot, chain_part;
+
+    if (donor == NULL || record_index >= donor->record_count ||
+        record_index >= PORT_ZW_MODEL_MAX_RECORDS ||
+        donor_slot < 0 || donor_slot >= PORT_ZW_SLOT_COUNT) return 0;
+    chain_slot = PortZwCompose_ChainSlotForRecord(donor, record_index);
+    chain_part = PortZwCompose_ChainPartForRecord(donor, record_index);
+    if (chain_slot < 0) return 0;
+
+    if (tail_layer) {
+        return chain_slot == PORT_ZW_SLOT_EXTRAS &&
+               (chain_part == PORT_ZW_SLOT_WAIST || chain_part == PORT_ZW_SLOT_HIPS);
+    }
+    if (donor_slot == PORT_ZW_SLOT_HAIR || donor_slot == PORT_ZW_SLOT_EXTRAS) {
+        if (chain_slot != donor_slot) return 0;
+        if (donor_slot == PORT_ZW_SLOT_EXTRAS && chain_part >= 0 &&
+            chain_part != PORT_ZW_SLOT_EXTRAS && selected != NULL &&
+            chain_part < PORT_ZW_SLOT_COUNT && selected[chain_part].selected) return 0;
+        return 1;
+    }
+    return chain_part == donor_slot;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
