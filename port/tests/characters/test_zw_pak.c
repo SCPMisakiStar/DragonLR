@@ -77,6 +77,13 @@ int main(void) {
     CHECK(texture_info.entries[0].palette_offset_words == 0x48u);
     CHECK(texture_info.entries[0].pixel_size == 0x80u);
     CHECK(texture_info.entries[0].palette_size == 0x40u);
+    put_le32(texture_table + 0x20u, 0xffffffffu);
+    CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
+    put_le32(texture_table + 0x20u, 0x28u);
+    put_le32(texture_table + 0x24u, 0u); /* no packet offset with a nonzero palette size */
+    CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
+    put_le32(texture_table + 0x24u, 0x48u);
+    CHECK(PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
     CHECK(PortZwTexture_FindPicture(&texture_info, 0x00011234u, &resolved_entry));
     CHECK(resolved_entry == 0u);
     CHECK(PortZwTexture_FindRamp(&texture_info, 0x55u, &resolved_entry));
