@@ -184,6 +184,37 @@ static int test_rewrite_record_batches(void) {
     CHECK(!PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
                                                keep, 1u, &rewritten, &rewritten_size));
     CHECK(rewritten == NULL && rewritten_size == 0u);
+    {
+        PortZwComposeRecordPlan chain_plan;
+        PortZwChainBinding bindings[4];
+        size_t binding_count = 0u;
+        memset(&chain_plan, 0, sizeof(chain_plan));
+        chain_plan.record_count = 3u;
+        chain_plan.entries[0].flags = PORT_ZW_PLAN_CHAIN;
+        chain_plan.entries[0].geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        chain_plan.entries[0].source_node = 0x48u;
+        chain_plan.entries[0].node = 0x48u;
+        chain_plan.entries[1].flags = PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_LAYER;
+        chain_plan.entries[1].geometry_origin = PORT_ZW_SLOT_HAIR;
+        chain_plan.entries[1].source_node = 0x49u;
+        chain_plan.entries[1].node = 0x50u; /* donor collision was remapped */
+        chain_plan.entries[2].flags = PORT_ZW_PLAN_HAS_MESH;
+        bindings[0].output_node = 0xa1u;
+        CHECK(PortZwCompose_BuildChainBindings(&chain_plan, bindings, 4u, &binding_count));
+        CHECK(binding_count == 2u);
+        CHECK(bindings[0].output_node == 0x48u);
+        CHECK(bindings[0].source_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
+        CHECK(bindings[0].source_node == 0x48u);
+        CHECK(bindings[1].output_node == 0x50u);
+        CHECK(bindings[1].source_origin == PORT_ZW_SLOT_HAIR);
+        CHECK(bindings[1].source_node == 0x49u);
+        chain_plan.entries[1].node = 0x48u; /* duplicate output IDs must fail atomically */
+        bindings[0].output_node = 0xa1u;
+        binding_count = 99u;
+        CHECK(!PortZwCompose_BuildChainBindings(&chain_plan, bindings, 4u, &binding_count));
+        CHECK(binding_count == 0u && bindings[0].output_node == 0xa1u);
+    }
+
     return 0;
 }
 
