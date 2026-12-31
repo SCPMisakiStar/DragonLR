@@ -410,6 +410,15 @@ The adapter now translates the original fixed category destinations into generic
 - guard: 0xEC..0xFD;
 - intro, victory, taunt: parts 385, 387, and 389.
 
-Each category bank is optional and copies its selected parts to identical destination indices. The caller supplies the resolved special-move ranges for blast slots, finisher groups, stance motions, technique banks, and the ultimate opening pose through `overrides`; these are applied after category ranges so they preserve the source builder's override precedence. This isolates the generic file composer from WarriorSpec-specific donor selection.
+Each category bank is optional and copies its selected parts to identical destination indices. The intro, victory and taunt banks each contain two parts (not one).
 
-This is an adapter boundary, not yet the complete game-facing WarriorSpec resolver: the character-creation data model still needs to identify which donor PAK and source part each selected skill/stance/finisher uses. The adapter has a focused test for ordered override plumbing, but the test suite has not been run in this environment.
+The adapter now also accepts explicit donor selections for the original special slots:
+- Blast 1: each destination slot `0x103 + slot` copies the selected donor slot `0x103 + skill_from`;
+- finishers: copies the four native ranges `{0x41,9}`, `{0x56,6}`, `{0x90,4}`, and `{0x199,3}`;
+- stance: copies `{0,2}`, `{7,1}`, `{0x26,2}`, and `{0x18B,1}`;
+- each technique slot copies 0x22 parts from `0x105 + 0x22 * technique_from` to `0x105 + 0x22 * destination_slot`;
+- when technique slot 2 is sourced from technique 2, its opening pose part `0x16B` is copied too.
+
+Additional explicit ranges remain available as final overrides. This preserves the source builder's order: categories, Blast 1 selections, finishers, stance, techniques, then caller-specified overrides. The adapter does not yet perform the source editor's optional pose retarget/repacking of standing motions; that is a separate transformation, not a byte-range copy.
+
+The tests now cover a category-bank destination and a Blast 1 donor-slot remap, in addition to generic source-to-destination override plumbing. Tests have not been run in this environment.
