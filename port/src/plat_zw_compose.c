@@ -1154,8 +1154,7 @@ static int compose_seams_keep_body_only(const PortZwComposeModelSource *body_sou
             if (entry->node != node) continue;
             retained = entry->header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN &&
                        entry->geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN &&
-                       entry->source_node == node &&
-                       (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u;
+                       entry->source_node == node;
             break;
         }
         if (!retained) return 0;
