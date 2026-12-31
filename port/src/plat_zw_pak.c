@@ -2515,7 +2515,8 @@ static int zw_tint_process_entry(unsigned char *entry, size_t entry_size,
 static int zw_tint_fx_pack(unsigned char *bytes, size_t size, uint32_t bgr) {
     PortZwTint tint;
     PortZwHueSum sum = {0.0f, 0.0f};
-    if (bytes == NULL || size < 8u) return 0;
+    if (bytes == NULL) return 0;
+    if (size < 8u) return 1;
     zw_tint_hsv((float)(bgr & 0xFFu) / 255.0f,
                 (float)((bgr >> 8) & 0xFFu) / 255.0f,
                 (float)((bgr >> 16) & 0xFFu) / 255.0f,
@@ -2533,9 +2534,10 @@ static int zw_tint_fx_pack(unsigned char *bytes, size_t size, uint32_t bgr) {
 
 static int zw_tint_common_pack(unsigned char *bytes, size_t size, uint32_t bgr) {
     uint32_t count, i;
-    if (bytes == NULL || size < 8u) return 0;
+    if (bytes == NULL) return 0;
+    if (size < 8u) return 1;
     count = read_le32(bytes);
-    if (count == 0u || count > 64u || 4u + ((size_t)count + 1u) * 4u > size) return 0;
+    if (count == 0u || count > 64u || 4u + ((size_t)count + 1u) * 4u > size) return 1;
     for (i = 0u; i < count; ++i) {
         uint32_t a = read_le32(bytes + 4u + (size_t)i * 4u);
         uint32_t b = read_le32(bytes + 8u + (size_t)i * 4u);
@@ -2579,9 +2581,8 @@ int PortZwEffects_TintWarriorPak(const void *effects_bytes, size_t effects_size,
         }
         changed = 1;
     }
-    if (spec->aura_colour != 0u) {
-        if (info.entry_count <= 5u ||
-            !PortPak_GetEntry(copy, effects_size, &info, 5u, &entry) ||
+    if (spec->aura_colour != 0u && info.entry_count > 5u) {
+        if (!PortPak_GetEntry(copy, effects_size, &info, 5u, &entry) ||
             entry.offset > effects_size || entry.size > effects_size - entry.offset ||
             (entry.size != 0u && !zw_tint_common_pack(copy + entry.offset, entry.size,
                                                        spec->aura_colour & 0x00FFFFFFu))) {
