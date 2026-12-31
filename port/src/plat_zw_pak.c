@@ -140,6 +140,19 @@ int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
     return 1;
 }
 
+
+int PortZwPak_InspectMeshPart(const void *data, size_t size, PortZwModelInfo *out) {
+    PortZwPakInfo pak;
+    PortPakEntryInfo mesh;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!PortZwPak_InspectModel(data, size, &pak) ||
+        !PortPak_GetEntry(data, size, &pak.pak, 2u, &mesh) ||
+        mesh.size == 0u) return 0;
+    return PortZwModel_InspectMesh((const unsigned char *)data + mesh.offset,
+                                   mesh.size, out);
+}
+
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size) {
     size_t header, total, offset;
