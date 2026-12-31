@@ -152,6 +152,8 @@ typedef struct PortZwTextureInfo {
 typedef struct PortZwTextureSource {
     const void *bytes;
     size_t size;
+    uint32_t picture_count;
+    uint32_t ramp_count;
 } PortZwTextureSource;
 
 typedef struct PortZwChainInfo {
