@@ -1087,6 +1087,7 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     unsigned char *buffer = NULL;
     uint32_t item_count, i, pixel_end = 0u, palette_end = 0u, ramp_end = 0u;
     size_t total, cursor;
+
     if (out_bytes == NULL || out_size == NULL) return 0;
     *out_bytes = NULL;
     *out_size = 0u;
@@ -1094,13 +1095,14 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
         source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
         remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
         remap->ramp_count > 16u ||
+        remap->picture_count + remap->ramp_count == 0u ||
         remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
 
     updated = *remap;
     item_count = updated.picture_count + updated.ramp_count;
     memset(items, 0, sizeof(items));
 
-    /* Resolve and validate every source entry before allocating or changing caller data. */
+    /* Resolve every requested source entry before allocating or changing caller data. */
     for (i = 0; i < item_count; ++i) {
         PortZwTextureRemapEntry *mapping;
         PortZwPackedTextureItem *item = &items[i];
@@ -1108,30 +1110,38 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
         if (i < updated.picture_count) {
             mapping = &updated.pictures[i];
             item->is_ramp = 0u;
+            if ((mapping->source_key & ~0x3fff3fffu) != 0u) return 0;
         } else {
             mapping = &updated.ramps[i - updated.picture_count];
             item->is_ramp = 1u;
+            if (mapping->source_key > 0x3fffu) return 0;
         }
         if (mapping->source_origin < 0 || (uint32_t)mapping->source_origin >= source_count ||
             mapping->source_key == 0u ||
             !zw_texture_get_source_entry(sources, source_count, mapping->source_origin,
                                          mapping->source_key, item->is_ramp, &item->entry)) return 0;
         item->origin = mapping->source_origin;
+
         for (j = 0; j < i; ++j) {
-            if (items[j].origin == item->origin &&
-                ((items[j].is_ramp == item->is_ramp) &&
-                 ((i < updated.picture_count && items[j].entry.pixel_block_offset == item->entry.pixel_block_offset &&
-                   items[j].entry.palette_block_offset == item->entry.palette_block_offset) ||
-                  (i >= updated.picture_count && items[j].entry.pixel_block_offset == item->entry.pixel_block_offset)))) return 0;
+            const PortZwTextureRemapEntry *previous =
+                j < updated.picture_count ? &updated.pictures[j]
+                                          : &updated.ramps[j - updated.picture_count];
+            if (j < updated.picture_count == (i < updated.picture_count) &&
+                previous->source_origin == mapping->source_origin &&
+                previous->source_key == mapping->source_key) return 0;
         }
+
         if (item->is_ramp) {
             if (item->entry.pixel_block_step == 0u ||
+                ramp_end > PORT_ZW_TEXTURE_RAMP_BLOCK_LIMIT ||
                 item->entry.pixel_block_step > PORT_ZW_TEXTURE_RAMP_BLOCK_LIMIT - ramp_end) return 0;
             item->entry.pixel_block_offset = ramp_end;
             item->destination_key = ramp_end;
             ramp_end += item->entry.pixel_block_step;
         } else {
-            if (item->entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - pixel_end ||
+            if (pixel_end > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT ||
+                palette_end > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT ||
+                item->entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - pixel_end ||
                 item->entry.palette_block_step > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT - palette_end) return 0;
             item->entry.pixel_block_offset = pixel_end;
             item->entry.palette_block_offset = palette_end;
@@ -1145,13 +1155,11 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     total = 0x20u + (size_t)item_count * PORT_ZW_TEXTURE_ENTRY_SIZE;
     for (i = 0; i < item_count; ++i) {
         const PortZwPackedTextureItem *item = &items[i];
-        const PortZwTextureSource *source = &sources[(uint32_t)item->origin];
         if (!zw_texture_add_size(&total, item->entry.pixel_size, item->entry.pixel_offset_words) ||
-            (!item->is_ramp && !zw_texture_add_size(&total, item->entry.palette_size,
-                                                     item->entry.palette_offset_words))) return 0;
-        (void)source;
+            !zw_texture_add_size(&total, item->entry.palette_size, item->entry.palette_offset_words)) return 0;
     }
     if (total > UINT32_MAX) return 0;
+
     buffer = (unsigned char *)calloc(1u, total);
     if (buffer == NULL) return 0;
     zw_texture_write32(buffer + 0x00u, item_count);
@@ -1163,14 +1171,22 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     for (i = 0; i < item_count; ++i) {
         PortZwPackedTextureItem *item = &items[i];
         const PortZwTextureSource *source = &sources[(uint32_t)item->origin];
-        if (!zw_texture_copy_payload(buffer, total, &cursor, source,
-                                     item->entry.pixel_offset_words == UINT32_MAX ? 0u :
-                                     (item->is_ramp ? 0u : 0u), 0u, &item->entry.pixel_offset_words)) {
+        uint32_t source_pixel = item->entry.pixel_offset_words;
+        uint32_t source_palette = item->entry.palette_offset_words;
+
+        if (!zw_texture_copy_payload(buffer, total, &cursor, source, source_pixel,
+                                     item->entry.pixel_size, &item->entry.pixel_offset_words) ||
+            !zw_texture_copy_payload(buffer, total, &cursor, source, source_palette,
+                                     item->entry.palette_size, &item->entry.palette_offset_words)) {
             free(buffer);
             return 0;
         }
+        zw_texture_write_entry(buffer + 0x20u + (size_t)i * PORT_ZW_TEXTURE_ENTRY_SIZE,
+                               &item->entry);
     }
-    /* Payload source offsets are copied in a separate pass; retain originals in local metadata. */
-    free(buffer);
-    return 0;
+
+    *remap = updated;
+    *out_bytes = buffer;
+    *out_size = total;
+    return 1;
 }
