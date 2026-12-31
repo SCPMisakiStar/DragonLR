@@ -39,7 +39,8 @@ int main(void) {
     unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
-    unsigned char texture_table[0x60] = {0};
+    unsigned char texture_table[0xa0] = {0};
+    uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
 
     memset(parts, 0, sizeof(parts));
@@ -54,7 +55,7 @@ int main(void) {
     parts[0].bytes = tiny;
     parts[0].size = sizeof(tiny);
 
-    put_le32(texture_table, 1u);
+    put_le32(texture_table, 2u);
     put_le32(texture_table + 4u, 8u);
     put_le32(texture_table + 8u, 0x120u);
     put_le32(texture_table + 12u, 0x40u);
@@ -62,16 +63,23 @@ int main(void) {
     put_le32(texture_table + 0x24u, 0x20u);
     put_le32(texture_table + 0x28u, 0x80u);
     put_le32(texture_table + 0x2cu, 0x40u);
-    put_le32(texture_table + 0x40u, 0x30u);
-    put_le32(texture_table + 0x44u, 0x08u);
+    put_le32(texture_table + 0x40u, 0x1234u);
+    put_le32(texture_table + 0x44u, 1u);
+    put_le32(texture_table + 0x80u, 0x55u);
+    put_le32(texture_table + 0x84u, 0x09u);
     CHECK(PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
-    CHECK(texture_info.entry_count == 1u);
+    CHECK(texture_info.entry_count == 2u);
     CHECK(texture_info.entries_offset == 0x20u);
     CHECK(texture_info.base_pixel_block == 0x120u);
     CHECK(texture_info.entries[0].pixel_offset_words == 0x10u);
     CHECK(texture_info.entries[0].palette_offset_words == 0x20u);
     CHECK(texture_info.entries[0].pixel_size == 0x80u);
     CHECK(texture_info.entries[0].palette_size == 0x40u);
+    CHECK(PortZwTexture_FindPicture(&texture_info, 0x00011234u, &resolved_entry));
+    CHECK(resolved_entry == 0u);
+    CHECK(PortZwTexture_FindRamp(&texture_info, 0x55u, &resolved_entry));
+    CHECK(resolved_entry == 1u);
+    CHECK(!PortZwTexture_FindPicture(&texture_info, 0x00021234u, &resolved_entry));
     put_le32(texture_table, PORT_ZW_TEXTURE_MAX_ENTRIES + 1u);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
 
@@ -84,6 +92,7 @@ int main(void) {
     put_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
     put_le32(mesh + 0xf8u + 5u * 4u, 0x00001234u);
     put_le32(mesh + 0xf8u + 6u * 4u, 0x00000020u);
+    put_le32(mesh + 0xf8u + 10u * 4u, 0x00000aa0u); /* ramp block key 0x55 */
     put_le32(mesh + 0xf8u + 13u * 4u, 1u); /* one vertex */
     put_le_float(mesh + 0xf8u + 22u * 4u, 1.0f);
     put_le_float(mesh + 0xf8u + 23u * 4u, 2.0f);
@@ -123,7 +132,7 @@ int main(void) {
     CHECK(info.metadata_size == 0x40u);
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
-    CHECK(texture_info.entry_count == 1u && texture_info.entries[0].pixel_size == 0x80u);
+    CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.records[2].parent == 0);
     CHECK(model_info.batch_count == 1u);
@@ -131,7 +140,11 @@ int main(void) {
     CHECK(model_info.batches[0].record_index == 0u);
     CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
     CHECK(model_info.batches[0].texture_key == 0x00011234u);
-    CHECK(model_info.batches[0].shading_ramp_key == 0u);
+    CHECK(model_info.batches[0].shading_ramp_key == 0x55u);
+    CHECK(PortZwTexture_FindPicture(&texture_info, model_info.batches[0].texture_key, &resolved_entry));
+    CHECK(resolved_entry == 0u);
+    CHECK(PortZwTexture_FindRamp(&texture_info, model_info.batches[0].shading_ramp_key, &resolved_entry));
+    CHECK(resolved_entry == 1u);
     CHECK(model_info.records[0].declared_vertex_count == 1u);
     CHECK(model_info.records[0].pivot_a[0] == 0.0f);
     CHECK(model_info.records[0].bounds_radius == 0.0f);
