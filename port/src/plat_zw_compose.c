@@ -264,6 +264,69 @@ int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *do
     return 1;
 }
 
+
+int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo *skeleton,
+                             const float input[4], float output[3]) {
+    float weight, across[3] = {0.0f, 0.0f, 0.0f};
+    float along_a = 0.0f, along_b = 0.0f, weight_sum = 0.0f;
+    uint32_t q, i;
+
+    if (fit == NULL || input == NULL || output == NULL ||
+        (skeleton != NULL && skeleton->segment_count > 11u)) return 0;
+    weight = input[3];
+
+    if (fit->even) {
+        for (q = 0; q < 3u; ++q) {
+            float pivot = weight * fit->pivot_a[q] + (1.0f - weight) * fit->pivot_b[q];
+            output[q] = input[q] + weight * fit->delta_a[q] +
+                        (1.0f - weight) * fit->delta_b[q] +
+                        (fit->length_scale_a - 1.0f) * (input[q] - pivot);
+        }
+        return 1;
+    }
+
+    for (q = 0; q < 3u; ++q) {
+        along_a += (input[q] - fit->pivot_a[q]) * fit->axis_a[q];
+        along_b += (input[q] - fit->pivot_b[q]) * fit->axis_b[q];
+    }
+
+    if (fit->thickness_scale != 1.0f && skeleton != NULL) {
+        for (i = 0; i < skeleton->segment_count; ++i) {
+            const PortZwSkeletonSegment *segment = &skeleton->segments[i];
+            float ab[3], d[3], t = 0.0f, length_sq = 0.0f, distance_sq = 0.0f, w;
+            for (q = 0; q < 3u; ++q) {
+                ab[q] = segment->end[q] - segment->start[q];
+                t += (input[q] - segment->start[q]) * ab[q];
+                length_sq += ab[q] * ab[q];
+            }
+            t = length_sq > 1.0e-8f ? t / length_sq : 0.0f;
+            if (t < 0.0f) t = 0.0f;
+            if (t > 1.0f) t = 1.0f;
+            for (q = 0; q < 3u; ++q) {
+                d[q] = input[q] - (segment->start[q] + ab[q] * t);
+                distance_sq += d[q] * d[q];
+            }
+            w = 1.0f / (distance_sq * distance_sq + 1.0e-6f);
+            for (q = 0; q < 3u; ++q) across[q] += d[q] * w;
+            weight_sum += w;
+        }
+        if (weight_sum > 0.0f) {
+            for (q = 0; q < 3u; ++q) {
+                across[q] = across[q] / weight_sum * (fit->thickness_scale - 1.0f);
+            }
+        }
+    }
+
+    for (q = 0; q < 3u; ++q) {
+        output[q] = input[q] + weight * fit->delta_a[q] +
+                    (1.0f - weight) * fit->delta_b[q] +
+                    weight * (fit->length_scale_a - 1.0f) * along_a * fit->axis_a[q] +
+                    (1.0f - weight) * (fit->length_scale_b - 1.0f) * along_b * fit->axis_b[q] +
+                    across[q];
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
