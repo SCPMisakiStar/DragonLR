@@ -370,10 +370,11 @@ static int chain_node_valid(uint8_t node) {
     return node == 0xffu || node < PORT_ZW_MODEL_NODE_COUNT;
 }
 
-static int chain_float_array_valid(const unsigned char *bytes, size_t offset, size_t count) {
+static int chain_float_slots_valid(const unsigned char *bytes, size_t offset,
+                                      const uint8_t *nodes, size_t count) {
     size_t i;
     for (i = 0; i < count; ++i) {
-        if (!isfinite(read_le_float(bytes + offset + i * 4u))) return 0;
+        if (nodes[i] >= 0x47u && !isfinite(read_le_float(bytes + offset + i * 4u))) return 0;
     }
     return 1;
 }
@@ -400,17 +401,17 @@ int PortZwChain_Inspect(const void *data, size_t size, PortZwChainInfo *out) {
         if (node >= 0x47u) info.active_b++;
     }
 
-    if (!chain_float_array_valid(bytes, 0x010u, 16u) ||
-        !chain_float_array_valid(bytes, 0x050u, 16u) ||
-        !chain_float_array_valid(bytes, 0x090u, 16u) ||
-        !chain_float_array_valid(bytes, 0x110u, 16u) ||
-        !chain_float_array_valid(bytes, 0x150u, 16u) ||
-        !chain_float_array_valid(bytes, 0x1d0u, 16u) ||
-        !chain_float_array_valid(bytes, 0x210u, 16u) ||
-        !chain_float_array_valid(bytes, 0x260u, 16u) ||
-        !chain_float_array_valid(bytes, 0x2a0u, 16u) ||
-        !chain_float_array_valid(bytes, 0x300u, 8u) ||
-        !chain_float_array_valid(bytes, 0x320u, 8u)) return 0;
+    if (!chain_float_slots_valid(bytes, 0x010u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x050u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x090u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x110u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x150u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x1d0u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x210u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x260u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x2a0u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x300u, info.node_b, PORT_ZW_CHAIN_B_SLOTS) ||
+        !chain_float_slots_valid(bytes, 0x320u, info.node_b, PORT_ZW_CHAIN_B_SLOTS)) return 0;
 
     *out = info;
     return 1;
