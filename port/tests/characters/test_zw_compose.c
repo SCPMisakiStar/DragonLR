@@ -5,6 +5,24 @@
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
+
+static void write_le_float(unsigned char *p, float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    p[0] = (unsigned char)bits;
+    p[1] = (unsigned char)(bits >> 8);
+    p[2] = (unsigned char)(bits >> 16);
+    p[3] = (unsigned char)(bits >> 24);
+}
+
+static float read_le_float(const unsigned char *p) {
+    uint32_t bits = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                    ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, int16_t parent, uint16_t depth) {
     model->records[index].node = node;
     model->records[index].parent = parent;
@@ -207,6 +225,49 @@ int main(void) {
         CHECK(output[2] > 3.99f && output[2] < 4.01f);
         line.segment_count = 12;
         CHECK(!PortZwCompose_MoveVertex(&batch, &line, input, output));
+
+        {
+            unsigned char mesh_bytes[0x80] = {0};
+            unsigned char snapshot[0x80];
+            static const float words[12] = {
+                1.0f, 2.0f, 3.0f, 1.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f
+            };
+            uint32_t word;
+            memset(&batch, 0, sizeof(batch));
+            batch.length_scale_a = batch.length_scale_b = batch.thickness_scale = 1.0f;
+            batch.delta_a[0] = 1.0f;
+            model.batch_count = 1;
+            model.batches[0].vertex_offset = 0x20u;
+            model.batches[0].vertex_count = 1u;
+            for (word = 0; word < 12u; ++word) {
+                write_le_float(mesh_bytes + 0x20u + word * 4u, words[word]);
+            }
+            line.segment_count = 0;
+            CHECK(PortZwCompose_TransformBatchInPlace(mesh_bytes, sizeof(mesh_bytes), &model, 0, &batch, &line));
+            CHECK(read_le_float(mesh_bytes + 0x20u) == 2.0f);
+            CHECK(read_le_float(mesh_bytes + 0x24u) == 2.0f);
+            CHECK(read_le_float(mesh_bytes + 0x2cu) == 1.0f);
+            CHECK(read_le_float(mesh_bytes + 0x30u) == words[4]);
+            for (word = 5; word < 12u; ++word) {
+                CHECK(read_le_float(mesh_bytes + 0x20u + word * 4u) == words[word]);
+            }
+
+            memcpy(snapshot, mesh_bytes, sizeof(snapshot));
+            model.batches[0].vertex_offset = 0x7fu;
+            CHECK(!PortZwCompose_TransformBatchInPlace(mesh_bytes, sizeof(mesh_bytes), &model, 0, &batch, &line));
+            CHECK(memcmp(snapshot, mesh_bytes, sizeof(snapshot)) == 0);
+
+            model.batches[0].vertex_offset = 0x20u;
+            model.batches[0].vertex_count = 2u;
+            write_le_float(mesh_bytes + 0x50u, 0.0f);
+            mesh_bytes[0x50u] = 0x00u;
+            mesh_bytes[0x51u] = 0x00u;
+            mesh_bytes[0x52u] = 0xc0u;
+            mesh_bytes[0x53u] = 0x7fu; /* NaN in the second vertex */
+            memcpy(snapshot, mesh_bytes, sizeof(snapshot));
+            CHECK(!PortZwCompose_TransformBatchInPlace(mesh_bytes, sizeof(mesh_bytes), &model, 0, &batch, &line));
+            CHECK(memcmp(snapshot, mesh_bytes, sizeof(snapshot)) == 0);
+        }
     }
 
     return 0;
