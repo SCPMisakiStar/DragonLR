@@ -138,6 +138,17 @@ int main(void) {
     CHECK(fit.thickness_scale > 1.19f && fit.thickness_scale < 1.21f);
     CHECK(fit.donor_axis[0] > 0.99f && fit.donor_axis[1] < 0.01f);
     CHECK(fit.donor_origin[0] == 2.0f && fit.donor_origin[1] == 10.0f);
+    CHECK(PortZwCompose_PrepareBatchFit(&body, &donor, 19, 2, NULL, &prepared));
+    CHECK(prepared.length_scale_a > 1.49f && prepared.length_scale_a < 1.51f);
+    CHECK(prepared.length_scale_b == 1.0f);
+    CHECK(prepared.delta_a[0] == -2.0f && prepared.delta_a[1] == 0.0f);
+    {
+        const float delta[3] = {1.0f, 2.0f, 3.0f};
+        CHECK(PortZwCompose_PrepareBatchFit(&body, &donor, 19, -1, delta, &prepared));
+        CHECK(prepared.length_scale_a == 1.0f && prepared.thickness_scale == 1.0f);
+        CHECK(prepared.delta_a[0] == 1.0f && prepared.delta_b[2] == 3.0f);
+    }
+    CHECK(!PortZwCompose_PrepareBatchFit(&body, &donor, 20, 2, NULL, &prepared));
     CHECK(PortZwCompose_GetBoneLine(&donor, 19, fit.donor_origin, fit.donor_axis));
     CHECK(fit.donor_axis[0] > 0.99f && fit.donor_origin[0] == 2.0f);
     CHECK(PortZwCompose_GetBoneLine(&donor, 22, fit.donor_origin, fit.donor_axis));
@@ -148,6 +159,7 @@ int main(void) {
 
     {
         PortZwBatchFit batch;
+        PortZwBatchFit prepared;
         PortZwSkeletonInfo line;
         float input[4] = {1.0f, 2.0f, 3.0f, 0.25f};
         float output[3];
