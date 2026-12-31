@@ -561,6 +561,90 @@ int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t
     return chain_part == donor_slot;
 }
 
+
+static int compose_find_texture_remap(const PortZwTextureRemapEntry *entries,
+                                      uint32_t count, uint32_t source, uint32_t *destination) {
+    uint32_t i;
+    if (entries == NULL || destination == NULL) return 0;
+    for (i = 0; i < count; ++i) {
+        if (entries[i].source_key == source) {
+            *destination = entries[i].destination_key;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static uint64_t compose_replace_tex0_picture(uint64_t tex0, uint32_t key) {
+    tex0 &= ~((uint64_t)0x3fffu | ((uint64_t)0x3fffu << 37));
+    tex0 |= (uint64_t)(key & 0x3fffu) |
+            ((uint64_t)((key >> 16) & 0x3fffu) << 37);
+    return tex0;
+}
+
+static uint64_t compose_replace_tex0_ramp(uint64_t tex0, uint32_t key) {
+    tex0 &= ~((uint64_t)0x3fffu << 37);
+    tex0 |= (uint64_t)(key & 0x3fffu) << 37;
+    return tex0;
+}
+
+int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
+                                     const PortZwModelInfo *model,
+                                     const PortZwTextureRemap *remap) {
+    unsigned char *bytes = (unsigned char *)mesh_data;
+    uint32_t i;
+
+    if (bytes == NULL || model == NULL || remap == NULL ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
+        remap->ramp_count > 16u || mesh_size > UINT32_MAX) return 0;
+
+    /* First pass: validate every referenced key and its byte range. */
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        uint32_t picture_key, ramp_key, mapped;
+        size_t offset = batch->offset;
+        if (offset > mesh_size || mesh_size - offset < 44u ||
+            batch->vertex_offset < offset + 88u) return 0;
+        if (batch->vertex_offset > mesh_size ||
+            (size_t)batch->vertex_count >
+                (mesh_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
+        picture_key = batch->texture_key;
+        ramp_key = batch->shading_ramp_key;
+        if (picture_key != 0u &&
+            !compose_find_texture_remap(remap->pictures, remap->picture_count, picture_key, &mapped)) return 0;
+        if (ramp_key != 0u &&
+            !compose_find_texture_remap(remap->ramps, remap->ramp_count, ramp_key, &mapped)) return 0;
+    }
+
+    /* Second pass: only the TEX0 address fields are replaced; all other GS state is retained. */
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        unsigned char *header = bytes + batch->offset;
+        uint64_t picture_tex0 = (uint64_t)compose_read_le32(header + 20u) |
+                                ((uint64_t)compose_read_le32(header + 24u) << 32);
+        uint64_t ramp_tex0 = (uint64_t)compose_read_le32(header + 36u) |
+                             ((uint64_t)compose_read_le32(header + 40u) << 32);
+        uint32_t mapped;
+
+        if (batch->texture_key != 0u) {
+            if (!compose_find_texture_remap(remap->pictures, remap->picture_count,
+                                            batch->texture_key, &mapped)) return 0;
+            picture_tex0 = compose_replace_tex0_picture(picture_tex0, mapped);
+            compose_write_le32(header + 20u, (uint32_t)picture_tex0);
+            compose_write_le32(header + 24u, (uint32_t)(picture_tex0 >> 32));
+        }
+        if (batch->shading_ramp_key != 0u) {
+            if (!compose_find_texture_remap(remap->ramps, remap->ramp_count,
+                                            batch->shading_ramp_key, &mapped)) return 0;
+            ramp_tex0 = compose_replace_tex0_ramp(ramp_tex0, mapped);
+            compose_write_le32(header + 36u, (uint32_t)ramp_tex0);
+            compose_write_le32(header + 40u, (uint32_t)(ramp_tex0 >> 32));
+        }
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
