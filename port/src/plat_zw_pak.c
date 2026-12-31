@@ -160,6 +160,40 @@ int PortZwModel_ReadBatchVertices(const void *data, size_t size,
     }
     return 1;
 }
+
+int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch_index,
+                                     uint32_t *indices, size_t capacity,
+                                     size_t *out_index_count) {
+    const PortZwModelBatch *batch;
+    size_t needed, written = 0, i;
+    if (out_index_count == NULL) return 0;
+    *out_index_count = 0;
+    if (info == NULL || indices == NULL || batch_index >= info->batch_count ||
+        info->batch_count > PORT_ZW_MODEL_MAX_BATCHES) return 0;
+    batch = &info->batches[batch_index];
+    if (batch->vertex_count < 3u) return 1;
+    if ((size_t)batch->vertex_count - 2u > ((size_t)-1) / 3u) return 0;
+    needed = ((size_t)batch->vertex_count - 2u) * 3u;
+    if (capacity < needed) return 0;
+    for (i = 0; i + 2u < batch->vertex_count; ++i) {
+        uint32_t a = (uint32_t)i;
+        uint32_t b = (uint32_t)i + 1u;
+        uint32_t c = (uint32_t)i + 2u;
+        /* A repeated index is a strip connector, not a drawable triangle. */
+        if (a == b || b == c || a == c) continue;
+        if ((i & 1u) != 0u) {
+            uint32_t swap = a;
+            a = b;
+            b = swap;
+        }
+        indices[written++] = a;
+        indices[written++] = b;
+        indices[written++] = c;
+    }
+    *out_index_count = written;
+    return 1;
+}
+
 int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwTextureInfo info;
