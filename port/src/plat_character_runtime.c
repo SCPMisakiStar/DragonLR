@@ -119,7 +119,10 @@ int PortCharacterRuntime_StageBattleResources(int side,
         runtime_ranges_overlap(buffers->model, buffers->model_capacity,
                                buffers->effects, buffers->effects_capacity) ||
         runtime_ranges_overlap(buffers->animation, buffers->animation_capacity,
-                               buffers->effects, buffers->effects_capacity)) {
+                               buffers->effects, buffers->effects_capacity) ||
+        runtime_ranges_overlap(scratch, scratch_size, buffers->model, buffers->model_capacity) ||
+        runtime_ranges_overlap(scratch, scratch_size, buffers->animation, buffers->animation_capacity) ||
+        runtime_ranges_overlap(scratch, scratch_size, buffers->effects, buffers->effects_capacity)) {
         return 0;
     }
 
