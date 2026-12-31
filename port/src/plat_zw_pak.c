@@ -128,6 +128,34 @@ fail:
     return 0;
 }
 
+int PortZwModel_ReadBatchVertices(const void *data, size_t size,
+                                  const PortZwModelInfo *info, uint32_t batch_index,
+                                  PortZwModelVertex *vertices, size_t capacity) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    const PortZwModelBatch *batch;
+    size_t required, i, field;
+    if (bytes == NULL || info == NULL || vertices == NULL || batch_index >= info->batch_count ||
+        size > UINT32_MAX) return 0;
+    batch = &info->batches[batch_index];
+    if (batch->vertex_count > capacity || batch->vertex_offset > size) return 0;
+    if ((size_t)batch->vertex_count > ((size_t)-1) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
+    required = (size_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
+    if (required > size - batch->vertex_offset) return 0;
+    for (i = 0; i < batch->vertex_count; ++i) {
+        float values[PORT_ZW_MODEL_VERTEX_WORDS];
+        for (field = 0; field < PORT_ZW_MODEL_VERTEX_WORDS; ++field) {
+            values[field] = read_le_float(bytes + batch->vertex_offset +
+                                          i * PORT_ZW_MODEL_VERTEX_STRIDE + field * 4u);
+            if (!isfinite(values[field])) return 0;
+        }
+        memcpy(vertices[i].position, values, 3u * sizeof(float));
+        vertices[i].weight = values[3];
+        memcpy(vertices[i].normal, values + 4u, 3u * sizeof(float));
+        memcpy(vertices[i].uv, values + 7u, 2u * sizeof(float));
+        memcpy(vertices[i].reserved, values + 9u, 2u * sizeof(float));
+    }
+    return 1;
+}
 int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwTextureInfo info;
