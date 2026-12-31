@@ -1624,6 +1624,40 @@ int PortZwCompose_BuildRecordPlanEx(
 
 
 
+
+int PortZwCompose_BuildChainBindings(const PortZwComposeRecordPlan *plan,
+                                     PortZwChainBinding *bindings, size_t capacity,
+                                     size_t *out_count) {
+    PortZwChainBinding result[PORT_ZW_MODEL_NODE_COUNT];
+    size_t count = 0u;
+    uint32_t i;
+    if (out_count == NULL) return 0;
+    *out_count = 0u;
+    if (plan == NULL || plan->record_count > PORT_ZW_COMPOSE_MAX_PLAN_RECORDS ||
+        (capacity != 0u && bindings == NULL)) return 0;
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        size_t j;
+        if ((entry->flags & PORT_ZW_PLAN_CHAIN) == 0u) continue;
+        if (entry->node < 0x47u || entry->node >= PORT_ZW_MODEL_NODE_COUNT ||
+            entry->source_node < 0x47u || entry->source_node >= PORT_ZW_MODEL_NODE_COUNT ||
+            entry->geometry_origin < 0 ||
+            entry->geometry_origin >= (int16_t)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
+            count >= PORT_ZW_MODEL_NODE_COUNT) return 0;
+        for (j = 0; j < count; ++j)
+            if (result[j].output_node == entry->node) return 0;
+        result[count].output_node = (uint8_t)entry->node;
+        result[count].source_origin = entry->geometry_origin;
+        result[count].source_node = (uint8_t)entry->source_node;
+        result[count].reserved = 0u;
+        ++count;
+    }
+    if (count > capacity) return 0;
+    if (count != 0u) memcpy(bindings, result, count * sizeof(result[0]));
+    *out_count = count;
+    return 1;
+}
+
 int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out) {
