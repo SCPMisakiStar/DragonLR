@@ -16,6 +16,12 @@ static void put_le32(unsigned char *p, uint32_t value) {
     p[3] = (unsigned char)(value >> 24);
 }
 
+static void make_mesh_header(unsigned char *mesh, size_t size, uint32_t first_record) {
+    memset(mesh, 0, size);
+    put_le32(mesh, 0x6c646d70u); /* pmdl */
+    put_le32(mesh + 0x6cu, first_record);
+}
+
 int main(void) {
     PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT];
     unsigned char metadata[24] = {0};
@@ -24,6 +30,8 @@ int main(void) {
     void *pak = NULL;
     size_t pak_size = 0;
     uint32_t i;
+    unsigned char mesh[0x90u + 3u * 0x40u];
+    PortZwModelInfo model_info;
 
     memset(parts, 0, sizeof(parts));
     memcpy(metadata, "BT3WARRI", 8);
@@ -48,6 +56,29 @@ int main(void) {
     CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
+
+    make_mesh_header(mesh, sizeof(mesh), 0x90u);
+    put_le32(mesh + 0x90u, 0x40u);
+    mesh[0x90u + 6u] = 0u; /* not terminal */
+    mesh[0x90u + 0x0au] = 1u;
+    put_le32(mesh + 0xd0u, 0x40u);
+    mesh[0xd0u + 4u] = 1u; /* pop to the root */
+    mesh[0xd0u + 6u] = 0u;
+    mesh[0xd0u + 0x0au] = 2u;
+    put_le32(mesh + 0x110u, 0x40u);
+    mesh[0x110u + 4u] = 1u;
+    mesh[0x110u + 6u] = 1u; /* terminal */
+    mesh[0x110u + 0x0au] = 3u;
+    CHECK(PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
+    CHECK(model_info.record_count == 3u);
+    CHECK(model_info.records[0].parent == -1 && model_info.records[0].depth == 0u);
+    CHECK(model_info.records[1].parent == 0 && model_info.records[1].depth == 1u);
+    CHECK(model_info.records[2].parent == 0 && model_info.records[2].depth == 1u);
+    mesh[0xd0u + 0x0au] = 0xffu;
+    CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
+    mesh[0xd0u + 0x0au] = 2u;
+    put_le32(mesh + 0x110u, 0xffffffffu);
+    CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
 
     for (i = 1; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
         PortPakEntryInfo entry;
