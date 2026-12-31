@@ -1429,3 +1429,34 @@ fail:
     free(copy);
     return 0;
 }
+
+
+int PortZwCompose_PackPlannedMeshTextures(
+    void *mesh_data, size_t mesh_size, const PortZwModelInfo *output_model,
+    const PortZwComposeRecordPlan *plan,
+    const PortZwTextureSource *texture_sources, uint32_t source_count,
+    PortZwTextureRemap *remap, void **out_texture_bytes, size_t *out_texture_size) {
+    int16_t *batch_origins = NULL;
+    int result;
+    if (out_texture_bytes == NULL || out_texture_size == NULL) return 0;
+    *out_texture_bytes = NULL;
+    *out_texture_size = 0u;
+    if (output_model == NULL || plan == NULL ||
+        output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES) return 0;
+    if (output_model->batch_count != 0u) {
+        if ((size_t)output_model->batch_count > SIZE_MAX / sizeof(*batch_origins)) return 0;
+        batch_origins = (int16_t *)malloc((size_t)output_model->batch_count * sizeof(*batch_origins));
+        if (batch_origins == NULL) return 0;
+    }
+    if (!PortZwCompose_BuildBatchOrigins(output_model, plan, batch_origins,
+                                         output_model->batch_count)) {
+        free(batch_origins);
+        return 0;
+    }
+    result = PortZwCompose_PackTextures(mesh_data, mesh_size, output_model,
+                                        texture_sources, source_count, remap,
+                                        batch_origins, out_texture_bytes, out_texture_size);
+    free(batch_origins);
+    return result;
+}
+
