@@ -41,7 +41,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         node = read_le16(bytes + offset + PORT_ZW_MODEL_RECORD_NODE_OFFSET);
         if (record_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE ||
             record_size > size - offset || node >= PORT_ZW_MODEL_NODE_COUNT ||
-            pop > (uint16_t)(depth + 1) || terminal > 1u) return 0;
+            pop > (uint16_t)(depth + 1)) return 0;
 
         record = &info.records[count];
         record->offset = offset;
