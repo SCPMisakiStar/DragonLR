@@ -249,6 +249,30 @@ int main(void) {
     CHECK(memcmp(base_effects + source_anim_entry.offset,
                  (const unsigned char *)composed_effects + output_anim_entry.offset,
                  source_anim_entry.size) == 0);
+
+    /* A second-stage technique FX donor overrides the base move-set donor at the same slot. */
+    free(composed_effects);
+    composed_effects = NULL;
+    composed_effects_size = 0u;
+    effects_spec.technique_fx_paks[0] = skill_effects;
+    effects_spec.technique_fx_sizes[0] = skill_effects_size;
+    effects_spec.technique_fx_from[0] = 1u;
+    CHECK(PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
+                                        &composed_effects, &composed_effects_size,
+                                        &companion_info));
+    CHECK(PortPak_InspectMemory(skill_effects, skill_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(skill_effects, skill_effects_size, &composed_anim_info,
+                           1u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           2u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(skill_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    effects_spec.technique_fx_paks[0] = NULL;
+    effects_spec.technique_fx_sizes[0] = 0u;
+    effects_spec.technique_fx_from[0] = 0u;
     effects_spec.skill_fx_from[0] = 2u;
     CHECK(!PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
                                          &pak, &pak_size, &companion_info));
