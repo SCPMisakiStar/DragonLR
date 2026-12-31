@@ -5,6 +5,13 @@
 
 #define PORT_ZW_MODEL_SIGNATURE 0x6c646d70u /* pmdl */
 
+static void write_le32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
+
 static uint16_t read_le16(const unsigned char *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
