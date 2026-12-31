@@ -190,6 +190,12 @@ int PortZwCompose_TransformPlannedMesh(
 int PortZwCompose_CollectHairTextureKeys(
     const PortZwModelInfo *model, uint32_t *keys, size_t capacity, size_t *out_count);
 
+/* Collects the face node (48) vertex positions, in batch order, up to capacity.
+   This is the point cloud used to reject hair-layer strips laid over the fighter's face. */
+int PortZwCompose_CollectFacePoints(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    float *xyz, size_t capacity, size_t *out_count);
+
 /* Selects whole VIF batches for a visual overlay. mode: 0=all, 1=exclude hair
    textures, 2=hair textures only. Optional face_points is packed XYZ; batches whose
    mean nearest-vertex distance is below face_threshold are excluded. keep_mask has
