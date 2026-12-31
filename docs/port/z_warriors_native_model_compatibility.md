@@ -422,3 +422,15 @@ The adapter now also accepts explicit donor selections for the original special 
 Additional explicit ranges remain available as final overrides. This preserves the source builder's order: categories, Blast 1 selections, finishers, stance, techniques, then caller-specified overrides. The adapter does not yet perform the source editor's optional pose retarget/repacking of standing motions; that is a separate transformation, not a byte-range copy.
 
 The tests now cover a category-bank destination and a Blast 1 donor-slot remap, in addition to generic source-to-destination override plumbing. Tests have not been run in this environment.
+
+
+## 21. Z Warriors effects PAK composition
+
+`PortZwEffects_BuildWarriorPak()` now rebuilds the effects companion PAK from a base effects file and optional donor selections:
+- Blast 1 effect packs: destination parts 0 and 1, each copied from the selected source part 0 or 1 of its donor;
+- technique effect packs: destination parts 2, 3 and 4, copied from source part `2 + technique_fx_from` of the selected donor;
+- every other base part, including common effects part 5 and its camera sub-pack, is preserved byte-for-byte.
+
+Skill donors are validated as PAKs with at least two entries; technique donors require at least five. The rebuilt output keeps the base entry count, uses 0x40-aligned offsets, is capped by the effects-file size limit, and is re-inspected before it is returned. The output is allocated by the function and belongs to the caller.
+
+This is the first effects-file assembly layer, not full parity with the source `warrior_effects()`: camera sub-pack selection, separate skill/technique effect donors, aura/technique colour tinting, and the Technique Lab data edits still need dedicated adapters. The current test fixture verifies skill part 1 -> destination part 0 and technique part 3 -> destination part 3; tests have not been executed.
