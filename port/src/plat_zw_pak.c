@@ -517,6 +517,137 @@ int PortZwPak_InspectChainPart(const void *data, size_t size, PortZwChainInfo *o
     return PortZwChain_Inspect((const unsigned char *)data + chain.offset, chain.size, out);
 }
 
+
+static void chain_copy_a_slot(unsigned char *dst, uint32_t dst_slot,
+                              const unsigned char *src, uint32_t src_slot,
+                              uint8_t output_node) {
+    static const uint16_t float_offsets[] = {
+        0x010u, 0x050u, 0x090u, 0x110u, 0x150u,
+        0x1d0u, 0x210u, 0x260u, 0x2a0u
+    };
+    static const uint16_t short_offsets[] = {0x0e0u, 0x1a0u};
+    static const uint16_t byte_offsets[] = {0x0d0u, 0x100u, 0x190u, 0x1c0u, 0x250u, 0x2e0u};
+    size_t i;
+    dst[dst_slot] = output_node;
+    for (i = 0; i < sizeof(float_offsets) / sizeof(float_offsets[0]); ++i)
+        memcpy(dst + float_offsets[i] + dst_slot * 4u, src + float_offsets[i] + src_slot * 4u, 4u);
+    for (i = 0; i < sizeof(short_offsets) / sizeof(short_offsets[0]); ++i)
+        memcpy(dst + short_offsets[i] + dst_slot * 2u, src + short_offsets[i] + src_slot * 2u, 2u);
+    for (i = 0; i < sizeof(byte_offsets) / sizeof(byte_offsets[0]); ++i)
+        dst[byte_offsets[i] + dst_slot] = src[byte_offsets[i] + src_slot];
+}
+
+static void chain_copy_b_slot(unsigned char *dst, uint32_t dst_slot,
+                              const unsigned char *src, uint32_t src_slot,
+                              uint8_t output_node) {
+    dst[0x2f0u + dst_slot] = output_node;
+    dst[0x2f8u + dst_slot] = src[0x2f8u + src_slot];
+    memcpy(dst + 0x300u + dst_slot * 4u, src + 0x300u + src_slot * 4u, 4u);
+    memcpy(dst + 0x320u + dst_slot * 4u, src + 0x320u + src_slot * 4u, 4u);
+    dst[0x340u + dst_slot] = src[0x340u + src_slot];
+    dst[0x348u + dst_slot] = src[0x348u + src_slot];
+}
+
+int PortZwChain_BuildComposed(const void *body_bytes, size_t body_size,
+                              const PortZwChainSource *sources, uint32_t source_count,
+                              uint32_t body_origin,
+                              const PortZwChainBinding *bindings, size_t binding_count,
+                              void **out_bytes, size_t *out_size) {
+    const unsigned char *body = (const unsigned char *)body_bytes;
+    unsigned char *result = NULL;
+    PortZwChainInfo body_info;
+    size_t i, j;
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (body == NULL || body_size < PORT_ZW_CHAIN_PARAM_SIZE ||
+        sources == NULL || source_count == 0u || source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
+        body_origin >= source_count || bindings == NULL || binding_count > PORT_ZW_MODEL_NODE_COUNT ||
+        !PortZwChain_Inspect(body, body_size, &body_info)) return 0;
+    for (i = 0; i < binding_count; ++i) {
+        PortZwChainInfo source_info;
+        const PortZwChainBinding *binding = &bindings[i];
+        if (binding->output_node < 0x47u || binding->output_node >= PORT_ZW_MODEL_NODE_COUNT ||
+            binding->source_node < 0x47u || binding->source_node >= PORT_ZW_MODEL_NODE_COUNT ||
+            binding->source_origin < 0 || (uint32_t)binding->source_origin >= source_count ||
+            sources[(uint32_t)binding->source_origin].bytes == NULL ||
+            !PortZwChain_Inspect(sources[(uint32_t)binding->source_origin].bytes,
+                                 sources[(uint32_t)binding->source_origin].size, &source_info)) return 0;
+        for (j = 0; j < i; ++j)
+            if (bindings[j].output_node == binding->output_node) return 0;
+        if ((uint32_t)binding->source_origin == body_origin &&
+            binding->source_node != binding->output_node) return 0;
+    }
+    result = (unsigned char *)malloc(body_size);
+    if (result == NULL) return 0;
+    memcpy(result, body, body_size);
+
+    /* Keep a body slot only when that exact body chain survives in the output plan.
+       All replaced or removed body chains release their old slot before donor insertion. */
+    for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
+        uint8_t node = result[i];
+        int keep = 0;
+        if (node < 0x47u || node >= PORT_ZW_MODEL_NODE_COUNT) continue;
+        for (j = 0; j < binding_count; ++j) {
+            if (bindings[j].output_node == node &&
+                (uint32_t)bindings[j].source_origin == body_origin &&
+                bindings[j].source_node == node) { keep = 1; break; }
+        }
+        if (!keep) result[i] = 0u;
+    }
+    for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
+        uint8_t node = result[0x2f0u + i];
+        int keep = 0;
+        if (node < 0x47u || node >= PORT_ZW_MODEL_NODE_COUNT) continue;
+        for (j = 0; j < binding_count; ++j) {
+            if (bindings[j].output_node == node &&
+                (uint32_t)bindings[j].source_origin == body_origin &&
+                bindings[j].source_node == node) { keep = 1; break; }
+        }
+        if (!keep) result[0x2f0u + i] = 0u;
+    }
+
+    for (i = 0; i < binding_count; ++i) {
+        const PortZwChainBinding *binding = &bindings[i];
+        const unsigned char *source;
+        PortZwChainInfo source_info;
+        uint32_t slot;
+        if ((uint32_t)binding->source_origin == body_origin &&
+            binding->source_node == binding->output_node) continue;
+        source = (const unsigned char *)sources[(uint32_t)binding->source_origin].bytes;
+        if (!PortZwChain_Inspect(source, sources[(uint32_t)binding->source_origin].size, &source_info)) {
+            free(result); return 0;
+        }
+        for (slot = 0; slot < PORT_ZW_CHAIN_A_SLOTS &&
+             source_info.node_a[slot] != binding->source_node; ++slot) {}
+        if (slot < PORT_ZW_CHAIN_A_SLOTS) {
+            uint32_t target;
+            for (target = 0; target < PORT_ZW_CHAIN_A_SLOTS && result[target] >= 0x47u; ++target) {}
+            if (target < PORT_ZW_CHAIN_A_SLOTS)
+                chain_copy_a_slot(result, target, source, slot, binding->output_node);
+            continue;
+        }
+        for (slot = 0; slot < PORT_ZW_CHAIN_B_SLOTS &&
+             source_info.node_b[slot] != binding->source_node; ++slot) {}
+        if (slot < PORT_ZW_CHAIN_B_SLOTS) {
+            uint32_t target;
+            for (target = 0; target < PORT_ZW_CHAIN_B_SLOTS &&
+                 result[0x2f0u + target] >= 0x47u; ++target) {}
+            if (target < PORT_ZW_CHAIN_B_SLOTS)
+                chain_copy_b_slot(result, target, source, slot, binding->output_node);
+        }
+    }
+    {
+        PortZwChainInfo final_info;
+        if (!PortZwChain_Inspect(result, body_size, &final_info)) {
+            free(result); return 0;
+        }
+    }
+    *out_bytes = result;
+    *out_size = body_size;
+    return 1;
+}
+
 static int inspect_companion_file(const void *data, size_t size,
                                    uint32_t min_parts, uint32_t max_parts,
                                    size_t max_size, PortPakInfo *out) {
