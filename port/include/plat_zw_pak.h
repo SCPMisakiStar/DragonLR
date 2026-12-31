@@ -373,14 +373,22 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
    replace destination parts 0/1 from the selected donor part; technique effects
    replace destination parts 2/3/4 from donor slot 2+technique_from. */
 typedef struct PortZwEffectsWarriorSpec {
+    /* Base move-set's selected skill/technique effect packs (WarriorSpec skill/tech). */
+    const void *skill_paks[2];
+    size_t skill_sizes[2];
+    uint16_t skill_from[2];
+    const void *technique_paks[3];
+    size_t technique_sizes[3];
+    uint16_t technique_from[3];
+    /* Optional second-stage look overrides (WarriorSpec skillFx/techFx). */
     const void *skill_fx_paks[2];
     size_t skill_fx_sizes[2];
     uint16_t skill_fx_from[2];
     const void *technique_fx_paks[3];
     size_t technique_fx_sizes[3];
     uint16_t technique_fx_from[3];
-    /* Camera entries nested in common-effects part 5 -> sub-part 7.
-       These donors are the selected technique motion donors, not technique_fx_paks. */
+    /* Optional explicit camera donor overrides. Normally technique cameras are taken
+       from technique_paks above, matching WarriorSpec's technique selection. */
     const void *technique_camera_paks[3];
     size_t technique_camera_sizes[3];
     uint16_t technique_camera_from[3];
