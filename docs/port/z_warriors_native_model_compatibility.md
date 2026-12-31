@@ -216,8 +216,10 @@ The 0.03-unit layer normal lift is implemented by commit 4de9c61 and covered by 
 
 Fusion now exposes `PortZwComposeExtraLayer` and `PortZwCompose_BuildRecordPlanEx` for the four native extended-layer origins (25..28). Each descriptor selects a source model, the body slot it overlays, and whether it is a tail layer. The legacy `PortZwCompose_BuildRecordPlan` remains source-compatible and delegates with no extended layers selected.
 
-Selected extended-layer geometry is emitted as an independent sibling mesh record on each matching body node, using its own source origin and the body's node/skeleton binding. As with ordinary overlays, records are inserted after the complete body subtree. Their VIF texture batches therefore retain an unambiguous source origin for the texture packer.
+Selected extended-layer geometry is emitted as an independent sibling mesh record on each matching body node, using its own source origin and the body's node/skeleton binding. As with ordinary overlays, records are inserted after the complete body subtree. Their VIF texture batches therefore retain an unambiguous source origin for the texture packer. Ordinary per-slot overlays now also import their hair/accessory chain subtrees from the layer model rather than silently omitting them.
 
 Extended-layer chain subtrees are imported under the mapped body anchor. The existing source-compatible chain ownership rules are applied: ordinary extra layers may contribute hair/accessory chains only; a tail layer contributes only the waist/hip chains belonging to the extras chain family. Chain records retain the extended layer's origin so their textures are packed from the correct source model.
 
 A regression fixture covers extended origin 25, mapped chest overlay emission, hierarchy preservation, and reparsing. The full set of four layers, UI selection/configuration, and texture packing with real game assets remain unverified. Host tests have not been executed and no APK build was started.
+
+A follow-up commit, `ae44ab7`, applies the same ownership path to per-slot overlay chains. It imports only chains accepted by `PortZwCompose_ShouldIncludeDonorChain`, preserving the layer origin and body anchor; unrelated chain families are excluded. Regression coverage for full imported chain subtrees is still pending.
