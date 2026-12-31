@@ -25,7 +25,7 @@
 #define PORT_ZW_CHAIN_B_SLOTS 8u
 #define PORT_ZW_ANIM_MIN_PART_COUNT 0x19fu /* native binder reads entry index 0x19E */
 #define PORT_ZW_ANIM_MAX_FILE_SIZE 0x160800u
-#define PORT_ZW_EFFECT_MIN_PART_COUNT 5u
+#define PORT_ZW_EFFECT_MIN_PART_COUNT 7u /* native binder reads entries 1..6 */
 #define PORT_ZW_EFFECT_MAX_PART_COUNT 32u
 #define PORT_ZW_EFFECT_MAX_FILE_SIZE 0xce800u
 #define PORT_ZW_ANIM_RAW_MAX_SIZE 0xc000u
