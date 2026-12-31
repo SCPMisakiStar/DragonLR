@@ -5,6 +5,79 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+static int compose_texture_key_is_hair(uint32_t key, const uint32_t *keys, size_t count) {
+    size_t i;
+    for (i = 0; i < count; ++i) if (keys[i] == key) return 1;
+    return 0;
+}
+
+int PortZwCompose_FilterOverlayBatches(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    uint32_t record_index, int mode,
+    const uint32_t *hair_texture_keys, size_t hair_texture_count,
+    const float *face_points, size_t face_point_count, float face_threshold,
+    uint8_t *keep_mask, size_t keep_capacity) {
+    const unsigned char *bytes = (const unsigned char *)model_bytes;
+    uint8_t *mask;
+    uint32_t i;
+    size_t j;
+    if (bytes == NULL || model == NULL || keep_mask == NULL ||
+        model_size == 0u || model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        record_index >= model->record_count ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        keep_capacity < model->batch_count || mode < 0 || mode > 2 ||
+        (hair_texture_count != 0u && hair_texture_keys == NULL) ||
+        (face_point_count != 0u && face_points == NULL) ||
+        !isfinite(face_threshold) || face_threshold < 0.0f ||
+        (face_point_count == 0u && face_threshold != 0.0f)) return 0;
+    if (face_point_count > 2048u || hair_texture_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+    for (j = 0; j < face_point_count * 3u; ++j) if (!isfinite(face_points[j])) return 0;
+    mask = (uint8_t *)calloc(model->batch_count ? model->batch_count : 1u, 1u);
+    if (mask == NULL) return 0;
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        int hair, keep = 1;
+        if (batch->record_index != record_index) continue;
+        if (batch->vertex_count == 0u ||
+            batch->vertex_offset > model_size ||
+            (size_t)batch->vertex_count > (model_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) {
+            free(mask);
+            return 0;
+        }
+        hair = compose_texture_key_is_hair(batch->texture_key, hair_texture_keys, hair_texture_count);
+        if ((mode == 1 && hair) || (mode == 2 && !hair)) keep = 0;
+        if (keep && face_point_count != 0u && face_threshold > 0.0f) {
+            double distance_sum = 0.0;
+            uint32_t vertex;
+            for (vertex = 0; vertex < batch->vertex_count; ++vertex) {
+                const unsigned char *v = bytes + batch->vertex_offset +
+                                         (size_t)vertex * PORT_ZW_MODEL_VERTEX_STRIDE;
+                float x = compose_read_le_float(v), y = compose_read_le_float(v + 4u);
+                float z = compose_read_le_float(v + 8u);
+                float nearest = FLT_MAX;
+                if (!isfinite(x) || !isfinite(y) || !isfinite(z)) {
+                    free(mask);
+                    return 0;
+                }
+                for (j = 0; j < face_point_count; ++j) {
+                    float dx = x - face_points[j * 3u];
+                    float dy = y - face_points[j * 3u + 1u];
+                    float dz = z - face_points[j * 3u + 2u];
+                    float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+                    if (distance < nearest) nearest = distance;
+                }
+                distance_sum += nearest;
+            }
+            if (distance_sum / (double)batch->vertex_count < (double)face_threshold) keep = 0;
+        }
+        mask[i] = (uint8_t)(keep ? 1u : 0u);
+    }
+    memcpy(keep_mask, mask, model->batch_count);
+    free(mask);
+    return 1;
+}
+
 static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_index,
                                  uint16_t *root_node, int *anchor_node) {
     uint32_t current;
