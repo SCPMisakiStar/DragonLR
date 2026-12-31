@@ -1826,13 +1826,21 @@ static int zw_effects_build_nested_pak(const unsigned char *const *parts,
         if (sizes[i] != 0u && parts[i] == NULL) return 0;
         if (sizes[i] > UINT32_MAX) return 0;
         padded = align_part(sizes[i]);
-        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded)
+        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
+            free(rebuilt_common);
             return 0;
+        }
         total += padded;
     }
-    if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) return 0;
+    if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) {
+        free(rebuilt_common);
+        return 0;
+    }
     built = (unsigned char *)calloc(1u, total);
-    if (built == NULL) return 0;
+    if (built == NULL) {
+        free(rebuilt_common);
+        return 0;
+    }
     write_le32(built, count);
     offset = header;
     for (i = 0u; i <= count; ++i) {
@@ -1901,7 +1909,7 @@ static int zw_effects_build_common_cameras(const unsigned char *common, size_t c
     if (!apply) return 1;
 
     if (!PortPak_InspectMemory(common, common_size, &common_info) ||
-        common_info.entry_count <= 7u ||
+        common_info.entry_count <= 7u || common_info.entry_count > 16u ||
         !zw_effects_get_pak_part(common, common_size, 7u,
                                  &camera_pack, &camera_pack_size, NULL) ||
         camera_pack_size == 0u ||
@@ -1959,6 +1967,8 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     PortPakInfo base_info, validated;
     PortPakEntryInfo entries[PORT_ZW_EFFECT_MAX_PART_COUNT];
     const unsigned char *entry_data[PORT_ZW_EFFECT_MAX_PART_COUNT];
+    unsigned char *rebuilt_common = NULL;
+    size_t rebuilt_common_size = 0u;
     size_t entry_size[PORT_ZW_EFFECT_MAX_PART_COUNT];
     unsigned char *built = NULL;
     size_t header, total, offset;
@@ -2017,6 +2027,28 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
         entry_size[i] = source.size;
     }
 
+    /* Technique and Ultimate cameras live in effects part 5 -> sub-part 7. */
+    {
+        int has_camera = spec->ultimate_loop_camera_pak != NULL;
+        for (j = 0; j < 3; ++j)
+            has_camera |= spec->technique_camera_paks[j] != NULL;
+        if (has_camera) {
+            if (base_info.entry_count <= 5u || entry_data[5] == NULL ||
+                !zw_effects_build_common_cameras(entry_data[5], entry_size[5], spec,
+                                                 &rebuilt_common, &rebuilt_common_size))
+                return 0;
+            if (rebuilt_common != NULL) {
+                entry_data[5] = rebuilt_common;
+                entry_size[5] = rebuilt_common_size;
+            }
+        } else {
+            /* Still validate that NULL donor fields have no stray non-zero sizes. */
+            for (j = 0; j < 3; ++j)
+                if (spec->technique_camera_sizes[j] != 0u) return 0;
+            if (spec->ultimate_loop_camera_size != 0u) return 0;
+        }
+    }
+
     header = (4u + 4u * ((size_t)base_info.entry_count + 1u) + 0x3fu) & ~(size_t)0x3fu;
     total = header;
     for (i = 0u; i < base_info.entry_count; ++i) {
@@ -2034,12 +2066,17 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
         write_le32(built + 4u + (size_t)i * 4u, (uint32_t)offset);
         if (i < base_info.entry_count) {
             if (entry_size[i] != 0u) {
-                if (entry_data[i] == NULL) { free(built); return 0; }
+                if (entry_data[i] == NULL) {
+                    free(rebuilt_common);
+                    free(built);
+                    return 0;
+                }
                 memcpy(built + offset, entry_data[i], entry_size[i]);
             }
             offset += align_part(entry_size[i]);
         }
     }
+    free(rebuilt_common);
     if (!PortZwPak_InspectEffectsFile(built, total, &validated)) {
         free(built);
         return 0;
