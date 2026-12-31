@@ -579,11 +579,14 @@ The source-level changes and fixtures are committed, but tests have **not** been
 
 ## Host-test entry point for the current character pipeline
 
-The standalone host runner at `port/tests/characters/run_zw_tests.sh` now executes three suites in sequence:
+The standalone host runner at `port/tests/characters/run_zw_tests.sh` now executes six suites in sequence:
 
 1. `test_zw_pak`: native model/texture/chain PAK parsing, animation/effects minimums, native texture-binding checks, and package composition.
 2. `test_zw_compose`: mesh hierarchy, skeleton fitting, texture remapping, overlay filtering, and composed mesh stream behavior.
-3. `test_character_runtime`: package registry/binding lifecycle and transactional battle-resource staging. This third suite deliberately stubs the three native payload validators so it tests the runtime copy/rollback boundary independently; the real native validators are exercised by the first suite.
+3. `test_character_decode`: bounded BPE decoder behavior.
+4. `test_character_loader`: package resource and asset loading, path/storage handling, and release behavior.
+5. `test_character_identity`: separation of package runtime IDs from stock gameplay IDs.
+6. `test_character_runtime`: package binding lifecycle and transactional battle-resource staging. This sixth suite deliberately stubs the three native payload validators so it tests the runtime copy/rollback boundary independently; the real native validators are exercised by the first suite.
 
 Run it from the repository root with:
 
@@ -591,6 +594,6 @@ Run it from the repository root with:
 sh port/tests/characters/run_zw_tests.sh
 ```
 
-A successful run prints `Z Warriors parser, composer, and character runtime staging tests passed.` This host test suite does not prove the external engine renderer/model-create path and does not authorize opening custom-fighter battles. The in-game combat gate remains closed until that native lifecycle is verified.
+A successful run prints `Z Warriors parser, composer, decoder, loader, identity, and runtime staging tests passed.` This host test suite does not prove the external engine renderer/model-create path and does not authorize opening custom-fighter battles. The in-game combat gate remains closed until that native lifecycle is verified.
 
 The runner was extended in this pass, but it could not be executed in the current environment because the repository checkout is not mounted locally and outbound Git access is unavailable. No test pass is claimed.
