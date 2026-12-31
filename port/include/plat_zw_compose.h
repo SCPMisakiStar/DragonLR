@@ -9,6 +9,13 @@ typedef struct PortZwSkeletonSegment {
     float end[3];
 } PortZwSkeletonSegment;
 
+typedef struct PortZwPartFit {
+    float length_scale;
+    float thickness_scale;
+    float donor_axis[3];
+    float donor_origin[3];
+} PortZwPartFit;
+
 typedef struct PortZwSkeletonInfo {
     uint32_t segment_count;
     PortZwSkeletonSegment segments[11];
@@ -35,6 +42,11 @@ int PortZwCompose_SlotForNode(uint16_t node);
 int PortZwCompose_IsHeadNode(uint16_t node);
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
+/* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
+int PortZwCompose_GetBoneLine(const PortZwModelInfo *model, uint16_t node,
+                              float origin[3], float direction[3]);
+int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                          uint16_t node, PortZwPartFit *out);
 
 /* Classifies a chain record by its topmost chain root and its body-skeleton anchor.
    Returns -1 for an invalid record index or a non-chain record. */
