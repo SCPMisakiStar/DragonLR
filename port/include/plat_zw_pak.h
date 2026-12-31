@@ -27,6 +27,11 @@
 #define PORT_ZW_EFFECT_MIN_PART_COUNT 5u
 #define PORT_ZW_EFFECT_MAX_PART_COUNT 32u
 #define PORT_ZW_EFFECT_MAX_FILE_SIZE 0xce800u
+#define PORT_ZW_ANIM_RAW_MAX_SIZE 0xc000u
+#define PORT_ZW_ANIM_HEADER_SIZE 0x94u
+#define PORT_ZW_ANIM_EVENT_SIZE 0x10u
+#define PORT_ZW_ANIM_SHAPE_SIZE 0x1cu
+#define PORT_ZW_ANIM_TRACK_COUNT 71u
 #define PORT_ZW_MODEL_VIF_BATCH 0x6c058000u
 #define PORT_ZW_MODEL_VIF_END 0x70000000u
 #define PORT_ZW_MODEL_VERTEX_WORDS 12u
@@ -171,6 +176,27 @@ int PortZwChain_Inspect(const void *bytes, size_t size, PortZwChainInfo *out);
 int PortZwPak_InspectChainPart(const void *bytes, size_t size, PortZwChainInfo *out);
 /* Validates the animation companion PAK used as BtlResSlot.file[1]. */
 int PortZwPak_InspectAnimationFile(const void *bytes, size_t size, PortPakInfo *out);
+typedef struct PortZwAnimInfo {
+    uint32_t raw_size;
+    uint16_t length;
+    uint16_t max_track_keys;
+    uint8_t event_count;
+    uint8_t track_count;
+} PortZwAnimInfo;
+
+typedef struct PortZwAnimPakInfo {
+    uint32_t decoded_entries;
+    uint32_t total_tracks;
+    uint32_t total_events;
+    uint32_t max_raw_size;
+} PortZwAnimPakInfo;
+
+/* Inspects one decompressed BobjAnim record. */
+int PortZwAnim_Inspect(const void *bytes, size_t size, PortZwAnimInfo *out);
+/* Decodes and validates every non-empty animation entry using a caller-owned 0xC000 scratch buffer. */
+int PortZwPak_ValidateAnimationPayloads(const void *bytes, size_t size,
+                                        void *scratch, size_t scratch_size,
+                                        PortZwAnimPakInfo *out);
 /* Validates the effects companion PAK used as BtlResSlot.file[2]. */
 int PortZwPak_InspectEffectsFile(const void *bytes, size_t size, PortPakInfo *out);
 /* Validates mesh, texture, chain and native material references as one model PAK. */
