@@ -106,6 +106,8 @@ int main(void) {
     mesh[0x1d0u + 0x0au] = 3u;
     parts[2].bytes = mesh;
     parts[2].size = sizeof(mesh);
+    parts[3].bytes = texture_table;
+    parts[3].size = sizeof(texture_table);
 
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
@@ -120,6 +122,8 @@ int main(void) {
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
+    CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
+    CHECK(texture_info.entry_count == 1u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.records[2].parent == 0);
     CHECK(model_info.batch_count == 1u);
