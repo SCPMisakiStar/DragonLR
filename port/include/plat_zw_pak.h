@@ -12,6 +12,8 @@
 #define PORT_ZW_METADATA_HEADER_SIZE 16u
 #define PORT_ZW_METADATA_RANGE_SIZE 8u
 #define PORT_ZW_MODEL_MAX_RECORDS 320u
+#define PORT_ZW_MODEL_MAX_BATCHES 6000u
+#define PORT_ZW_MODEL_VIF_BATCH 0x6c058000u
 #define PORT_ZW_MODEL_MAX_DEPTH 64u
 #define PORT_ZW_MODEL_NODE_COUNT 162u
 #define PORT_ZW_MODEL_HEADER_MIN_SIZE 0x90u
@@ -43,12 +45,24 @@ typedef struct PortZwModelRecord {
     uint32_t size;
     uint16_t node;
     uint16_t depth;
+    uint16_t pop;
+    uint16_t terminal;
     int16_t parent;
 } PortZwModelRecord;
+
+typedef struct PortZwModelBatch {
+    uint32_t offset;
+    uint32_t vertex_count;
+    uint32_t texture_key;
+    uint16_t record_index;
+} PortZwModelBatch;
 
 typedef struct PortZwModelInfo {
     uint32_t record_count;
     uint32_t records_offset;
+    uint32_t batch_count;
+    uint32_t vertex_count;
+    PortZwModelBatch batches[PORT_ZW_MODEL_MAX_BATCHES];
     PortZwModelRecord records[PORT_ZW_MODEL_MAX_RECORDS];
 } PortZwModelInfo;
 
