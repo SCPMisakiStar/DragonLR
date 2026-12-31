@@ -2972,6 +2972,11 @@ void McFlow_RegisterDoneCallback(s32 idx, McFlowCb cb, s32 arg) {
     gMcFlow->doneArg[idx] = arg;
 }
 
+/* Keep the original game symbol available for legacy callers and binary references. */
+void McFlow_SetDoneCb(s32 idx, McFlowCb cb, s32 arg) {
+    McFlow_RegisterDoneCallback(idx, cb, arg);
+}
+
 /* Registers a callback and argument per mode and result. */
 void McFlow_SetModeCb(s32 mode, s32 idx, McFlowCb cb, s32 arg) {
     gMcFlow->modeCb[mode][idx] = cb;
