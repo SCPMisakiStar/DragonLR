@@ -915,7 +915,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
             if (geometry_origin != PORT_ZW_COMPOSE_BODY_ORIGIN) {
                 geometry_record_index = -1;
                 if (donors != NULL && geometry_origin >= 0 && geometry_origin < PORT_ZW_SLOT_COUNT &&
-                    donors[geometry_origin].model != NULL) {
+                    !donors[geometry_origin].empty && donors[geometry_origin].model != NULL) {
                     geometry_record_index = find_record_by_node(donors[geometry_origin].model, record->node);
                 }
                 has_mesh = geometry_record_index >= 0 &&
