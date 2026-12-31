@@ -411,23 +411,26 @@ int main(void) {
         }
 
         {
-            unsigned char texture_mesh[0x80] = {0};
-            unsigned char texture_snapshot[0x80];
+            unsigned char texture_mesh[0xc0] = {0};
+            unsigned char texture_snapshot[0xc0];
             PortZwTextureRemap remap;
-            int16_t batch_origins[1] = {0};
+            int16_t batch_origins[1] = {PORT_ZW_COMPOSE_BODY_ORIGIN};
             uint64_t picture_tex0, ramp_tex0;
             memset(&remap, 0, sizeof(remap));
             model.batch_count = 1;
+            model.seams.offset = 0x70u;
+            model.seams.triangle_offset = 0x80u;
+            model.seams.triangle_count = 1u;
             model.batches[0].offset = 0u;
             model.batches[0].vertex_offset = 0x58u;
             model.batches[0].vertex_count = 0u;
             model.batches[0].texture_key = 0x00020001u;
             model.batches[0].shading_ramp_key = 0x33u;
-            texture_mesh[0] = 0x00u; texture_mesh[1] = 0x80u; texture_mesh[2] = 0x05u; texture_mesh[3] = 0x6cu;
+            texture_mesh[0] = 0x00u; texture_mesh[1] = 0xc0u; texture_mesh[2] = 0x05u; texture_mesh[3] = 0x6cu;
             texture_mesh[20] = 0x01u;
             texture_mesh[21] = 0x00u;
             texture_mesh[22] = 0x00u;
-            texture_mesh[23] = 0x80u;
+            texture_mesh[23] = 0xc0u;
             texture_mesh[24] = 0x40u;
             texture_mesh[25] = 0x00u;
             texture_mesh[26] = 0x00u;
@@ -440,12 +443,14 @@ int main(void) {
             texture_mesh[41] = 0x06u;
             texture_mesh[42] = 0x00u;
             texture_mesh[43] = 0x00u;
+            memcpy(texture_mesh + 0x90u, texture_mesh + 20u, 8u);
+            memcpy(texture_mesh + 0x98u, texture_mesh + 36u, 8u);
             remap.picture_count = 1u;
             remap.ramp_count = 1u;
-            remap.pictures[0].source_origin = 0;
+            remap.pictures[0].source_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
             remap.pictures[0].source_key = 0x00020001u;
             remap.pictures[0].destination_key = 0x00070006u;
-            remap.ramps[0].source_origin = 0;
+            remap.ramps[0].source_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
             remap.ramps[0].source_key = 0x33u;
             remap.ramps[0].destination_key = 0x44u;
             CHECK(PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
@@ -460,6 +465,9 @@ int main(void) {
             CHECK((picture_tex0 & 0x3fffu) == 6u);
             CHECK(((picture_tex0 >> 37) & 0x3fffu) == 7u);
             CHECK(((ramp_tex0 >> 37) & 0x3fffu) == 0x44u);
+            CHECK((read_le32(texture_mesh + 0x90u) & 0x3fffu) == 6u);
+            CHECK(((read_le32(texture_mesh + 0x94u) >> 5) & 0x3fffu) == 7u);
+            CHECK(((read_le32(texture_mesh + 0x9cu) >> 5) & 0x3fffu) == 0x44u);
             memcpy(texture_snapshot, texture_mesh, sizeof(texture_snapshot));
             model.batches[0].texture_key = 0x00070006u;
             model.batches[0].shading_ramp_key = 0x44u;
