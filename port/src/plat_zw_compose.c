@@ -1,5 +1,7 @@
 #include "plat_zw_compose.h"
 
+#include <string.h>
+
 static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_index,
                                  uint16_t *root_node, int *anchor_node) {
     uint32_t current;
@@ -16,6 +18,7 @@ static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_i
 
     current = record_index;
     parent = model->records[current].parent;
+    if (parent < -1) return 0;
     while (parent >= 0) {
         if ((uint32_t)parent >= current || (uint32_t)parent >= model->record_count ||
             ++steps >= PORT_ZW_MODEL_MAX_DEPTH) {
@@ -26,6 +29,7 @@ static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_i
         }
         current = (uint32_t)parent;
         parent = model->records[current].parent;
+        if (parent < -1) return 0;
     }
 
     *root_node = model->records[current].node;
