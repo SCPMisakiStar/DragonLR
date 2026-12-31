@@ -6,6 +6,57 @@
 #include <string.h>
 
 
+
+int PortZwCompose_CollectHairTextureKeys(
+    const PortZwModelInfo *model, uint32_t *keys, size_t capacity, size_t *out_count) {
+    uint32_t candidates[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    uint32_t skin[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    size_t candidate_count = 0u, skin_count = 0u, result_count = 0u;
+    uint32_t i;
+    if (out_count == NULL) return 0;
+    *out_count = 0u;
+    if (model == NULL || model->record_count == 0u ||
+        model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        (capacity != 0u && keys == NULL)) return 0;
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        uint16_t node;
+        uint32_t j;
+        int is_skin, is_hair_chain, duplicate = 0;
+        if (batch->record_index >= model->record_count) return 0;
+        node = model->records[batch->record_index].node;
+        is_skin = node == 48u || node < 46u;
+        is_hair_chain = node >= 0x47u &&
+                        PortZwCompose_ChainSlotForRecord(model, batch->record_index) == PORT_ZW_SLOT_HAIR;
+        if (!is_skin && !is_hair_chain) continue;
+        for (j = 0; j < (uint32_t)(is_skin ? skin_count : candidate_count); ++j) {
+            uint32_t existing = is_skin ? skin[j] : candidates[j];
+            if (existing == batch->texture_key) { duplicate = 1; break; }
+        }
+        if (duplicate) continue;
+        if (is_skin) {
+            if (skin_count >= PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+            skin[skin_count++] = batch->texture_key;
+        } else {
+            if (candidate_count >= PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+            candidates[candidate_count++] = batch->texture_key;
+        }
+    }
+    for (i = 0; i < candidate_count; ++i) {
+        size_t j;
+        int is_skin = 0;
+        for (j = 0; j < skin_count; ++j) {
+            if (candidates[i] == skin[j]) { is_skin = 1; break; }
+        }
+        if (is_skin) continue;
+        if (result_count >= capacity) return 0;
+        keys[result_count++] = candidates[i];
+    }
+    *out_count = result_count;
+    return 1;
+}
+
 static int compose_texture_key_is_hair(uint32_t key, const uint32_t *keys, size_t count) {
     size_t i;
     for (i = 0; i < count; ++i) if (keys[i] == key) return 1;
