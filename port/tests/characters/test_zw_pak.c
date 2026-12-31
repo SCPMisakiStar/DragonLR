@@ -637,7 +637,7 @@ int main(void) {
         unsigned char body_chain[PORT_ZW_CHAIN_PARAM_SIZE] = {0};
         unsigned char donor_chain[PORT_ZW_CHAIN_PARAM_SIZE] = {0};
         PortZwChainSource chain_sources[2];
-        PortZwChainBinding bindings[2];
+        PortZwChainBinding bindings[3];
         void *merged_chain = NULL;
         size_t merged_chain_size = 0u;
         PortZwChainInfo merged_info;
