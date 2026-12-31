@@ -200,6 +200,14 @@ int PortZwCompose_CollectFacePoints(
    textures, 2=hair textures only. Optional face_points is packed XYZ; batches whose
    mean nearest-vertex distance is below face_threshold are excluded. keep_mask has
    one byte per model batch and is written only after all inputs validate. */
+/* Runs hair/face batch classification and immediately compacts one overlay record.
+   mode: 0 keep all, 1 exclude hair-textured batches, 2 keep hair batches and reject face overlap. */
+int PortZwCompose_FilterAndRewriteOverlayRecord(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    uint32_t record_index, int mode,
+    const void *face_model_bytes, size_t face_model_size, const PortZwModelInfo *face_model,
+    float face_threshold, void **out_record, size_t *out_record_size);
+
 /* Rebuilds one native mesh record, omitting rejected VIF batches. keep_mask is indexed
    by model->batches; output is malloc-owned and must be freed by the caller. */
 int PortZwCompose_RewriteRecordBatches(
