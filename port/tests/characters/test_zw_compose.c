@@ -10,6 +10,9 @@
 
 
 
+static void write_le32(unsigned char *p, uint32_t value);
+static void write_le_float(unsigned char *p, float value);
+
 static void write_le16(unsigned char *p, uint16_t value) {
     p[0] = (unsigned char)value;
     p[1] = (unsigned char)(value >> 8);
