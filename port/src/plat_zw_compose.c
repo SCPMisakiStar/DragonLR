@@ -1197,7 +1197,8 @@ int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
     uint32_t i;
     if (output_model == NULL || plan == NULL ||
         output_model->record_count != plan->record_count ||
-        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        output_model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        plan->record_count == 0u || plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
         output_model->batch_count > capacity ||
         (output_model->batch_count != 0u && batch_origins == NULL)) return 0;
@@ -1238,7 +1239,8 @@ static int compose_make_translation_fit(const PortZwModelInfo *body,
     int donor_anchor = donor_record_index;
     int body_anchor;
     if (!compose_find_plan_body_anchor(plan, entry_index, &anchor_plan_index)) return 0;
-    if (donor_record_index < 0 || (uint32_t)donor_record_index >= donor->record_count) return 0;
+    if (donor->record_count > PORT_ZW_MODEL_MAX_RECORDS || donor_record_index < 0 ||
+        (uint32_t)donor_record_index >= donor->record_count) return 0;
     while (donor->records[donor_anchor].parent >= 0) {
         int parent = donor->records[donor_anchor].parent;
         if ((uint32_t)parent >= donor->record_count) return 0;
@@ -1348,10 +1350,17 @@ int PortZwCompose_TransformPlannedMesh(
         output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
         mesh_size > UINT32_MAX) return 0;
     body = sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model;
-    if (body == NULL || !PortZwCompose_ExtractSkeleton(body, &skeleton)) return 0;
+    if (body == NULL || body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        !PortZwCompose_ExtractSkeleton(body, &skeleton)) return 0;
     for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
         const PortZwModelRecord *record = &output_model->records[i];
-        if (record->node != plan->entries[i].node || record->offset > mesh_size ||
+        if (entry->node >= PORT_ZW_MODEL_NODE_COUNT || entry->parent_plan_index < -1 ||
+            (entry->parent_plan_index >= 0 &&
+             ((uint32_t)entry->parent_plan_index >= i ||
+              plan->entries[entry->parent_plan_index].depth + 1u != entry->depth)) ||
+            (entry->parent_plan_index < 0 && entry->depth != 0u) ||
+            record->node != entry->node || record->offset > mesh_size ||
             record->size > mesh_size - record->offset) return 0;
     }
     copy = (unsigned char *)malloc(mesh_size);
