@@ -30,7 +30,7 @@ int main(void) {
     void *pak = NULL;
     size_t pak_size = 0;
     uint32_t i;
-    unsigned char mesh[0x90u + 3u * 0x40u];
+    unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
 
     memset(parts, 0, sizeof(parts));
@@ -46,15 +46,22 @@ int main(void) {
     parts[0].size = sizeof(tiny);
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
-    put_le32(mesh + 0x90u, 0x40u);
+    /* First node has one DMA packet containing a single VIF vertex batch. */
+    put_le32(mesh + 0x90u, 0x100u);
     mesh[0x90u + 0x0au] = 1u;
-    put_le32(mesh + 0xd0u, 0x40u);
-    mesh[0xd0u + 4u] = 1u;
-    mesh[0xd0u + 0x0au] = 2u;
-    put_le32(mesh + 0x110u, 0x40u);
-    mesh[0x110u + 4u] = 1u;
-    mesh[0x110u + 6u] = 1u;
-    mesh[0x110u + 0x0au] = 3u;
+    put_le32(mesh + 0xf0u, 0x60000009u); /* DMA END, nine quadwords */
+    put_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
+    put_le32(mesh + 0xf8u + 5u * 4u, 0x00001234u);
+    put_le32(mesh + 0xf8u + 6u * 4u, 0x00000020u);
+    put_le32(mesh + 0xf8u + 13u * 4u, 1u); /* one vertex */
+    put_le32(mesh + 0xf8u + 34u * 4u, 0u); /* VIF batch terminator */
+    put_le32(mesh + 0x190u, 0x40u);
+    mesh[0x190u + 4u] = 1u;
+    mesh[0x190u + 0x0au] = 2u;
+    put_le32(mesh + 0x1d0u, 0x40u);
+    mesh[0x1d0u + 4u] = 1u;
+    mesh[0x1d0u + 6u] = 1u;
+    mesh[0x1d0u + 0x0au] = 3u;
     parts[2].bytes = mesh;
     parts[2].size = sizeof(mesh);
 
@@ -73,6 +80,10 @@ int main(void) {
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.records[2].parent == 0);
+    CHECK(model_info.batch_count == 1u);
+    CHECK(model_info.vertex_count == 1u);
+    CHECK(model_info.batches[0].record_index == 0u);
+    CHECK(model_info.batches[0].texture_key == 0x00101234u);
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     put_le32(mesh + 0x90u, 0x40u);
