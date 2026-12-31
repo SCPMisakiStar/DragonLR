@@ -37,7 +37,12 @@ typedef struct PortZwSkeletonInfo {
     PortZwSkeletonSegment segments[11];
 } PortZwSkeletonInfo;
 
-#define PORT_ZW_COMPOSE_BODY_ORIGIN 12
+#define PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE 12
+#define PORT_ZW_COMPOSE_BODY_ORIGIN 24
+#define PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE 25
+#define PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT 4u
+#define PORT_ZW_COMPOSE_SHADE_ORIGIN 29
+#define PORT_ZW_COMPOSE_ORIGIN_COUNT 30u
 #define PORT_ZW_COMPOSE_NO_ORIGIN (-1)
 
 typedef struct PortZwComposeDonor {
