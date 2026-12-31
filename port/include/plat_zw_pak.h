@@ -60,6 +60,8 @@ typedef struct PortZwModelPart {
 int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out);
 /* Inspects the model mesh record stream (normally PAK part 2), including hierarchy. */
 int PortZwModel_InspectMesh(const void *bytes, size_t size, PortZwModelInfo *out);
+/* Validates a Z Warriors PAK and inspects its native mesh payload (part 2). */
+int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size);
 
