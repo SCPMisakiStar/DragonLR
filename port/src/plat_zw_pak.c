@@ -27,7 +27,7 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
     size_t end = (size_t)record->offset + record->size;
     int dma_end = 0;
     size_t scan, vif_end_offset = SIZE_MAX, last_batch_end = 0u;
-    if (record->declared_vertex_count == 0u) return 1;
+    if (record->enabled == 0u) return 1;
     if (record->size <= 0x60u || cursor > end || end > size) return 0;
     for (scan = cursor; scan + 4u <= end; scan += 4u) {
         if (read_le32(bytes + scan) == PORT_ZW_MODEL_VIF_END) {
@@ -184,11 +184,10 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         record = &info->records[count];
         record->offset = offset; record->size = record_size; record->node = node;
         record->depth = (uint16_t)depth; record->pop = pop; record->terminal = terminal;
-        record->declared_vertex_count = read_le32(bytes + offset + 8u);
+        record->enabled = read_le16(bytes + offset + 8u);
         /* Native BtlObjBound treats +0x08 as enabled and reads center/extent at +0x40/+0x50.
            Empty hierarchy records may be 0x40 bytes, but an enabled mesh needs bounds and a VIF batch. */
-        if (record->declared_vertex_count > UINT16_MAX ||
-            (record_size < 0x60u && record->declared_vertex_count != 0u)) goto fail;
+        if (record_size < 0x60u && record->enabled != 0u) goto fail;
         {
             unsigned int axis;
             for (axis = 0; axis < 3u; ++axis) {
@@ -201,7 +200,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
                 }
                 if (!isfinite(record->pivot_a[axis]) || !isfinite(record->pivot_b[axis]) ||
                     !isfinite(record->pivot_delta[axis]) ||
-                    (record_size >= 0x60u && record->declared_vertex_count != 0u &&
+                    (record_size >= 0x60u && record->enabled != 0u &&
                      (!isfinite(record->bounds_center[axis]) ||
                       !isfinite(record->bounds_half_size[axis]) ||
                       record->bounds_half_size[axis] < 0.0f))) goto fail;
@@ -209,7 +208,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
             if (!isfinite(read_le_float(bytes + offset + 0x1cu)) ||
                 !isfinite(read_le_float(bytes + offset + 0x2cu)) ||
                 !isfinite(read_le_float(bytes + offset + 0x3cu))) goto fail;
-            if (record_size >= 0x60u && record->declared_vertex_count != 0u &&
+            if (record_size >= 0x60u && record->enabled != 0u &&
                 (!isfinite(read_le_float(bytes + offset + 0x4cu)) ||
                  !isfinite(read_le_float(bytes + offset + 0x5cu)) ||
                  read_le_float(bytes + offset + 0x5cu) < 0.0f)) goto fail;
@@ -224,7 +223,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         {
             uint32_t first_batch = info->batch_count;
             if (!inspect_record_batches(bytes, size, count, info)) goto fail;
-            if (record->declared_vertex_count != 0u && info->batch_count == first_batch) goto fail;
+            if (record->enabled != 0u && info->batch_count == first_batch) goto fail;
         }
         count++;
         if (terminal != 0u) {
