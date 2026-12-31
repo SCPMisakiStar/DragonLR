@@ -98,6 +98,7 @@ int main(void) {
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
     size_t companion_size;
+    size_t anim_bpe_size;
     void *pak = NULL;
     size_t pak_size = 0;
     uint32_t i;
