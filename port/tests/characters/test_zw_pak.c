@@ -214,7 +214,7 @@ int main(void) {
     CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
     put_le32(mesh + 0xf8u + 34u * 4u, 0u);
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
-    put_le32(mesh + 0xf8u + 35u * 4u, PORT_ZW_MODEL_VIF_END);
+    put_le32(mesh + 0xf8u + 34u * 4u, PORT_ZW_MODEL_VIF_END);
     put_le32(mesh + 0xf0u, 0x50000009u); /* no DMA END tag */
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     put_le32(mesh + 0xf0u, 0x60000009u);
