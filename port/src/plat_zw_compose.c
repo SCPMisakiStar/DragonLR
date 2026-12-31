@@ -1,6 +1,7 @@
 #include "plat_zw_compose.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_index,
@@ -747,4 +748,44 @@ int PortZwCompose_ChainPartForRecord(const PortZwModelInfo *model, uint32_t reco
         return PORT_ZW_SLOT_WAIST;
     }
     return PortZwCompose_SlotForNode((uint16_t)anchor);
+}
+
+
+int PortZwCompose_PackTextures(void *mesh_data, size_t mesh_size,
+                               const PortZwModelInfo *model,
+                               const PortZwTextureSource *sources, uint32_t source_count,
+                               PortZwTextureRemap *remap, const int16_t *batch_origins,
+                               void **out_texture_bytes, size_t *out_texture_size) {
+    PortZwTextureRemap updated;
+    unsigned char *mesh_copy;
+    void *texture_bytes = NULL;
+    size_t texture_size = 0u;
+
+    if (out_texture_bytes == NULL || out_texture_size == NULL) return 0;
+    *out_texture_bytes = NULL;
+    *out_texture_size = 0u;
+    if (mesh_data == NULL || mesh_size == 0u || model == NULL || remap == NULL ||
+        (model->batch_count != 0u && batch_origins == NULL)) return 0;
+
+    updated = *remap;
+    if (!PortZwTexture_BuildPacked(sources, source_count, &updated,
+                                   &texture_bytes, &texture_size)) return 0;
+    mesh_copy = (unsigned char *)malloc(mesh_size);
+    if (mesh_copy == NULL) {
+        free(texture_bytes);
+        return 0;
+    }
+    memcpy(mesh_copy, mesh_data, mesh_size);
+    if (!PortZwCompose_RemapBatchTextures(mesh_copy, mesh_size, model, &updated, batch_origins)) {
+        free(mesh_copy);
+        free(texture_bytes);
+        return 0;
+    }
+
+    memcpy(mesh_data, mesh_copy, mesh_size);
+    free(mesh_copy);
+    *remap = updated;
+    *out_texture_bytes = texture_bytes;
+    *out_texture_size = texture_size;
+    return 1;
 }
