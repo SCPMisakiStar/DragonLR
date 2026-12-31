@@ -25,13 +25,13 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
     const PortZwModelRecord *record = &info->records[record_index];
     size_t cursor = (size_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
     size_t end = (size_t)record->offset + record->size;
-    int dma_end = 0, vif_end = 0;
-    size_t scan;
+    int dma_end = 0;
+    size_t scan, vif_end_offset = SIZE_MAX, last_batch_end = 0u;
     if (record->declared_vertex_count == 0u) return 1;
     if (record->size <= 0x60u || cursor > end || end > size) return 0;
     for (scan = cursor; scan + 4u <= end; scan += 4u) {
         if (read_le32(bytes + scan) == PORT_ZW_MODEL_VIF_END) {
-            vif_end = 1;
+            vif_end_offset = scan;
             break;
         }
     }
@@ -54,6 +54,7 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             needed = 22u + (size_t)nv * 12u + 1u;
             if (needed > (size_t)(words - p) || info->batch_count >= PORT_ZW_MODEL_MAX_BATCHES ||
                 nv > UINT32_MAX - info->vertex_count) return 0;
+            last_batch_end = cursor + 8u + (size_t)(p + needed - 1u) * 4u;
             texture_key = read_texture_key(w + 1u);
             /* TEX0 for the shading ramp is stored in header words 8..9. */
             shading_ramp_key = read_le32(w + (1u + 8u) * 4u + 4u) >> 5;
@@ -75,7 +76,7 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             break;
         }
     }
-    return dma_end && vif_end;
+    return dma_end && vif_end_offset != SIZE_MAX && vif_end_offset >= last_batch_end;
 }
 
 static int inspect_seam_section(const unsigned char *bytes, size_t size,
