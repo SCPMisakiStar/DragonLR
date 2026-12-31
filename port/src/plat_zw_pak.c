@@ -1792,21 +1792,6 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
 }
 
 
-static int zw_effects_append_entry(const void *donor_bytes, size_t donor_size,
-                                   uint32_t source_index,
-                                   const PortPakInfo *base_info,
-                                   PortPakEntryInfo *destination,
-                                   PortPakEntryInfo *source) {
-    PortPakInfo donor_info;
-    if (donor_bytes == NULL || donor_size == 0u || base_info == NULL ||
-        destination == NULL || source == NULL ||
-        !PortZwPak_InspectEffectsFile(donor_bytes, donor_size, &donor_info) ||
-        donor_info.entry_count == 0u ||
-        !PortPak_GetEntry(donor_bytes, donor_size, &donor_info, source_index, source) ||
-        source->offset > donor_size || source->size > donor_size - source->offset) return 0;
-    (void)base_info;
-    return 1;
-}
 
 int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
                                   const PortZwEffectsWarriorSpec *spec,
@@ -1837,6 +1822,7 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
             if (spec->skill_fx_sizes[j] != 0u) return 0;
             continue;
         }
+        if (spec->skill_fx_from[j] > 1u) return 0;
         donor_data[j] = (const unsigned char *)spec->skill_fx_paks[j];
         donor_size[j] = spec->skill_fx_sizes[j];
         donor_index[j] = spec->skill_fx_from[j];
@@ -1864,16 +1850,14 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     for (i = 0u; i < 5u && i < base_info.entry_count; ++i) {
         PortPakEntryInfo source;
         PortPakInfo donor_info;
-        uint32_t source_index;
         if (donor_data[i] == NULL) continue;
-        if (!PortZwPak_InspectEffectsFile(donor_data[i], donor_size[i], &donor_info) ||
+        if (!PortPak_InspectMemory(donor_data[i], donor_size[i], &donor_info) ||
+            donor_info.entry_count < (i < 2u ? 2u : 5u) ||
             donor_info.entry_count <= donor_index[i] ||
             !PortPak_GetEntry(donor_data[i], donor_size[i], &donor_info,
                               donor_index[i], &source) ||
             source.offset > donor_size[i] || source.size > donor_size[i] - source.offset)
             return 0;
-        source_index = donor_index[i];
-        (void)source_index;
         entry_data[i] = source.size != 0u ? donor_data[i] + source.offset : NULL;
         entry_size[i] = source.size;
     }
