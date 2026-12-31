@@ -39,7 +39,7 @@ int main(void) {
     unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
-    unsigned char texture_table[0x160] = {0};
+    unsigned char texture_table[0x1c0] = {0};
     unsigned char chain_table[PORT_ZW_CHAIN_PARAM_SIZE] = {0};
     uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
@@ -64,7 +64,7 @@ int main(void) {
     put_le32(texture_table + 0x20u, 0x28u);
     put_le32(texture_table + 0x24u, 0x48u);
     put_le32(texture_table + 0x28u, 0x80u);
-    put_le32(texture_table + 0x2cu, 0x40u);
+    put_le32(texture_table + 0x2cu, 0xa0u);
     put_le32(texture_table + 0x40u, 0x1234u);
     put_le32(texture_table + 0x44u, 1u);
     put_le32(texture_table + 0x80u, 0x55u);
@@ -93,6 +93,9 @@ int main(void) {
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
+    mesh[0x4eu] = 0u; /* first texture in the model's material range */
+    mesh[0x4fu] = 2u; /* two texture entries belong to material slots */
+    mesh[0x54u] = 1u; /* texture index 1 is exempt from CLUT alpha patching */
     /* First node has one DMA packet containing a single VIF vertex batch. */
     put_le32(mesh + 0x90u, 0x100u);
     put_le32(mesh + 0x98u, 1u);
@@ -147,6 +150,23 @@ int main(void) {
     CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(PortZwPak_InspectChainPart(pak, pak_size, &chain_info));
+    CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+    {
+        PortPakEntryInfo model_part, texture_part;
+        unsigned char *pak_bytes = (unsigned char *)pak;
+        CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_MESH_PART, &model_part));
+        CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_TEXTURE_PART, &texture_part));
+        pak_bytes[model_part.offset + 0x4fu] = 3u;
+        CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        pak_bytes[model_part.offset + 0x4fu] = 2u;
+        pak_bytes[model_part.offset + 0x54u] = 0u; /* no skipped entry: entry 1 lacks a CLUT */
+        CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        pak_bytes[model_part.offset + 0x54u] = 1u;
+        pak_bytes[texture_part.offset + 0x4cu] = 0x10u; /* alpha slot 16 would overrun the native 16-byte table */
+        CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        pak_bytes[texture_part.offset + 0x4cu] = 0u;
+        CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+    }
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
     CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
     chain_table[1] = 0xa2u; /* node IDs outside the 162-node model domain are invalid */
