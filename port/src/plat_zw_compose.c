@@ -420,6 +420,11 @@ static uint32_t compose_read_le32(const unsigned char *p) {
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+static void compose_write_le16(unsigned char *p, uint16_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+}
+
 static void compose_write_le32(unsigned char *p, uint32_t value) {
     p[0] = (unsigned char)value;
     p[1] = (unsigned char)(value >> 8);
