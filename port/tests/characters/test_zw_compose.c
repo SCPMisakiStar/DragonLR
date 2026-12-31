@@ -155,6 +155,8 @@ int main(void) {
     memset(donors, 0, sizeof(donors));
     donors[PORT_ZW_SLOT_HAIR].selected = 1;
     donors[PORT_ZW_SLOT_HAIR].model = &donor;
+    donors[PORT_ZW_SLOT_CHEST].selected = 1;
+    donors[PORT_ZW_SLOT_CHEST].empty = 1;
     CHECK(PortZwCompose_BuildRecordPlan(&body, donors, &record_plan));
     CHECK(record_plan.record_count == 5u);
     CHECK(record_plan.entries[0].node == 16u && record_plan.entries[1].node == 46u);
@@ -163,12 +165,16 @@ int main(void) {
     CHECK(record_plan.entries[2].header_origin == PORT_ZW_SLOT_HAIR);
     CHECK(record_plan.entries[2].geometry_origin == PORT_ZW_SLOT_HAIR);
     CHECK(record_plan.entries[2].parent_plan_index == 1);
+    CHECK(record_plan.entries[2].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
     CHECK((record_plan.entries[2].flags & (PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_HAS_MESH)) ==
           (PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_HAS_MESH));
     CHECK(record_plan.entries[3].node == 80u);
     CHECK(record_plan.entries[3].header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
     CHECK(record_plan.entries[3].parent_plan_index == 0);
     CHECK(record_plan.entries[4].node == 17u);
+    CHECK(record_plan.entries[4].geometry_origin == PORT_ZW_SLOT_CHEST);
+    CHECK(record_plan.entries[4].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
+    CHECK((record_plan.entries[4].flags & PORT_ZW_PLAN_HAS_MESH) == 0u);
 
     memset(&model, 0, sizeof(model));
     model.record_count = 14;
