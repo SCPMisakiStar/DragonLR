@@ -7,6 +7,9 @@
 
 #define PORT_ZW_MODEL_PART_COUNT 252u
 #define PORT_ZW_MODEL_PART_ALIGNMENT 0x40u
+#define PORT_ZW_MODEL_MESH_PART 2u
+#define PORT_ZW_MODEL_TEXTURE_PART 11u
+#define PORT_ZW_MODEL_CHAIN_PART 22u
 #define PORT_ZW_MODEL_METADATA_PART 25u
 #define PORT_ZW_METADATA_MAX_RANGES 32u
 #define PORT_ZW_METADATA_HEADER_SIZE 16u
@@ -16,6 +19,9 @@
 #define PORT_ZW_TEXTURE_MAX_ENTRIES 128u
 #define PORT_ZW_TEXTURE_ENTRY_SIZE 0x40u
 #define PORT_ZW_TEXTURE_DATA_BASE 0x60u
+#define PORT_ZW_CHAIN_PARAM_SIZE 0x350u
+#define PORT_ZW_CHAIN_A_SLOTS 16u
+#define PORT_ZW_CHAIN_B_SLOTS 8u
 #define PORT_ZW_MODEL_VIF_BATCH 0x6c058000u
 #define PORT_ZW_MODEL_VERTEX_WORDS 12u
 #define PORT_ZW_MODEL_VERTEX_STRIDE 48u
@@ -112,6 +118,13 @@ typedef struct PortZwTextureInfo {
     PortZwTextureEntry entries[PORT_ZW_TEXTURE_MAX_ENTRIES];
 } PortZwTextureInfo;
 
+typedef struct PortZwChainInfo {
+    uint8_t node_a[PORT_ZW_CHAIN_A_SLOTS];
+    uint8_t node_b[PORT_ZW_CHAIN_B_SLOTS];
+    uint32_t active_a;
+    uint32_t active_b;
+} PortZwChainInfo;
+
 typedef struct PortZwModelPart {
     const void *bytes;
     uint32_t size;
@@ -134,6 +147,9 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Reads the texture table from part 11 of a validated Z Warriors model PAK. */
 int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureInfo *out);
+/* Validates the native BObjChainParam table (part 22), including node IDs and finite float arrays. */
+int PortZwChain_Inspect(const void *bytes, size_t size, PortZwChainInfo *out);
+int PortZwPak_InspectChainPart(const void *bytes, size_t size, PortZwChainInfo *out);
 /* Resolves a batch picture key (TBP | CBP<<16) to a texture-table index. */
 int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index);
 /* Resolves the shading-ramp block key to a texture-table entry index. */
