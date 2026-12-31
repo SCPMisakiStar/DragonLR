@@ -163,7 +163,8 @@ int main(void) {
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
 
     /* Compose two Blast 1 effects and one technique effect into the base effects PAK. */
-    base_effects_size = make_empty_pak(base_effects, sizeof(base_effects), 6u);
+    base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 6u,
+                                               5u, tiny, sizeof(tiny));
     skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
                                                1u, tiny, sizeof(tiny));
     tech_effects_size = make_pak_with_entry_at(tech_effects, sizeof(tech_effects), 5u,
@@ -200,6 +201,20 @@ int main(void) {
     CHECK(memcmp(tech_effects + source_anim_entry.offset,
                  (const unsigned char *)composed_effects + output_anim_entry.offset,
                  source_anim_entry.size) == 0);
+    CHECK(PortPak_InspectMemory(base_effects, base_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(base_effects, base_effects_size, &composed_anim_info,
+                           5u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           5u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(base_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    effects_spec.skill_fx_from[0] = 2u;
+    CHECK(!PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
+                                         &pak, &pak_size, &companion_info));
+    CHECK(pak == NULL && pak_size == 0u);
     free(composed_effects);
     composed_effects = NULL;
     composed_effects_size = 0u;
