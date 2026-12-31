@@ -492,6 +492,25 @@ int main(void) {
         CHECK(packed_texture == NULL && packed_texture_size == 0u);
         CHECK(memcmp(mesh_snapshot, mesh, sizeof(mesh)) == 0);
         CHECK(remap.pictures[0].destination_key == 0u && remap.ramps[0].destination_key == 0u);
+
+        {
+            unsigned char model_header[0x90u] = {0};
+            unsigned char header_snapshot[sizeof(model_header)];
+            PortZwTextureRemap header_remap = remap;
+            write_le32(model_header, 0x6c646d70u);
+            CHECK(PortZwCompose_ApplyTextureHeader(model_header, sizeof(model_header), &header_remap));
+            CHECK(model_header[0x4cu] == 0u && model_header[0x4eu] == 0u);
+            CHECK(model_header[0x4fu] == 1u && model_header[0x50u] == 1u);
+            CHECK(model_header[0x51u] == 1u && model_header[0x54u] == 0u);
+            memcpy(header_snapshot, model_header, sizeof(header_snapshot));
+            header_remap.has_face = 1u;
+            header_remap.face_output_index = 1u;
+            CHECK(!PortZwCompose_ApplyTextureHeader(model_header, sizeof(model_header), &header_remap));
+            CHECK(memcmp(header_snapshot, model_header, sizeof(header_snapshot)) == 0);
+            header_remap.face_output_index = 0u;
+            CHECK(PortZwCompose_ApplyTextureHeader(model_header, sizeof(model_header), &header_remap));
+            CHECK(model_header[0x4cu] == 0u);
+        }
     }
 
     return 0;
