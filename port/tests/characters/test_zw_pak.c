@@ -113,6 +113,7 @@ int main(void) {
     PortZwAnimPakInfo anim_pak_info;
     unsigned char companion[0x1000];
     unsigned char move_companion[0x1000];
+    unsigned char skill_companion[0x1000];
     unsigned char anim_raw[0x200];
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
@@ -230,6 +231,13 @@ int main(void) {
                                PORT_ZW_ANIM_MIN_PART_COUNT, 0x0eu,
                                anim_bpe, anim_bpe_size);
     CHECK(warrior_anim_spec.category_sizes[PORT_ZW_ANIM_MOVE] != 0u);
+    warrior_anim_spec.skill_paks[0] = skill_companion;
+    warrior_anim_spec.skill_sizes[0] =
+        make_pak_with_entry_at(skill_companion, sizeof(skill_companion),
+                               PORT_ZW_ANIM_MIN_PART_COUNT, 0x104u,
+                               anim_bpe, anim_bpe_size);
+    warrior_anim_spec.skill_from[0] = 1u;
+    CHECK(warrior_anim_spec.skill_sizes[0] != 0u);
     CHECK(PortZwAnim_BuildWarriorPak(companion, companion_size, &warrior_anim_spec,
                                      anim_scratch, sizeof(anim_scratch),
                                      &composed_anim, &composed_anim_size, &anim_pak_info));
@@ -245,6 +253,17 @@ int main(void) {
                            &composed_anim_info, 0x0eu, &output_anim_entry));
     CHECK(source_anim_entry.size == output_anim_entry.size);
     CHECK(memcmp(move_companion + source_anim_entry.offset,
+                 (const unsigned char *)composed_anim + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    CHECK(PortPak_InspectMemory(skill_companion,
+                                warrior_anim_spec.skill_sizes[0], &composed_anim_info));
+    CHECK(PortPak_GetEntry(skill_companion, warrior_anim_spec.skill_sizes[0],
+                           &composed_anim_info, 0x104u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_anim, composed_anim_size,
+                           &composed_anim_info, 0x103u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(skill_companion + source_anim_entry.offset,
                  (const unsigned char *)composed_anim + output_anim_entry.offset,
                  source_anim_entry.size) == 0);
     free(composed_anim);
