@@ -188,3 +188,14 @@ The seam port should therefore be a separate transactional stage after the final
 5. disable the section atomically if no valid triangles remain or any required texture mapping is missing.
 
 The source composer also has an optional skirt/patch-holes feature that imports neighboring donor triangles around an opened part boundary. This is distinct from the native seam section: skirts are added as ordinary VIF strips to the composed record, while seam triangles weld retained body nodes. They should remain separate features in the port.
+
+
+## 14. Texture selection fallbacks and packer parity gap
+
+The original source's picture resolver is intentionally more permissive than an exact TEX0-key lookup. It first reuses an already-kept picture from the same source file; if the requested (TBP, CBP) pair is absent, it tries the source picture at the same TBP with that picture's actual palette, then tries the source picture using the requested CBP with that picture's actual TBP. This supports strips whose geometry was retained while their source texture table differs from the current donor's table. It still fails if neither the pixel block nor the palette block can be resolved.
+
+The original ramp resolver first reuses an identical unmodified ramp from the same source, then searches the source ramp table. If no additional ramp slot or ramp VRAM budget remains, it may reuse the closest existing unmodified ramp by comparing all 256 RGBA entries; if there is no candidate, it falls back to the first already-kept ramp rather than emitting an invalid address. Hand-tinted/generated ramps are excluded from that cross-origin similarity match.
+
+Fusion's current PortZwTexture_BuildPacked resolves every requested picture/ramp by exact source origin and exact block key. It correctly rejects missing entries, duplicate mappings, invalid ranges, and block-budget overflow, and its output updates are transactional. It does not yet implement the original same-TBP/same-CBP picture fallback, ramp similarity fallback, same-file origin coalescing, or the source's special texture selection used by skirt triangles. Those fallbacks must be added as explicit resolution policies, not silently applied to every batch: ordinary donor VIF batches should continue to resolve against their actual geometry origin, while generated skirt/seam data can request the source-compatible fallback behavior.
+
+The original packer also tracks face texture placement, fade texture inclusion, glow metadata, texture ownership by slot, and per-slot/per-layer ramp selection. Fusion currently preserves the fixed face address and fade inclusion and packs the selected raw picture/ramp payloads, but it does not yet reproduce the complete paint/alpha/glow metadata union or all body-only trailing texture entries. This remains a prerequisite for visual parity, even after primary geometry and basic TEX0 remapping work.
