@@ -457,6 +457,44 @@ int PortZwPak_InspectEffectsFile(const void *data, size_t size, PortPakInfo *out
                                   PORT_ZW_EFFECT_MAX_PART_COUNT, PORT_ZW_EFFECT_MAX_FILE_SIZE, out);
 }
 
+static int model_has_node(const PortZwModelInfo *model, uint8_t node) {
+    uint32_t i;
+    for (i = 0; i < model->record_count; ++i) {
+        if (model->records[i].node == node) return 1;
+    }
+    return 0;
+}
+
+int PortZwPak_ValidateNativeModel(const void *data, size_t size,
+                                  PortZwModelInfo *model, PortZwTextureInfo *textures,
+                                  PortZwChainInfo *chains) {
+    uint32_t i;
+    if (model == NULL || textures == NULL || chains == NULL) return 0;
+    memset(model, 0, sizeof(*model));
+    memset(textures, 0, sizeof(*textures));
+    memset(chains, 0, sizeof(*chains));
+    if (!PortZwPak_InspectMeshPart(data, size, model) ||
+        !PortZwPak_InspectTexturePart(data, size, textures) ||
+        !PortZwPak_InspectChainPart(data, size, chains) ||
+        !PortZwPak_ValidateNativeTextureBinding(data, size)) return 0;
+
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        uint32_t resolved;
+        if (batch->texture_key != 0u &&
+            !PortZwTexture_FindPicture(textures, batch->texture_key, &resolved)) return 0;
+        if (batch->shading_ramp_key != 0u &&
+            !PortZwTexture_FindRamp(textures, batch->shading_ramp_key, &resolved)) return 0;
+    }
+    for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
+        if (chains->node_a[i] >= 0x47u && !model_has_node(model, chains->node_a[i])) return 0;
+    }
+    for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
+        if (chains->node_b[i] >= 0x47u && !model_has_node(model, chains->node_b[i])) return 0;
+    }
+    return 1;
+}
+
 int PortZwPak_ValidateNativeTextureBinding(const void *data, size_t size) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwPakInfo pak;
