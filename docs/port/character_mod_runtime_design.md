@@ -304,3 +304,19 @@ The installed-fighter selection path now writes the package's validated `base_ch
 A second lifecycle defect was fixed. `CharSel_Term` previously cleared both package bindings unconditionally, but `BattleSetup_Finish` only schedules the battle setup; the initial resource requests happen afterward. Successful selection now retains its two per-side bindings through the menu-to-battle transition. A cancelled selection explicitly clears them, and `BtlObj_Term` clears both bindings when the battle object/resource subsystem is torn down. A new character-select initialization also clears stale state defensively.
 
 These changes repair the identity and lifetime hand-off, but they do not enable custom combat. The stage-confirm safety gate remains active until Android runtime validation proves the native model object can be created, updated, drawn, rebound, transformed and destroyed with the composed resources. The battle loader's staging hooks still fall back to the stock resources if package validation fails. No native tests, Android build, or in-game test has been run.
+
+
+## Fusion update — resource-slot identity and staging guards
+
+The battle staging adapter now also checks the stock resource IDs in the destination slot before copying a package. The model file ID must resolve to the requested base character (including its model variant), and the two companion IDs must be exactly that base character's animation/effects pair. This prevents a valid package binding from being applied to a stale or unrelated slot during a reload.
+
+The runtime staging test now also covers a destination that is one byte smaller than the 2048-byte sector transfer requirement and scratch storage that aliases an engine destination. Both must fail before any destination is modified. The positive staging test uses controlled validator stubs; the actual native PAK parser tests remain separate.
+
+The fixed buffer capacities were cross-checked against `BtlRes_Init`:
+- model: `0xCE000`;
+- animation companion A: `0x160800`;
+- animation/effects companion B: `0xCE800`.
+
+The battle bridge passes those exact capacities to the staging API. The runtime loader's package-role limits use the same values and account for 2048-byte sector rounding. These checks reduce the risk of overflowing the preallocated fighter slots, but they do not establish renderer compatibility.
+
+The model lifecycle remains the unresolved boundary. `BtlObj_Setup` calls `BtlObjMdl_Destroy`, then `BtlObjMdl_Create`, then initializes chain state; the actual implementations of those model create/destroy routines are not present in the source files available in this repository snapshot. Until that engine boundary can be inspected or exercised on Android, custom battle entry remains gated. No tests or APK build have been run.
