@@ -534,7 +534,7 @@ int PortZwCompose_ShouldKeepBodyChain(const PortZwModelInfo *body, uint32_t reco
 }
 
 int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t record_index,
-                                          int donor_slot, int tail_layer,
+                                          int donor_slot, int layer_origin, int tail_layer,
                                           const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]) {
     int chain_slot, chain_part;
 
@@ -544,6 +544,8 @@ int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t
     chain_slot = PortZwCompose_ChainSlotForRecord(donor, record_index);
     chain_part = PortZwCompose_ChainPartForRecord(donor, record_index);
     if (chain_slot < 0) return 0;
+    if (layer_origin && donor_slot != PORT_ZW_SLOT_HAIR && donor_slot != PORT_ZW_SLOT_EXTRAS) return 0;
+    if (tail_layer && !layer_origin) return 0;
 
     if (tail_layer) {
         return chain_slot == PORT_ZW_SLOT_EXTRAS &&
