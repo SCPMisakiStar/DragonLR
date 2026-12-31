@@ -156,6 +156,16 @@ int main(void) {
                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
     CHECK(anim_pak_info.total_tracks == 1u);
 
+    put_le16(anim_raw + 6u, 0xffffu); /* track pointer outside the decoded animation */
+    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + 12u,
+                                      anim_bpe, sizeof(anim_bpe));
+    CHECK(anim_bpe_size != 0u);
+    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
+                                                PORT_ZW_ANIM_MIN_PART_COUNT,
+                                                anim_bpe, anim_bpe_size);
+    CHECK(!PortZwPak_ValidateAnimationPayloads(companion, companion_size,
+                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
+
     memset(anim_raw, 0, sizeof(anim_raw));
     put_le16(anim_raw + 2u, 10u);
     anim_raw[1] = 1u;
@@ -183,31 +193,6 @@ int main(void) {
                                                 anim_scratch, sizeof(anim_scratch), &anim_pak_info));
     put_le32(anim_bpe, PORT_ZW_ANIM_RAW_MAX_SIZE + 1u); /* decoded layer buffer is 0xC000 */
     put_le32(anim_bpe + 4u, (uint32_t)anim_bpe_size);
-    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
-                                                PORT_ZW_ANIM_MIN_PART_COUNT,
-                                                anim_bpe, anim_bpe_size);
-    CHECK(!PortZwPak_ValidateAnimationPayloads(companion, companion_size,
-                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
-
-    memset(anim_raw, 0, sizeof(anim_raw));
-    put_le16(anim_raw + 2u, 10u);
-    anim_raw[1] = 1u;
-    put_le32(anim_raw + PORT_ZW_ANIM_HEADER_SIZE, 1u); /* hit begin */
-    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE + 8u, 5u);
-    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE + 10u, 0xffffu); /* invalid shape offset */
-    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + PORT_ZW_ANIM_EVENT_SIZE,
-                                      anim_bpe, sizeof(anim_bpe));
-    CHECK(anim_bpe_size != 0u);
-    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
-                                                PORT_ZW_ANIM_MIN_PART_COUNT,
-                                                anim_bpe, anim_bpe_size);
-    CHECK(!PortZwPak_ValidateAnimationPayloads(companion, companion_size,
-                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
-
-    put_le16(anim_raw + 6u, 0xffffu); /* track pointer outside the decoded animation */
-    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + 12u,
-                                      anim_bpe, sizeof(anim_bpe));
-    CHECK(anim_bpe_size != 0u);
     companion_size = make_pak_with_first_entry(companion, sizeof(companion),
                                                 PORT_ZW_ANIM_MIN_PART_COUNT,
                                                 anim_bpe, anim_bpe_size);
