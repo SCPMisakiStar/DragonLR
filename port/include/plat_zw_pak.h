@@ -66,7 +66,7 @@ typedef struct PortZwModelRecord {
     uint16_t depth;
     uint16_t pop;
     uint16_t terminal;
-    uint32_t declared_vertex_count;
+    uint16_t enabled;
     float pivot_a[3];
     float pivot_b[3];
     float pivot_delta[3];
