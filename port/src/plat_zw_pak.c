@@ -2202,6 +2202,12 @@ static int8_t zw_lab_s8(int value) {
     return (int8_t)(value < -128 ? -128 : value > 127 ? 127 : value);
 }
 
+static const uint16_t zw_lab_like_rows[][3] = {
+    {0x000u, 4u, 1u}, {0x00Cu, 4u, 1u}, {0x13Bu, 1u, 1u},
+    {0x141u, 1u, 1u}, {0x144u, 1u, 1u}, {0x147u, 1u, 1u},
+    {0x14Au, 1u, 1u}, {0x150u, 1u, 1u}, {0x153u, 1u, 2u}
+};
+
 int PortZwLab_Apply(const void *super_bytes, size_t super_size,
                     const void *skill_bytes, size_t skill_size,
                     const PortZwLabSpec *spec,
@@ -2223,7 +2229,12 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
     for (t = 0; t < 5; ++t) {
         int field;
         if ((spec->set[t] & ~allowed_mask) != 0u) return 0;
-        if (t >= 2 && (spec->set[t] & (1u << ZW_LAB_LIKE)) != 0u) return 0;
+        if (t >= 2 && (spec->set[t] & (1u << ZW_LAB_LIKE)) != 0u) {
+            int column = t - 2;
+            if (spec->like_super[column] == NULL ||
+                spec->like_super_size[column] < 0x244u ||
+                spec->like_column[column] >= 3u) return 0;
+        }
         for (field = 0; field < 15; ++field) {
             if ((spec->set[t] & (1u << field)) != 0u &&
                 field != ZW_LAB_HEAL && field != ZW_LAB_KI &&
@@ -2247,6 +2258,23 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
         unsigned char *sup = super_copy;
         float old_float, now_float;
         if (flags == 0u) continue;
+
+        if ((flags & (1u << ZW_LAB_LIKE)) != 0u) {
+            const unsigned char *donor = (const unsigned char *)spec->like_super[column];
+            size_t row;
+            for (row = 0u; row < sizeof(zw_lab_like_rows) / sizeof(zw_lab_like_rows[0]); ++row) {
+                uint32_t offset = zw_lab_like_rows[row][0];
+                uint32_t width = zw_lab_like_rows[row][1];
+                uint32_t count = zw_lab_like_rows[row][2];
+                uint32_t k;
+                for (k = 0u; k < count; ++k) {
+                    size_t dst_offset = (size_t)offset + ((size_t)k * 3u + (size_t)column) * width;
+                    size_t src_offset = (size_t)offset +
+                        ((size_t)k * 3u + spec->like_column[column]) * width;
+                    memcpy(sup + dst_offset, donor + src_offset, width);
+                }
+            }
+        }
 
         if ((flags & (1u << ZW_LAB_DAMAGE)) != 0u) {
             int32_t old_damage = zw_lab_read_i32(sup + 0x184u + (size_t)column * 4u);
