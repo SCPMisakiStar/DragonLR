@@ -67,3 +67,13 @@ Thus, the native design can represent chain node IDs in the larger node-pointer 
 5. safely leave excess/unconfigured chains static or omit them, rather than writing past the native parameter arrays.
 
 The source composer and `warrior_chain_params` are useful references for this mapping; their PC-side file and memory access code is not directly reusable on Android.
+
+### Native PAK entry numbering is one-based at the binder boundary
+
+The Z Warriors composer numbers PAK parts from zero, while `BtlObj_BindTables` calls `BObjFile_GetEntry` with one-based entry numbers. The correspondence is corroborated by the exact native/source part identities:
+- Z Warriors mesh part 2 is requested by native entry 3 (`mdl->unk00`);
+- texture part 11 is requested by native entry 0x0C (`mdl->unk04`);
+- chain-parameter part 22 is requested by native entry 0x17 (`mdl->chain`);
+- model parameter part 17 is requested by native entry 0x12 (`mdl->unk904`).
+
+This +1 distinction is essential when auditing binder requirements. Do not renumber the 252 zero-based PAK parts to match the one-based `BObjFile_GetEntry` argument; preserve the file's original part indices and apply the one-based conversion only at the binder API boundary.
