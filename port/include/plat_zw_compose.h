@@ -184,6 +184,19 @@ int PortZwCompose_BuildMeshStream(
 
 
 /* Complete the structural mesh stage: emit the plan, parse the native stream, then fit donor geometry. */
+/* Full native creator pipeline: compose the mesh, pack/remap textures, rebuild
+   chain parameters, and emit a validated model PAK. The remap is committed only on success.
+   All source arrays are indexed by the same origin IDs used by the record plan. */
+int PortZwCompose_BuildNativeModel(
+    const void *body_pak, size_t body_pak_size,
+    const PortZwComposeModelSource model_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwTextureSource texture_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwChainSource chain_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    uint32_t source_count, uint32_t body_origin,
+    const PortZwComposeRecordPlan *plan,
+    PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size);
+
 int PortZwCompose_BuildModelMeshFiltered(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan,
