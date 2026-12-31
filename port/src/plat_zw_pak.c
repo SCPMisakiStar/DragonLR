@@ -2315,3 +2315,248 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
     *out_skill_size = skill_size;
     return 1;
 }
+
+
+typedef struct PortZwTint {
+    float h, s, v, own;
+} PortZwTint;
+
+typedef struct PortZwHueSum {
+    float x, y;
+} PortZwHueSum;
+
+static void zw_tint_hsv(float r, float g, float b, float *h, float *sat, float *val) {
+    float mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    float mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    *val = mx;
+    *sat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
+    *h = 0.0f;
+    if (mx > mn) {
+        *h = mx == r ? fmodf((g - b) / (mx - mn) + 6.0f, 6.0f)
+                     : mx == g ? (b - r) / (mx - mn) + 2.0f
+                               : (r - g) / (mx - mn) + 4.0f;
+    }
+}
+
+static void zw_tint_turn(const PortZwTint *t, float *rgb) {
+    float h, sat, val, chroma, x, out[3], d;
+    int sector, k, inverse = 0;
+    zw_tint_hsv(rgb[0], rgb[1], rgb[2], &h, &sat, &val);
+    if (sat < 0.12f || val < 0.04f) return;
+    if (t->own >= 0.0f) {
+        d = fabsf(h - t->own);
+        d = d > 3.0f ? 6.0f - d : d;
+        inverse = d > 2.0f;
+    }
+    if (inverse) {
+        for (k = 0; k < 3; ++k) rgb[k] = 1.0f - rgb[k];
+        zw_tint_hsv(rgb[0], rgb[1], rgb[2], &h, &sat, &val);
+    }
+    sat *= t->s < 0.5f ? t->s / 0.5f : 1.0f;
+    val *= t->v < 0.5f ? t->v / 0.5f : 1.0f;
+    chroma = val * sat;
+    sector = (int)t->h % 6;
+    x = chroma * (1.0f - fabsf(fmodf(t->h, 2.0f) - 1.0f));
+    out[0] = sector == 0 || sector == 5 ? chroma : sector == 1 || sector == 4 ? x : 0.0f;
+    out[1] = sector == 1 || sector == 2 ? chroma : sector == 0 || sector == 3 ? x : 0.0f;
+    out[2] = sector == 3 || sector == 4 ? chroma : sector == 2 || sector == 5 ? x : 0.0f;
+    for (k = 0; k < 3; ++k) {
+        rgb[k] = out[k] + (val - chroma);
+        if (inverse) rgb[k] = 1.0f - rgb[k];
+    }
+}
+
+static void zw_tint_sum_colour(PortZwHueSum *sum, const float *rgb) {
+    float h, sat, val;
+    zw_tint_hsv(rgb[0], rgb[1], rgb[2], &h, &sat, &val);
+    if (sat >= 0.3f && val >= 0.2f) {
+        sum->x += sat * val * cosf(h * 1.0471976f);
+        sum->y += sat * val * sinf(h * 1.0471976f);
+    }
+}
+
+static int zw_tint_process_entry(unsigned char *entry, size_t entry_size,
+                                 const PortZwTint *tint, PortZwHueSum *sum,
+                                 int collect_only) {
+    uint32_t texture_count, entry_offset, e;
+    if (entry_size == 0u) return 1;
+    if (entry_size < 8u) return 1;
+    texture_count = read_le32(entry);
+    entry_offset = read_le32(entry + 4u);
+    if (texture_count == 0u || texture_count > 4096u ||
+        (size_t)4u + ((size_t)texture_count + 1u) * 4u > entry_size) return 1;
+
+    for (e = 0u; e < texture_count; ++e) {
+        uint32_t a = read_le32(entry + 4u + (size_t)e * 4u);
+        uint32_t b = read_le32(entry + 8u + (size_t)e * 4u);
+        unsigned char *x;
+        size_t bytes, k, q;
+        if (b <= a || b > entry_size || (a & 3u) != 0u) continue;
+        x = entry + a;
+        bytes = (size_t)b - a;
+        if (bytes == 192u || bytes == 320u) {
+            size_t floats = bytes / 4u;
+            int valid = 1, any = 0;
+            for (q = 0; q < floats; ++q) {
+                float f = read_le_float(x + q * 4u);
+                if (!isfinite(f) || !(f == 0.0f || (f >= 1.0f && f <= 255.5f))) {
+                    valid = 0;
+                    break;
+                }
+                any |= f != 0.0f;
+            }
+            if (valid && any) {
+                for (k = 0; k < bytes / 16u; ++k) {
+                    float rgb[3];
+                    for (q = 0; q < 3; ++q)
+                        rgb[q] = read_le_float(x + (k * 4u + q) * 4u) / 255.0f;
+                    if (collect_only) zw_tint_sum_colour(sum, rgb);
+                    else {
+                        zw_tint_turn(tint, rgb);
+                        for (q = 0; q < 3; ++q) {
+                            float f = rgb[q] * 255.0f;
+                            if (f > 0.0f && f < 1.0f) f = 1.0f;
+                            write_le32(x + (k * 4u + q) * 4u,
+                                       (uint32_t)0); /* overwritten below as IEEE float */
+                            memcpy(x + (k * 4u + q) * 4u, &f, sizeof(f));
+                        }
+                    }
+                }
+            }
+        } else if (bytes >= 0x20u && memcmp(x, "V000", 4u) == 0) {
+            uint32_t at = read_le32(x + 8u);
+            for (; at >= 0x20u && (size_t)at + 64u <= bytes; at += 64u) {
+                float w[3], rgb[3];
+                for (q = 0; q < 3; ++q) w[q] = read_le_float(x + at + 0x0Cu + q * 0x10u);
+                if (w[0] != 1.0f || w[1] != 1.0f || w[2] != 1.0f) continue;
+                for (q = 0; q < 3; ++q) rgb[q] = (float)x[at + 0x30u + q] / 255.0f;
+                if (collect_only) zw_tint_sum_colour(sum, rgb);
+                else {
+                    zw_tint_turn(tint, rgb);
+                    for (q = 0; q < 3; ++q) x[at + 0x30u + q] = (uint8_t)(rgb[q] * 255.0f + 0.5f);
+                }
+            }
+        } else if (bytes >= 0x60u) {
+            uint32_t tc = read_le32(x);
+            uint32_t eo = read_le32(x + 4u);
+            uint32_t t;
+            if (tc == 0u || tc > 64u || eo != 8u || 0x20u + (size_t)tc * 0x40u > bytes)
+                continue;
+            for (t = 0u; t < tc; ++t) {
+                uint32_t pix = read_le32(x + 0x20u + (size_t)t * 0x40u);
+                uint32_t clut = read_le32(x + 0x24u + (size_t)t * 0x40u);
+                uint32_t pix_size = read_le32(x + 0x28u + (size_t)t * 0x40u);
+                uint32_t clut_size = read_le32(x + 0x2Cu + (size_t)t * 0x40u);
+                uint32_t colours, n;
+                if ((size_t)pix * 4u + pix_size > bytes ||
+                    (size_t)clut * 4u + clut_size > bytes || clut_size < 0x60u + 64u)
+                    continue;
+                colours = clut_size >= 0x60u + 1024u ? 256u : 16u;
+                for (n = 0u; n < colours; ++n) {
+                    unsigned char *c = x + (size_t)clut * 4u + 0x60u + (size_t)n * 4u;
+                    float rgb[3] = {(float)c[0] / 255.0f, (float)c[1] / 255.0f,
+                                    (float)c[2] / 255.0f};
+                    if (collect_only) zw_tint_sum_colour(sum, rgb);
+                    else {
+                        zw_tint_turn(tint, rgb);
+                        for (q = 0; q < 3; ++q) c[q] = (uint8_t)(rgb[q] * 255.0f + 0.5f);
+                    }
+                }
+            }
+        }
+    }
+    (void)entry_offset;
+    return 1;
+}
+
+static int zw_tint_fx_pack(unsigned char *bytes, size_t size, uint32_t bgr) {
+    PortZwTint tint;
+    PortZwHueSum sum = {0.0f, 0.0f};
+    float unused_sat, unused_val;
+    if (bytes == NULL || size < 8u) return 0;
+    zw_tint_hsv((float)(bgr & 0xFFu) / 255.0f,
+                (float)((bgr >> 8) & 0xFFu) / 255.0f,
+                (float)((bgr >> 16) & 0xFFu) / 255.0f,
+                &tint.h, &tint.s, &tint.v);
+    if (!zw_tint_process_entry(bytes, size, &tint, &sum, 1)) return 0;
+    tint.own = -1.0f;
+    if (sum.x * sum.x + sum.y * sum.y > 1e-6f) {
+        tint.own = atan2f(sum.y, sum.x) / 1.0471976f;
+        if (tint.own < 0.0f) tint.own += 6.0f;
+    }
+    sum.x = sum.y = 0.0f;
+    if (!zw_tint_process_entry(bytes, size, &tint, &sum, 0)) return 0;
+    (void)unused_sat;
+    (void)unused_val;
+    return 1;
+}
+
+static int zw_tint_common_pack(unsigned char *bytes, size_t size, uint32_t bgr) {
+    uint32_t count, i;
+    if (bytes == NULL || size < 8u) return 0;
+    count = read_le32(bytes);
+    if (count == 0u || count > 64u || 4u + ((size_t)count + 1u) * 4u > size) return 0;
+    for (i = 0u; i < count; ++i) {
+        uint32_t a = read_le32(bytes + 4u + (size_t)i * 4u);
+        uint32_t b = read_le32(bytes + 8u + (size_t)i * 4u);
+        uint32_t nested_count;
+        if (b <= a + 8u || b > size || (a & 3u) != 0u) continue;
+        nested_count = read_le32(bytes + a);
+        if (nested_count > 0u && nested_count <= 4096u &&
+            4u + ((size_t)nested_count + 1u) * 4u <= (size_t)b - a) {
+            if (!zw_tint_fx_pack(bytes + a, (size_t)b - a, bgr)) return 0;
+        }
+    }
+    return 1;
+}
+
+int PortZwEffects_TintWarriorPak(const void *effects_bytes, size_t effects_size,
+                                 const PortZwEffectsWarriorSpec *spec,
+                                 void **out_bytes, size_t *out_size) {
+    unsigned char *copy;
+    PortPakInfo info;
+    PortPakEntryInfo entry;
+    uint32_t i;
+    int changed = 0;
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (effects_bytes == NULL || spec == NULL ||
+        !PortPak_InspectMemory(effects_bytes, effects_size, &info) ||
+        info.entry_count < 5u || info.entry_count > 32u) return 0;
+    copy = (unsigned char *)malloc(effects_size);
+    if (copy == NULL) return 0;
+    memcpy(copy, effects_bytes, effects_size);
+
+    for (i = 0u; i < 5u; ++i) {
+        uint32_t colour = i < 2u ? spec->skill_colour[i] : spec->technique_colour[i - 2u];
+        if (colour == 0u) continue;
+        if (!PortPak_GetEntry(copy, effects_size, &info, i, &entry) ||
+            entry.offset > effects_size || entry.size > effects_size - entry.offset ||
+            (entry.size != 0u && !zw_tint_fx_pack(copy + entry.offset, entry.size, colour))) {
+            free(copy);
+            return 0;
+        }
+        changed = 1;
+    }
+    if (spec->aura_colour != 0u) {
+        if (info.entry_count <= 5u ||
+            !PortPak_GetEntry(copy, effects_size, &info, 5u, &entry) ||
+            entry.offset > effects_size || entry.size > effects_size - entry.offset ||
+            (entry.size != 0u && !zw_tint_common_pack(copy + entry.offset, entry.size,
+                                                       spec->aura_colour))) {
+            free(copy);
+            return 0;
+        }
+        changed = 1;
+    }
+    if (!changed) {
+        free(copy);
+        copy = (unsigned char *)malloc(effects_size);
+        if (copy == NULL) return 0;
+        memcpy(copy, effects_bytes, effects_size);
+    }
+    *out_bytes = copy;
+    *out_size = effects_size;
+    return 1;
+}
