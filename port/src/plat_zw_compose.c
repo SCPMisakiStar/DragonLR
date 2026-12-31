@@ -1134,6 +1134,9 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                 if (plan.entries[k].parent_plan_index >= (int16_t)insert_at)
                     plan.entries[k].parent_plan_index++;
             }
+            for (k = 0; k < body->record_count; ++k) {
+                if (body_to_plan[k] >= (int16_t)insert_at) body_to_plan[k]++;
+            }
             memmove(&plan.entries[insert_at + 1u], &plan.entries[insert_at],
                     (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
             memset(&layer_entry, 0, sizeof(layer_entry));
