@@ -16,6 +16,11 @@ static void put_le32(unsigned char *p, uint32_t value) {
     p[3] = (unsigned char)(value >> 24);
 }
 
+static void put_le64(unsigned char *p, uint64_t value) {
+    put_le32(p, (uint32_t)value);
+    put_le32(p + 4u, (uint32_t)(value >> 32));
+}
+
 static void put_le_float(unsigned char *p, float value) {
     uint32_t bits;
     memcpy(&bits, &value, sizeof(bits));
@@ -49,7 +54,7 @@ int main(void) {
     void *pak = NULL;
     size_t pak_size = 0;
     uint32_t i;
-    unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
+    unsigned char mesh[0x210u + 0x10u + 3u * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE + PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE];
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
     unsigned char texture_table[0x1c0] = {0};
@@ -154,6 +159,31 @@ int main(void) {
     mesh[0x1d0u + 4u] = 1u;
     mesh[0x1d0u + 6u] = 1u;
     mesh[0x1d0u + 0x0au] = 3u;
+    put_le32(mesh + 0x70u, 0x210u); /* native seam section */
+    put_le32(mesh + 0x210u, 3u); /* seam vertices */
+    put_le32(mesh + 0x214u, 1u); /* seam triangles */
+    put_le32(mesh + 0x218u, 0x220u);
+    put_le32(mesh + 0x21cu, 0x370u);
+    for (i = 0; i < 3u; ++i) {
+        unsigned char *vtx = mesh + 0x220u + (size_t)i * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+        put_le_float(vtx + 0x00u, (float)i);
+        put_le_float(vtx + 0x04u, 0.0f);
+        put_le_float(vtx + 0x08u, 0.0f);
+        put_le_float(vtx + 0x0cu, 0.5f);
+        put_le_float(vtx + 0x10u, 0.0f);
+        put_le_float(vtx + 0x14u, 1.0f);
+        put_le_float(vtx + 0x18u, 0.0f);
+        put_le32(vtx + 0x1cu, 3u); /* common skeleton node present in the model */
+        put_le_float(vtx + 0x20u, (float)i * 0.5f);
+        put_le_float(vtx + 0x24u, 0.0f);
+        put_le_float(vtx + 0x28u, 0.0f);
+        put_le_float(vtx + 0x2cu, 0.0f);
+    }
+    put_le32(mesh + 0x370u, 0u);
+    put_le32(mesh + 0x374u, 1u);
+    put_le32(mesh + 0x378u, 2u);
+    put_le64(mesh + 0x380u, ((uint64_t)1u << 37) | 0x1234u);
+    put_le64(mesh + 0x388u, (uint64_t)0x55u << 37);
     parts[2].bytes = mesh;
     parts[2].size = sizeof(mesh);
     parts[11].bytes = texture_table;
@@ -212,6 +242,12 @@ int main(void) {
         pak_bytes[chain_part.offset] = 0x49u; /* a valid ID, but no corresponding mesh/hierarchy record */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[chain_part.offset] = 0x47u;
+        put_le32(pak_bytes + model_part.offset + 0x370u, 3u); /* seam triangle index outside vtxCount */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        put_le32(pak_bytes + model_part.offset + 0x370u, 0u);
+        put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 0x47u); /* seam cannot use chain nodes */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 3u);
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
     }
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
