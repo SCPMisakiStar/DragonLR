@@ -179,6 +179,38 @@ int main(void) {
     CHECK(record_plan.entries[4].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
     CHECK((record_plan.entries[4].flags & PORT_ZW_PLAN_HAS_MESH) == 0u);
 
+    /* A visual overlay is a sibling after the complete body subtree, retaining the body's node ID. */
+    {
+        PortZwModelInfo layer_model;
+        memset(&body, 0, sizeof(body));
+        body.record_count = 4u;
+        set_record(&body, 0u, 16u, -1, 0u);
+        set_record(&body, 1u, 17u, 0, 1u);
+        set_record(&body, 2u, 18u, 1, 2u);
+        set_record(&body, 3u, 8u, -1, 0u);
+        for (i = 0; i < body.record_count; ++i) body.records[i].size = 0x80u;
+        memset(&layer_model, 0, sizeof(layer_model));
+        layer_model.record_count = 1u;
+        set_record(&layer_model, 0u, 17u, -1, 0u);
+        layer_model.records[0].size = 0x80u;
+        memset(donors, 0, sizeof(donors));
+        donors[PORT_ZW_SLOT_CHEST].layer_selected = 1;
+        donors[PORT_ZW_SLOT_CHEST].layer_model = &layer_model;
+        CHECK(PortZwCompose_BuildRecordPlan(&body, donors, &record_plan));
+        CHECK(record_plan.record_count == 5u);
+        CHECK(record_plan.entries[0].node == 16u);
+        CHECK(record_plan.entries[1].node == 17u && record_plan.entries[1].depth == 1u);
+        CHECK(record_plan.entries[2].node == 18u && record_plan.entries[2].depth == 2u);
+        CHECK(record_plan.entries[3].node == 17u && record_plan.entries[3].depth == 1u);
+        CHECK(record_plan.entries[3].parent_plan_index == 0);
+        CHECK(record_plan.entries[3].header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
+        CHECK(record_plan.entries[3].geometry_origin == PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_CHEST);
+        CHECK(record_plan.entries[3].geometry_record_index == 0u);
+        CHECK((record_plan.entries[3].flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) ==
+              (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER));
+        CHECK(record_plan.entries[4].node == 8u && record_plan.entries[4].parent_plan_index == -1);
+    }
+
     memset(&body, 0, sizeof(body));
     body.record_count = 3u;
     set_record(&body, 0u, 16u, -1, 0u);
