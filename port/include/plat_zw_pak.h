@@ -156,6 +156,26 @@ typedef struct PortZwTextureSource {
     uint32_t ramp_count;
 } PortZwTextureSource;
 
+
+typedef struct PortZwTextureRemapEntry {
+    int16_t source_origin;
+    uint16_t reserved;
+    uint32_t source_key;
+    uint32_t destination_key;
+} PortZwTextureRemapEntry;
+
+typedef struct PortZwTextureRemap {
+    uint32_t picture_count;
+    uint32_t ramp_count;
+    PortZwTextureRemapEntry pictures[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    PortZwTextureRemapEntry ramps[16];
+} PortZwTextureRemap;
+
+/* Builds a compact native texture file from selected source-origin/key mappings.
+   Destination keys and output bytes are committed only when the full pack succeeds. */
+int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t source_count,
+                              PortZwTextureRemap *remap, void **out_bytes, size_t *out_size);
+
 typedef struct PortZwChainInfo {
     uint8_t node_a[PORT_ZW_CHAIN_A_SLOTS];
     uint8_t node_b[PORT_ZW_CHAIN_B_SLOTS];
