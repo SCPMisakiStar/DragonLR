@@ -398,6 +398,10 @@ typedef struct PortZwEffectsWarriorSpec {
     uint16_t ultimate_loop_camera_from;
     /* Set when the Ultimate is a rush: the source keeps its own loop camera. */
     uint8_t ultimate_is_rush;
+    /* Optional BGR colour overrides; zero leaves the selected donor colours untouched. */
+    uint32_t skill_colour[2];
+    uint32_t technique_colour[3];
+    uint32_t aura_colour;
 } PortZwEffectsWarriorSpec;
 
 /* Rebuilds the base effects PAK with selected Blast 1 and technique effect packs,
@@ -407,6 +411,12 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
                                   void **out_bytes, size_t *out_size,
                                   PortPakInfo *out_info);
 
+
+/* Recolour the already-composed effects PAK (caller-owned output). Uses the same hue-preserving
+   palette/key transformation as the Z Warriors source; zero colour fields preserve original bytes. */
+int PortZwEffects_TintWarriorPak(const void *effects_bytes, size_t effects_size,
+                                 const PortZwEffectsWarriorSpec *spec,
+                                 void **out_bytes, size_t *out_size);
 
 /* Technique Lab values: row 0/1 are Blast 1 skills; row 2/3/4 are Blast 2/Ultimate. */
 typedef struct PortZwLabSpec {
