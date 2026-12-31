@@ -1,6 +1,7 @@
 #ifndef PORT_ZW_COMPOSE_H
 #define PORT_ZW_COMPOSE_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include "plat_zw_pak.h"
 
@@ -97,6 +98,14 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_bytes, size_t mesh_size,
                                         const PortZwModelInfo *model, uint32_t batch_index,
                                         const PortZwBatchFit *fit,
                                         const PortZwSkeletonInfo *skeleton);
+
+
+/* Atomically packs selected textures and applies the resulting TEX0 remap to a composed mesh buffer. */
+int PortZwCompose_PackTextures(void *mesh_bytes, size_t mesh_size,
+                               const PortZwModelInfo *model,
+                               const PortZwTextureSource *sources, uint32_t source_count,
+                               PortZwTextureRemap *remap, const int16_t *batch_origins,
+                               void **out_texture_bytes, size_t *out_texture_size);
 
 /* Rewrites picture and shading-ramp TEX0 block keys in every parsed VIF batch.
    The operation validates all mappings and offsets before changing any batch. */
