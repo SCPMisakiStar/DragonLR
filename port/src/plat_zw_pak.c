@@ -162,6 +162,7 @@ int PortZwModel_ReadBatchVertices(const void *data, size_t size,
 }
 
 int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch_index,
+                                     const PortZwModelVertex *vertices, size_t vertex_count,
                                      uint32_t *indices, size_t capacity,
                                      size_t *out_index_count) {
     const PortZwModelBatch *batch;
@@ -172,15 +173,24 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
         info->batch_count > PORT_ZW_MODEL_MAX_BATCHES) return 0;
     batch = &info->batches[batch_index];
     if (batch->vertex_count < 3u) return 1;
-    if ((size_t)batch->vertex_count - 2u > ((size_t)-1) / 3u) return 0;
+    if (vertices == NULL || vertex_count < batch->vertex_count ||
+        (size_t)batch->vertex_count - 2u > ((size_t)-1) / 3u) return 0;
     needed = ((size_t)batch->vertex_count - 2u) * 3u;
     if (capacity < needed) return 0;
     for (i = 0; i + 2u < batch->vertex_count; ++i) {
         uint32_t a = (uint32_t)i;
         uint32_t b = (uint32_t)i + 1u;
         uint32_t c = (uint32_t)i + 2u;
-        /* A repeated index is a strip connector, not a drawable triangle. */
-        if (a == b || b == c || a == c) continue;
+        const float *pa = vertices[a].position;
+        const float *pb = vertices[b].position;
+        const float *pc = vertices[c].position;
+        int ab = fabsf(pa[0] - pb[0]) < 0.002f && fabsf(pa[1] - pb[1]) < 0.002f &&
+                 fabsf(pa[2] - pb[2]) < 0.002f;
+        int bc = fabsf(pb[0] - pc[0]) < 0.002f && fabsf(pb[1] - pc[1]) < 0.002f &&
+                 fabsf(pb[2] - pc[2]) < 0.002f;
+        int ac = fabsf(pa[0] - pc[0]) < 0.002f && fabsf(pa[1] - pc[1]) < 0.002f &&
+                 fabsf(pa[2] - pc[2]) < 0.002f;
+        if (ab || bc || ac) continue;
         if ((i & 1u) != 0u) {
             uint32_t swap = a;
             a = b;
