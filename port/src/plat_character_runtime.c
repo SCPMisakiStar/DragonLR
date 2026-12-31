@@ -6,7 +6,9 @@
  * can consume once the resource-format adapter is ready.
  */
 #include <string.h>
+#include <stdint.h>
 #include "plat_character_runtime.h"
+#include "plat_zw_pak.h"
 
 static uint32_t sRuntimeId[PORT_CHARACTER_RUNTIME_SIDE_COUNT];
 
@@ -80,4 +82,72 @@ int PortCharacterRuntime_LoadAsset(int side, const char *relative_path,
         return 0;
     }
     return PortCharacterLoader_LoadAsset(id, relative_path, out);
+}
+
+
+static int runtime_ranges_overlap(const void *a, size_t a_size,
+                                  const void *b, size_t b_size) {
+    uintptr_t ap = (uintptr_t)a, bp = (uintptr_t)b;
+    if (a_size == 0u || b_size == 0u) return 0;
+    if (ap > UINTPTR_MAX - a_size || bp > UINTPTR_MAX - b_size) return 1;
+    return ap < bp + b_size && bp < ap + a_size;
+}
+
+int PortCharacterRuntime_StageBattleResources(int side,
+                                               PortCharacterRuntimeBattleBuffers *buffers,
+                                               void *scratch, size_t scratch_size) {
+    PortCharacterResourceData model, animation, effects;
+    PortZwPakInfo model_info;
+    PortZwAnimPakInfo animation_info;
+    PortPakInfo effects_info;
+    int ok = 0;
+
+    memset(&model, 0, sizeof(model));
+    memset(&animation, 0, sizeof(animation));
+    memset(&effects, 0, sizeof(effects));
+
+    if (buffers == NULL || scratch == NULL ||
+        scratch_size < PORT_ZW_ANIM_RAW_MAX_SIZE ||
+        buffers->model == NULL || buffers->animation == NULL || buffers->effects == NULL ||
+        buffers->model_capacity == 0u || buffers->animation_capacity == 0u ||
+        buffers->effects_capacity == 0u ||
+        runtime_ranges_overlap(buffers->model, buffers->model_capacity,
+                               buffers->animation, buffers->animation_capacity) ||
+        runtime_ranges_overlap(buffers->model, buffers->model_capacity,
+                               buffers->effects, buffers->effects_capacity) ||
+        runtime_ranges_overlap(buffers->animation, buffers->animation_capacity,
+                               buffers->effects, buffers->effects_capacity)) {
+        return 0;
+    }
+
+    if (!PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_MODEL, &model) ||
+        !PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_ANIMATION_A, &animation) ||
+        !PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_ANIMATION_B, &effects)) {
+        goto cleanup;
+    }
+
+    if (model.transfer_size > buffers->model_capacity ||
+        animation.transfer_size > buffers->animation_capacity ||
+        effects.transfer_size > buffers->effects_capacity ||
+        !PortZwPak_ValidateNativeModel(model.bytes, model.size, NULL, NULL, NULL) ||
+        !PortZwPak_ValidateAnimationPayloads(animation.bytes, animation.size,
+                                             scratch, scratch_size, &animation_info) ||
+        !PortZwPak_InspectEffectsFile(effects.bytes, effects.size, &effects_info)) {
+        goto cleanup;
+    }
+
+    /* All three inputs are valid and all destinations fit; only now publish any bytes. */
+    memcpy(buffers->model, model.bytes, model.transfer_size);
+    memcpy(buffers->animation, animation.bytes, animation.transfer_size);
+    memcpy(buffers->effects, effects.bytes, effects.transfer_size);
+    buffers->model_size = model.size;
+    buffers->animation_size = animation.size;
+    buffers->effects_size = effects.size;
+    ok = 1;
+
+cleanup:
+    PortCharacterLoader_Release(&model);
+    PortCharacterLoader_Release(&animation);
+    PortCharacterLoader_Release(&effects);
+    return ok;
 }
