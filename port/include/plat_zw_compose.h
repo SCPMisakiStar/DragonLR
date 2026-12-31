@@ -130,6 +130,12 @@ int PortZwCompose_BuildMeshStream(
     const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size);
 
 
+
+/* Derives the source texture origin for each parsed output batch from its owning plan record. */
+int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
+                                    const PortZwComposeRecordPlan *plan,
+                                    int16_t *batch_origins, size_t capacity);
+
 /* Applies body-skeleton fitting to donor-owned records in an emitted mesh stream.
    The operation is transactional and recalculates native record bounds after deformation. */
 int PortZwCompose_TransformPlannedMesh(
