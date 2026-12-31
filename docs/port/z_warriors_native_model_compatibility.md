@@ -449,3 +449,15 @@ This is not yet full parity with source `warrior_effects()`: separate skill/tech
 It preserves untouched bytes, updates the guarded-damage and guarded-push companion values proportionally, applies the source's signed-byte clamping and percentage/tenths conversions, validates the input sizes and selected values, and returns independent caller-owned copies. The caller can install those buffers as parts 23 and 24 in the composed model PAK.
 
 The `LIKE` option (copy another fighter's technique flags, hit reaction, guard and hit rules) is deliberately rejected for now: it needs a donor model part 23 and a column-copy adapter, rather than numeric patching. The API does not yet resolve the source editor's character/technique identity fields. Tests were added for numeric edits, proportional guard values, flags, byte boosts, and rejection of unsupported LIKE rows; they have not been executed.
+
+
+### Effect colour and aura tinting
+
+`PortZwEffects_TintWarriorPak()` applies the source Z Warriors hue transformation to the already-composed effects PAK, and `PortZwEffects_BuildWarriorPak()` invokes it automatically when any colour override is configured:
+- `skill_colour[0..1]`: Blast 1 effect packs in parts 0 and 1;
+- `technique_colour[0..2]`: Blast 2 / Ultimate effect packs in parts 2, 3 and 4;
+- `aura_colour`: recursively visits the common-effects pack in part 5 and tints its nested effect packs, including the common aura-related visuals.
+
+The colour transform preserves low-saturation/near-black colours, derives the donor effect's dominant hue from saturated colour keys, and preserves inverse-colour effects by detecting colours on the opposite side of the hue wheel. It handles the three source payload families: float colour-key tables (192/320-byte records), `V000` colour animation keys, and texture palettes (16/256 colours). Palette alpha and unrelated data are left intact. BGR input values are masked to 24 bits.
+
+This is a binary effects-pack transformation only: it does not yet update the character's live aura preset, transformation-aura configuration, or per-player runtime aura state. Tests cover a red-to-blue skill effect palette and recursive green aura tinting in common-effects part 5; tests have not been executed.
