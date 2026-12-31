@@ -2152,7 +2152,11 @@ enum {
     ZW_LAB_DAMAGE = 0, ZW_LAB_COST, ZW_LAB_HITS, ZW_LAB_SHOTS,
     ZW_LAB_SIZE, ZW_LAB_SPEED, ZW_LAB_HOMING, ZW_LAB_TIME,
     ZW_LAB_PUSH, ZW_LAB_CHARGE, ZW_LAB_RECOIL, ZW_LAB_UNBLOCK,
-    ZW_LAB_LIKE, ZW_LAB_HEAL, ZW_LAB_KI
+    ZW_LAB_LIKE, ZW_LAB_HEAL, ZW_LAB_KI,
+    ZW_LAB_ATTACK = ZW_LAB_SHOTS,
+    ZW_LAB_DEFENSE = ZW_LAB_SIZE,
+    ZW_LAB_KIBOOST = ZW_LAB_SPEED,
+    ZW_LAB_BLAST = ZW_LAB_HOMING
 };
 
 static int32_t zw_lab_read_i32(const unsigned char *p) {
@@ -2216,7 +2220,6 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
         uint32_t flags = spec->set[t];
         const int32_t *v = spec->values[t];
         unsigned char *sup = super_copy;
-        int32_t old_value;
         float old_float, now_float;
         if (flags == 0u) continue;
 
@@ -2245,13 +2248,11 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
         if ((flags & (1u << ZW_LAB_PUSH)) != 0u) {
             old_float = zw_lab_read_float(sup + 0x16Cu + (size_t)column * 4u);
             now_float = (float)v[ZW_LAB_PUSH] / 10.0f;
-            old_value = (int32_t)0;
             zw_lab_write_float(sup + 0x16Cu + (size_t)column * 4u, now_float);
             zw_lab_write_float(sup + 0x178u + (size_t)column * 4u,
                                old_float > 0.0f
                                    ? zw_lab_read_float(sup + 0x178u + (size_t)column * 4u) * now_float / old_float
                                    : now_float);
-            (void)old_value;
         }
         if ((flags & (1u << ZW_LAB_CHARGE)) != 0u)
             zw_lab_write_float(sup + 0x1D8u + (size_t)column * 4u, (float)v[ZW_LAB_CHARGE] / 100.0f);
