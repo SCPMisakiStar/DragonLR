@@ -379,11 +379,18 @@ typedef struct PortZwEffectsWarriorSpec {
     const void *technique_fx_paks[3];
     size_t technique_fx_sizes[3];
     uint16_t technique_fx_from[3];
+    /* Camera entries nested in common-effects part 5 -> sub-part 7. */
+    const void *technique_camera_paks[3];
+    size_t technique_camera_sizes[3];
+    uint16_t technique_camera_from[3];
+    /* Optional Ultimate loop camera override; destination camera entry 2. */
+    const void *ultimate_loop_camera_pak;
+    size_t ultimate_loop_camera_size;
+    uint16_t ultimate_loop_camera_from;
 } PortZwEffectsWarriorSpec;
 
-/* Rebuilds the base effects PAK with the selected Blast 1 and technique effect
-   packs. The base common/camera pack (part 5) and all unrelated parts are
-   preserved unchanged; camera sub-pack composition is a separate step. */
+/* Rebuilds the base effects PAK with selected Blast 1 and technique effect packs,
+   plus optional technique/Ultimate camera entries in common part 5 -> sub-part 7. */
 int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
                                   const PortZwEffectsWarriorSpec *spec,
                                   void **out_bytes, size_t *out_size,
