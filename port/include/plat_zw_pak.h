@@ -150,6 +150,8 @@ int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureIn
 /* Validates the native BObjChainParam table (part 22), including node IDs and finite float arrays. */
 int PortZwChain_Inspect(const void *bytes, size_t size, PortZwChainInfo *out);
 int PortZwPak_InspectChainPart(const void *bytes, size_t size, PortZwChainInfo *out);
+/* Checks the model's material texture range against the native alpha-slot/CLUT binding rules. */
+int PortZwPak_ValidateNativeTextureBinding(const void *bytes, size_t size);
 /* Resolves a batch picture key (TBP | CBP<<16) to a texture-table index. */
 int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index);
 /* Resolves the shading-ramp block key to a texture-table entry index. */
