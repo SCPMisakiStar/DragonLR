@@ -77,3 +77,11 @@ The Z Warriors composer numbers PAK parts from zero, while `BtlObj_BindTables` c
 - model parameter part 17 is requested by native entry 0x12 (`mdl->unk904`).
 
 This +1 distinction is essential when auditing binder requirements. Do not renumber the 252 zero-based PAK parts to match the one-based `BObjFile_GetEntry` argument; preserve the file's original part indices and apply the one-based conversion only at the binder API boundary.
+
+## 7. High chain IDs were being sign-extended by the native chain link
+
+A further native limitation was found in `BObjLink`: its `node` byte was declared `s8`, and both `BObjChainA_StepAll` and `BObjChainB_StepAll` copied that byte into an `s8 id` before calling `BtlObj_GetNode`. Z Warriors permits chain node IDs up to 161 (`0xA1`), and the native object pointer table has 169 entries, but IDs 128..161 become negative when stored/read as signed 8-bit values. Because `BtlObj_GetNode` performs direct pointer-table arithmetic without a bounds check, this is unsafe.
+
+Fusion now treats `BObjLink.node` as `u8` and widens the two StepAll local IDs to `s32`. This preserves the structure layout (the field remains one byte at +0x21) while retaining the full unsigned node ID. The Z Warriors parser still enforces the stricter model-node maximum of 161, so the wider byte representation does not authorize arbitrary IDs.
+
+This change is source-level only. No Android APK was built, and runtime behavior still needs an in-game test with a character whose secondary-motion chain includes a node ID of 128 or greater.
