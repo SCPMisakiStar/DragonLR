@@ -132,6 +132,13 @@ int PortZwCompose_BuildMeshStream(
 
 
 
+
+/* Complete the structural mesh stage: emit the plan, parse the native stream, then fit donor geometry. */
+int PortZwCompose_BuildModelMesh(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, PortZwModelInfo *out_model,
+    void **out_mesh_bytes, size_t *out_mesh_size);
+
 /* End-to-end texture packing for an emitted record plan; batch origins are derived internally. */
 int PortZwCompose_PackPlannedMeshTextures(
     void *mesh_bytes, size_t mesh_size, const PortZwModelInfo *output_model,
