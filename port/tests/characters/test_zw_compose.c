@@ -404,20 +404,20 @@ int main(void) {
         donors[PORT_ZW_SLOT_HAIR].layer_model = &hair_model;
         CHECK(PortZwCompose_BuildRecordPlan(&head_body, donors, &record_plan));
         CHECK(record_plan.record_count == 9u);
-        CHECK(record_plan.entries[3].node == 46u &&
+        CHECK(record_plan.entries[3].node == 47u &&
               record_plan.entries[3].geometry_origin == PORT_ZW_SLOT_HAIR &&
               (record_plan.entries[3].flags & PORT_ZW_PLAN_LAYER) != 0u);
-        CHECK(record_plan.entries[4].node == 47u &&
+        CHECK(record_plan.entries[4].node == 48u &&
               record_plan.entries[4].geometry_origin == PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[5].node == 48u &&
+        CHECK(record_plan.entries[5].node == 46u &&
               record_plan.entries[5].geometry_origin == PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[6].node == 46u &&
+        CHECK(record_plan.entries[6].node == 47u &&
               record_plan.entries[6].geometry_origin ==
                   PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[7].node == 47u &&
+        CHECK(record_plan.entries[7].node == 48u &&
               record_plan.entries[7].geometry_origin ==
                   PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[8].node == 48u &&
+        CHECK(record_plan.entries[8].node == 46u &&
               record_plan.entries[8].geometry_origin ==
                   PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
     }
