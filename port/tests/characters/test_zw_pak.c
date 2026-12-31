@@ -712,8 +712,9 @@ int main(void) {
                                          bindings, 3u,
                                          &merged_chain, &merged_chain_size));
         CHECK(merged_chain == NULL && merged_chain_size == 0u);
-        bindings[1].output_node = 0x50u;
-        bindings[1].source_node = 0x53u; /* referenced source node has no motion entry */
+        bindings[0].output_node = 0x50u;
+        bindings[0].source_origin = 1;
+        bindings[0].source_node = 0x53u; /* referenced source node has no motion entry */
         CHECK(!PortZwChain_BuildComposed(body_chain, sizeof(body_chain),
                                          chain_sources, 2u, 0u,
                                          bindings, 1u,
