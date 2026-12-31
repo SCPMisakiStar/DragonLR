@@ -396,6 +396,8 @@ typedef struct PortZwEffectsWarriorSpec {
     const void *ultimate_loop_camera_pak;
     size_t ultimate_loop_camera_size;
     uint16_t ultimate_loop_camera_from;
+    /* Set when the Ultimate is a rush: the source keeps its own loop camera. */
+    uint8_t ultimate_is_rush;
 } PortZwEffectsWarriorSpec;
 
 /* Rebuilds the base effects PAK with selected Blast 1 and technique effect packs,
