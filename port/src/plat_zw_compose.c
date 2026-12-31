@@ -670,6 +670,34 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
             !compose_find_texture_remap(remap->ramps, remap->ramp_count, batch_origins[i], ramp_key, &mapped)) return 0;
     }
 
+    /* Seam triangles are body-owned geometry; validate their texture mappings before mutating any bytes. */
+    if (model->seams.offset != 0u) {
+        size_t tri_bytes;
+        uint32_t seam_index;
+        if (model->seams.triangle_count == 0u ||
+            model->seams.triangle_offset > mesh_size ||
+            (size_t)model->seams.triangle_count >
+                (mesh_size - model->seams.triangle_offset) / PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE) return 0;
+        tri_bytes = (size_t)model->seams.triangle_count * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+        if (tri_bytes > mesh_size - model->seams.triangle_offset) return 0;
+        for (seam_index = 0; seam_index < model->seams.triangle_count; ++seam_index) {
+            const unsigned char *tri = bytes + model->seams.triangle_offset +
+                (size_t)seam_index * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+            uint64_t picture_tex0 = (uint64_t)compose_read_le32(tri + 0x10u) |
+                                    ((uint64_t)compose_read_le32(tri + 0x14u) << 32);
+            uint64_t ramp_tex0 = (uint64_t)compose_read_le32(tri + 0x18u) |
+                                 ((uint64_t)compose_read_le32(tri + 0x1cu) << 32);
+            uint32_t picture_key = (uint32_t)(picture_tex0 & 0x3fffu) |
+                ((uint32_t)((picture_tex0 >> 37) & 0x3fffu) << 16);
+            uint32_t ramp_key = (uint32_t)((ramp_tex0 >> 37) & 0x3fffu);
+            uint32_t mapped;
+            if (picture_key != 0u && !compose_find_texture_remap(remap->pictures, remap->picture_count,
+                    PORT_ZW_COMPOSE_BODY_ORIGIN, picture_key, &mapped)) return 0;
+            if (ramp_key != 0u && !compose_find_texture_remap(remap->ramps, remap->ramp_count,
+                    PORT_ZW_COMPOSE_BODY_ORIGIN, ramp_key, &mapped)) return 0;
+        }
+    }
+
     /* Second pass: only the TEX0 address fields are replaced; all other GS state is retained. */
     for (i = 0; i < model->batch_count; ++i) {
         const PortZwModelBatch *batch = &model->batches[i];
@@ -693,6 +721,35 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
             ramp_tex0 = compose_replace_tex0_ramp(ramp_tex0, mapped);
             compose_write_le32(header + 36u, (uint32_t)ramp_tex0);
             compose_write_le32(header + 40u, (uint32_t)(ramp_tex0 >> 32));
+        }
+    }
+    if (model->seams.offset != 0u) {
+        uint32_t seam_index;
+        for (seam_index = 0; seam_index < model->seams.triangle_count; ++seam_index) {
+            unsigned char *tri = bytes + model->seams.triangle_offset +
+                (size_t)seam_index * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+            uint64_t picture_tex0 = (uint64_t)compose_read_le32(tri + 0x10u) |
+                                    ((uint64_t)compose_read_le32(tri + 0x14u) << 32);
+            uint64_t ramp_tex0 = (uint64_t)compose_read_le32(tri + 0x18u) |
+                                 ((uint64_t)compose_read_le32(tri + 0x1cu) << 32);
+            uint32_t picture_key = (uint32_t)(picture_tex0 & 0x3fffu) |
+                ((uint32_t)((picture_tex0 >> 37) & 0x3fffu) << 16);
+            uint32_t ramp_key = (uint32_t)((ramp_tex0 >> 37) & 0x3fffu);
+            uint32_t mapped;
+            if (picture_key != 0u) {
+                (void)compose_find_texture_remap(remap->pictures, remap->picture_count,
+                    PORT_ZW_COMPOSE_BODY_ORIGIN, picture_key, &mapped);
+                picture_tex0 = compose_replace_tex0_picture(picture_tex0, mapped);
+                compose_write_le32(tri + 0x10u, (uint32_t)picture_tex0);
+                compose_write_le32(tri + 0x14u, (uint32_t)(picture_tex0 >> 32));
+            }
+            if (ramp_key != 0u) {
+                (void)compose_find_texture_remap(remap->ramps, remap->ramp_count,
+                    PORT_ZW_COMPOSE_BODY_ORIGIN, ramp_key, &mapped);
+                ramp_tex0 = compose_replace_tex0_ramp(ramp_tex0, mapped);
+                compose_write_le32(tri + 0x18u, (uint32_t)ramp_tex0);
+                compose_write_le32(tri + 0x1cu, (uint32_t)(ramp_tex0 >> 32));
+            }
         }
     }
     return 1;
