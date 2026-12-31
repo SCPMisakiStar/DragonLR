@@ -9,6 +9,21 @@ typedef struct PortZwSkeletonSegment {
     float end[3];
 } PortZwSkeletonSegment;
 
+typedef struct PortZwBatchFit {
+    float pivot_a[3];
+    float pivot_b[3];
+    float delta_a[3];
+    float delta_b[3];
+    float length_scale_a;
+    float length_scale_b;
+    float thickness_scale;
+    float axis_a[3];
+    float origin_a[3];
+    float axis_b[3];
+    float origin_b[3];
+    int even;
+} PortZwBatchFit;
+
 typedef struct PortZwPartFit {
     float length_scale;
     float thickness_scale;
@@ -47,6 +62,9 @@ int PortZwCompose_GetBoneLine(const PortZwModelInfo *model, uint16_t node,
                               float origin[3], float direction[3]);
 int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *donor,
                           uint16_t node, PortZwPartFit *out);
+/* Applies the original Z Warriors weighted pivot, bone-length, and cross-section deformation to one vertex. */
+int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo *skeleton,
+                             const float input[4], float output[3]);
 
 /* Classifies a chain record by its topmost chain root and its body-skeleton anchor.
    Returns -1 for an invalid record index or a non-chain record. */
