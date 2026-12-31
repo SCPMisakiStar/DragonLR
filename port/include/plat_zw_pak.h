@@ -319,4 +319,41 @@ int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
                                  const void *texture_bytes, size_t texture_size,
                                  void **out_bytes, size_t *out_size);
 
+
+/* Native Z Warriors animation categories. Each category copies the listed source
+   parts to the same destination indices; NULL category PAKs leave those parts
+   inherited from the base companion file. */
+typedef enum PortZwAnimCategory {
+    PORT_ZW_ANIM_MOVE = 0,
+    PORT_ZW_ANIM_CHARGE,
+    PORT_ZW_ANIM_MELEE,
+    PORT_ZW_ANIM_KI,
+    PORT_ZW_ANIM_GRAB,
+    PORT_ZW_ANIM_GUARD,
+    PORT_ZW_ANIM_INTRO,
+    PORT_ZW_ANIM_VICTORY,
+    PORT_ZW_ANIM_TAUNT,
+    PORT_ZW_ANIM_CATEGORY_COUNT
+} PortZwAnimCategory;
+
+#define PORT_ZW_ANIM_MAX_WARRIOR_RANGES 64u
+
+typedef struct PortZwAnimWarriorSpec {
+    const void *category_paks[PORT_ZW_ANIM_CATEGORY_COUNT];
+    size_t category_sizes[PORT_ZW_ANIM_CATEGORY_COUNT];
+    /* Ordered explicit source-to-destination overrides for blast slots,
+       finishers, stances, techniques, and other WarriorSpec-selected motions. */
+    const PortZwAnimDonorRange *overrides;
+    size_t override_count;
+} PortZwAnimWarriorSpec;
+
+/* Translates the nine original Z Warriors action categories plus caller-resolved
+   special-move overrides into the generic compressed-animation PAK composer.
+   Overrides run after categories and therefore take precedence. */
+int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
+                              const PortZwAnimWarriorSpec *spec,
+                              void *scratch, size_t scratch_size,
+                              void **out_bytes, size_t *out_size,
+                              PortZwAnimPakInfo *out_info);
+
 #endif
