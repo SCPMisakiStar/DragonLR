@@ -169,7 +169,8 @@ int main(void) {
     /* Compose the first animation part from a donor, preserving packed bytes. */
     anim_range.pak_bytes = companion;
     anim_range.pak_size = companion_size;
-    anim_range.first_part = 0u;
+    anim_range.source_first_part = 0u;
+    anim_range.destination_first_part = 0u;
     anim_range.part_count = 1u;
     CHECK(PortZwAnim_BuildComposedPak(companion, companion_size,
                                       &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
@@ -187,7 +188,7 @@ int main(void) {
     free(composed_anim);
     composed_anim = NULL;
     composed_anim_size = 0u;
-    anim_range.first_part = PORT_ZW_ANIM_MIN_PART_COUNT;
+    anim_range.source_first_part = PORT_ZW_ANIM_MIN_PART_COUNT;
     CHECK(!PortZwAnim_BuildComposedPak(companion, companion_size,
                                        &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
                                        &composed_anim, &composed_anim_size, &anim_pak_info));
