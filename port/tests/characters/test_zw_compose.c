@@ -426,11 +426,11 @@ int main(void) {
             model.batches[0].vertex_count = 0u;
             model.batches[0].texture_key = 0x00020001u;
             model.batches[0].shading_ramp_key = 0x33u;
-            texture_mesh[0] = 0x00u; texture_mesh[1] = 0xc0u; texture_mesh[2] = 0x05u; texture_mesh[3] = 0x6cu;
+            texture_mesh[0] = 0x00u; texture_mesh[1] = 0x80u; texture_mesh[2] = 0x05u; texture_mesh[3] = 0x6cu;
             texture_mesh[20] = 0x01u;
             texture_mesh[21] = 0x00u;
             texture_mesh[22] = 0x00u;
-            texture_mesh[23] = 0xc0u;
+            texture_mesh[23] = 0x80u;
             texture_mesh[24] = 0x40u;
             texture_mesh[25] = 0x00u;
             texture_mesh[26] = 0x00u;
