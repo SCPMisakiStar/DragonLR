@@ -115,6 +115,11 @@ int main(void) {
     uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
     PortZwChainInfo chain_info;
+    void *composed_anim = NULL;
+    size_t composed_anim_size = 0u;
+    PortZwAnimDonorRange anim_range;
+    PortPakInfo composed_anim_info;
+    PortPakEntryInfo source_anim_entry, output_anim_entry;
 
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT);
     CHECK(companion_size != 0u);
@@ -160,6 +165,31 @@ int main(void) {
     CHECK(PortZwPak_ValidateAnimationPayloads(companion, companion_size,
                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
     CHECK(anim_pak_info.total_tracks == 1u);
+
+    /* Compose the first animation part from a donor, preserving packed bytes. */
+    anim_range.pak_bytes = companion;
+    anim_range.pak_size = companion_size;
+    anim_range.first_part = 0u;
+    anim_range.part_count = 1u;
+    CHECK(PortZwAnim_BuildComposedPak(companion, companion_size,
+                                      &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
+                                      &composed_anim, &composed_anim_size, &anim_pak_info));
+    CHECK(composed_anim != NULL && composed_anim_size != 0u);
+    CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(companion, companion_size, &companion_info, 0u, &source_anim_entry));
+    CHECK(PortPak_GetEntry(composed_anim, composed_anim_size, &composed_anim_info, 0u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp((const unsigned char *)companion + source_anim_entry.offset,
+                 (const unsigned char *)composed_anim + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    free(composed_anim);
+    composed_anim = NULL;
+    composed_anim_size = 0u;
+    anim_range.first_part = PORT_ZW_ANIM_MIN_PART_COUNT;
+    CHECK(!PortZwAnim_BuildComposedPak(companion, companion_size,
+                                       &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
+                                       &composed_anim, &composed_anim_size, &anim_pak_info));
+    CHECK(composed_anim == NULL && composed_anim_size == 0u);
 
     put_le16(anim_raw + 6u, 0xffffu); /* track pointer outside the decoded animation */
     anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + 12u,
@@ -832,6 +862,7 @@ int main(void) {
     CHECK(!PortZwPak_InspectModel(pak, pak_size, &info));
 
     free(deep_pak);
+    free(composed_anim);
     free(composed_pak);
     free(pak);
     pak = NULL;
