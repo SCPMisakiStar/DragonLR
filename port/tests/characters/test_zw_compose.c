@@ -110,6 +110,11 @@ static int test_rewrite_record_batches(void) {
     free(rewritten);
     rewritten = NULL;
     keep[0] = 1u;
+    CHECK(PortZwCompose_FilterAndRewriteOverlayRecord(bytes, sizeof(bytes), &model, 0u,
+        0, NULL, 0u, NULL, 0.0f, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0x160u);
+    free(rewritten);
+    rewritten = NULL;
     write_le_float(bytes + vertex_offset, 1.0e30f);
     CHECK(!PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
                                                keep, 1u, &rewritten, &rewritten_size));
