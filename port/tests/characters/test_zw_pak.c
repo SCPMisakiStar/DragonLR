@@ -122,6 +122,13 @@ int main(void) {
     unsigned char camera_base_effects[0x4000], camera_donor_effects[0x4000];
     unsigned char camera_base_blob[4] = {1u, 2u, 3u, 4u};
     unsigned char camera_donor_blob[5] = {9u, 8u, 7u, 6u, 5u};
+    unsigned char tint_key[192], tint_inner[0x400], tint_outer[0x1000], tint_common[0x1000];
+    PortZwEffectsWarriorSpec tint_spec;
+    PortPakInfo tint_info;
+    PortPakEntryInfo tint_outer_entry, tint_inner_entry;
+    void *tinted_pak = NULL;
+    size_t tint_inner_size, tint_outer_size, tint_common_size, tinted_pak_size = 0u;
+    float tint_rgb[4];
     unsigned char lab_super[0x244] = {0};
     unsigned char lab_skill[0xC8] = {0};
     PortZwLabSpec lab_spec;
@@ -166,6 +173,65 @@ int main(void) {
     size_t camera_base_effects_size, camera_donor_effects_size;
     void *composed_effects = NULL;
     size_t composed_effects_size = 0u;
+
+    /* Technique and aura colour tinting: float colour keys inside nested effect PAKs. */
+    memset(tint_key, 0, sizeof(tint_key));
+    for (i = 0u; i < 12u; ++i) {
+        float red[4] = {255.0f, 0.0f, 0.0f, 255.0f};
+        memcpy(tint_key + (size_t)i * 16u, red, sizeof(red));
+    }
+    tint_inner_size = make_pak_with_entry_at(tint_inner, sizeof(tint_inner),
+                                              1u, 0u, tint_key, sizeof(tint_key));
+    CHECK(tint_inner_size != 0u);
+    tint_outer_size = make_pak_with_entry_at(tint_outer, sizeof(tint_outer),
+                                              5u, 0u, tint_inner, tint_inner_size);
+    CHECK(tint_outer_size != 0u);
+    memset(&tint_spec, 0, sizeof(tint_spec));
+    tint_spec.skill_colour[0] = 0x00FF0000u; /* BGR: pure blue */
+    CHECK(PortZwEffects_TintWarriorPak(tint_outer, tint_outer_size, &tint_spec,
+                                       &tinted_pak, &tinted_pak_size));
+    CHECK(tinted_pak_size == tint_outer_size);
+    CHECK(PortPak_InspectMemory(tinted_pak, tinted_pak_size, &tint_info));
+    CHECK(PortPak_GetEntry(tinted_pak, tinted_pak_size, &tint_info, 0u, &tint_outer_entry));
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                                tint_outer_entry.size, &tint_info));
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                           tint_outer_entry.size, &tint_info, 0u, &tint_inner_entry));
+    memcpy(tint_rgb, (unsigned char *)tinted_pak + tint_outer_entry.offset +
+                     tint_inner_entry.offset, sizeof(tint_rgb));
+    CHECK(tint_rgb[0] == 0.0f && tint_rgb[1] == 0.0f && tint_rgb[2] == 255.0f);
+    free(tinted_pak);
+    tinted_pak = NULL;
+    tinted_pak_size = 0u;
+
+    /* Aura colour recursively tints the effect packs held by common-effects part 5. */
+    tint_common_size = make_pak_with_entry_at(tint_common, sizeof(tint_common),
+                                               1u, 0u, tint_inner, tint_inner_size);
+    CHECK(tint_common_size != 0u);
+    tint_outer_size = make_pak_with_entry_at(tint_outer, sizeof(tint_outer),
+                                              6u, 5u, tint_common, tint_common_size);
+    CHECK(tint_outer_size != 0u);
+    memset(&tint_spec, 0, sizeof(tint_spec));
+    tint_spec.aura_colour = 0x0000FF00u; /* BGR: pure green */
+    CHECK(PortZwEffects_TintWarriorPak(tint_outer, tint_outer_size, &tint_spec,
+                                       &tinted_pak, &tinted_pak_size));
+    CHECK(PortPak_InspectMemory(tinted_pak, tinted_pak_size, &tint_info));
+    CHECK(PortPak_GetEntry(tinted_pak, tinted_pak_size, &tint_info, 5u, &tint_outer_entry));
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                                tint_outer_entry.size, &tint_info));
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset,
+                           tint_outer_entry.size, &tint_info, 0u, &tint_inner_entry));
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset +
+                                tint_inner_entry.offset, tint_inner_entry.size, &tint_info));
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset +
+                           tint_inner_entry.offset, tint_inner_entry.size, &tint_info,
+                           0u, &tint_outer_entry));
+    memcpy(tint_rgb, (unsigned char *)tinted_pak + tint_outer_entry.offset +
+                     tint_inner_entry.offset + tint_outer_entry.offset, sizeof(tint_rgb));
+    CHECK(tint_rgb[0] == 0.0f && tint_rgb[1] == 255.0f && tint_rgb[2] == 0.0f);
+    free(tinted_pak);
+    tinted_pak = NULL;
+    tinted_pak_size = 0u;
 
     /* Technique Lab stat patching: model part 23 and Blast 1 part 24. */
     memset(&lab_spec, 0, sizeof(lab_spec));
