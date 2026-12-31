@@ -117,6 +117,11 @@ int main(void) {
     unsigned char base_effects[0x1000];
     unsigned char skill_effects[0x1000];
     unsigned char tech_effects[0x1000];
+    unsigned char base_camera_pack[0x1000], donor_camera_pack[0x1000];
+    unsigned char base_common_pack[0x2000], donor_common_pack[0x2000];
+    unsigned char camera_base_effects[0x4000], camera_donor_effects[0x4000];
+    unsigned char camera_base_blob[4] = {1u, 2u, 3u, 4u};
+    unsigned char camera_donor_blob[5] = {9u, 8u, 7u, 6u, 5u};
     unsigned char anim_raw[0x200];
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
@@ -146,6 +151,9 @@ int main(void) {
     PortPakInfo composed_anim_info;
     PortPakEntryInfo source_anim_entry, output_anim_entry;
     size_t base_effects_size, skill_effects_size, tech_effects_size;
+    size_t base_camera_pack_size, donor_camera_pack_size;
+    size_t base_common_pack_size, donor_common_pack_size;
+    size_t camera_base_effects_size, camera_donor_effects_size;
     void *composed_effects = NULL;
     size_t composed_effects_size = 0u;
 
@@ -218,6 +226,37 @@ int main(void) {
     free(composed_effects);
     composed_effects = NULL;
     composed_effects_size = 0u;
+
+    /* The camera pack is nested in effects part 5 -> common sub-part 7. */
+    base_camera_pack_size = make_pak_with_entry_at(base_camera_pack, sizeof(base_camera_pack),
+                                                   4u, 0u, camera_base_blob,
+                                                   sizeof(camera_base_blob));
+    donor_camera_pack_size = make_pak_with_entry_at(donor_camera_pack, sizeof(donor_camera_pack),
+                                                    4u, 1u, camera_donor_blob,
+                                                    sizeof(camera_donor_blob));
+    base_common_pack_size = make_pak_with_entry_at(base_common_pack, sizeof(base_common_pack),
+                                                   8u, 7u, base_camera_pack,
+                                                   base_camera_pack_size);
+    donor_common_pack_size = make_pak_with_entry_at(donor_common_pack, sizeof(donor_common_pack),
+                                                    8u, 7u, donor_camera_pack,
+                                                    donor_camera_pack_size);
+    camera_base_effects_size = make_pak_with_entry_at(camera_base_effects,
+                                                      sizeof(camera_base_effects), 6u, 5u,
+                                                      base_common_pack, base_common_pack_size);
+    camera_donor_effects_size = make_pak_with_entry_at(camera_donor_effects,
+                                                       sizeof(camera_donor_effects), 6u, 5u,
+                                                       donor_common_pack, donor_common_pack_size);
+    CHECK(base_camera_pack_size != 0u && donor_camera_pack_size != 0u);
+    CHECK(base_common_pack_size != 0u && donor_common_pack_size != 0u);
+    CHECK(camera_base_effects_size != 0u && camera_donor_effects_size != 0u);
+    memset(&effects_spec, 0, sizeof(effects_spec));
+    effects_spec.technique_camera_paks[0] = camera_donor_effects;
+    effects_spec.technique_camera_sizes[0] = camera_donor_effects_size;
+    effects_spec.technique_camera_from[0] = 1u;
+    CHECK(PortZwEffects_BuildWarriorPak(camera_base_effects, camera_base_effects_size,
+                                        &effects_spec, &composed_effects,
+                                        &composed_effects_size, &companion_info));
+    CHECK(composed_effects != NULL && composed_effects_size != 0u);
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MAX_PART_COUNT + 1u);
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
