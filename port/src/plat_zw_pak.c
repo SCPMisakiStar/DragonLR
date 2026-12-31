@@ -44,6 +44,8 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
                 nv > UINT32_MAX - info->vertex_count) return 0;
             texture_key = read_texture_key(w + 4u);
             info->batches[info->batch_count].offset = (uint32_t)(cursor + 8u + (size_t)p * 4u);
+            info->batches[info->batch_count].vertex_offset = info->batches[info->batch_count].offset +
+                22u * 4u;
             info->batches[info->batch_count].vertex_count = nv;
             info->batches[info->batch_count].texture_key = texture_key;
             info->batches[info->batch_count].record_index = (uint16_t)record_index;
