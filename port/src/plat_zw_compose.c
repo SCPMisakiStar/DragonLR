@@ -1350,7 +1350,7 @@ int PortZwCompose_TransformPlannedMesh(
         output_model->record_count != plan->record_count ||
         output_model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
-        mesh_size > UINT32_MAX) return 0;
+        mesh_size == 0u || mesh_size > UINT32_MAX) return 0;
     body = sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model;
     if (body == NULL || body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         !PortZwCompose_ExtractSkeleton(body, &skeleton)) return 0;
