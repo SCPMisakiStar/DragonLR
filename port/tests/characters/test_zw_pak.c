@@ -115,8 +115,8 @@ int main(void) {
     mesh[0x1d0u + 0x0au] = 3u;
     parts[2].bytes = mesh;
     parts[2].size = sizeof(mesh);
-    parts[3].bytes = texture_table;
-    parts[3].size = sizeof(texture_table);
+    parts[11].bytes = texture_table;
+    parts[11].size = sizeof(texture_table);
 
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
@@ -228,8 +228,8 @@ int main(void) {
 
     free(pak);
     pak = NULL;
-    parts[3].size = 1u;
-    parts[3].bytes = NULL;
+    parts[11].size = 1u;
+    parts[11].bytes = NULL;
     CHECK(!PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak == NULL && pak_size == 0);
 
