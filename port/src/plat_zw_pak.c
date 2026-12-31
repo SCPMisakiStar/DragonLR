@@ -11,6 +11,9 @@ static uint16_t read_le16(const unsigned char *p) {
 
 static uint32_t read_le32(const unsigned char *p);
 static float read_le_float(const unsigned char *p);
+static uint64_t read_le64(const unsigned char *p) {
+    return (uint64_t)read_le32(p) | ((uint64_t)read_le32(p + 4u) << 32);
+}
 
 static uint32_t read_texture_key(const unsigned char *h) {
     uint64_t value = (uint64_t)read_le32(h + 16u) | ((uint64_t)read_le32(h + 20u) << 32);
@@ -73,6 +76,79 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
         }
     }
     return dma_end && vif_end;
+}
+
+static int inspect_seam_section(const unsigned char *bytes, size_t size,
+                                  PortZwModelInfo *info) {
+    uint32_t seam_ofs = read_le32(bytes + 0x70u);
+    uint32_t record_end = 0u, vtx_count, tri_count, vtx_ofs, tri_ofs;
+    uint64_t vtx_bytes, tri_bytes, vtx_end, tri_end;
+    uint32_t i, axis;
+    if (seam_ofs == 0u) return 1;
+    if ((seam_ofs & 0x0fu) != 0u || seam_ofs < info->records_offset ||
+        seam_ofs > size || size - seam_ofs < 0x10u) return 0;
+    for (i = 0; i < info->record_count; ++i) {
+        uint32_t end = info->records[i].offset + info->records[i].size;
+        if (end > record_end) record_end = end;
+    }
+    if (seam_ofs < record_end) return 0;
+    vtx_count = read_le32(bytes + seam_ofs);
+    tri_count = read_le32(bytes + seam_ofs + 4u);
+    vtx_ofs = read_le32(bytes + seam_ofs + 8u);
+    tri_ofs = read_le32(bytes + seam_ofs + 12u);
+    if (vtx_count == 0u || tri_count == 0u ||
+        vtx_count > INT32_MAX || tri_count > INT32_MAX ||
+        vtx_ofs > INT32_MAX || tri_ofs > INT32_MAX ||
+        (vtx_ofs & 0x0fu) != 0u || (tri_ofs & 0x0fu) != 0u ||
+        vtx_ofs < seam_ofs + 0x10u || tri_ofs < seam_ofs + 0x10u ||
+        vtx_ofs < record_end || tri_ofs < record_end) return 0;
+    vtx_bytes = (uint64_t)vtx_count * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+    tri_bytes = (uint64_t)tri_count * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+    vtx_end = (uint64_t)vtx_ofs + vtx_bytes;
+    tri_end = (uint64_t)tri_ofs + tri_bytes;
+    if (vtx_end > size || tri_end > size ||
+        ((uint64_t)vtx_ofs < tri_end && (uint64_t)tri_ofs < vtx_end)) return 0;
+
+    for (i = 0; i < vtx_count; ++i) {
+        const unsigned char *vtx = bytes + vtx_ofs +
+            (size_t)i * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+        uint32_t node = read_le32(vtx + 0x1cu);
+        int found = 0;
+        if (node >= 0x47u) return 0; /* the native builder keeps seams on the common, non-chain skeleton */
+        for (axis = 0; axis < info->record_count; ++axis) {
+            if (info->records[axis].node == node) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return 0;
+        for (axis = 0; axis < 4u; ++axis) {
+            if (!isfinite(read_le_float(vtx + axis * 4u))) return 0;
+        }
+        for (axis = 0; axis < 3u; ++axis) {
+            if (!isfinite(read_le_float(vtx + 0x10u + axis * 4u))) return 0;
+        }
+        for (axis = 0; axis < 4u; ++axis) {
+            if (!isfinite(read_le_float(vtx + 0x20u + axis * 4u))) return 0;
+        }
+    }
+    for (i = 0; i < tri_count; ++i) {
+        const unsigned char *tri = bytes + tri_ofs +
+            (size_t)i * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+        uint32_t j;
+        for (j = 0; j < 3u; ++j) {
+            if (read_le32(tri + j * 4u) >= vtx_count) return 0;
+        }
+    }
+
+    info->seams.offset = seam_ofs;
+    info->seams.vertex_offset = vtx_ofs;
+    info->seams.triangle_offset = tri_ofs;
+    info->seams.vertex_count = vtx_count;
+    info->seams.triangle_count = tri_count;
+    info->seams.base_tex0 = read_le64(bytes + tri_ofs + 0x10u);
+    info->seams.shade_tex0 = read_le64(bytes + tri_ofs + 0x18u);
+    return 1;
 }
 
 int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out) {
@@ -142,7 +218,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
             if (record->declared_vertex_count != 0u && info->batch_count == first_batch) goto fail;
         }
         count++;
-        if (terminal != 0u) { info->record_count = count; return 1; }
+        if (terminal != 0u) { info->record_count = count; return inspect_seam_section(bytes, size, info); }
         depth = next_depth;
         offset += record_size;
     }
