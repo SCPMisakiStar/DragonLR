@@ -125,6 +125,8 @@ int PortZwModel_ReadBatchVertices(const void *bytes, size_t size,
                                   PortZwModelVertex *vertices, size_t capacity);
 /* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
+/* Reads the texture table from part 3 of a validated Z Warriors model PAK. */
+int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Validates a Z Warriors PAK and inspects its native mesh payload (part 2). */
 int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
