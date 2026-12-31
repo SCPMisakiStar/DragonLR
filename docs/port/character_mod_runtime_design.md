@@ -559,3 +559,32 @@ Therefore, the high-language model-file lip lookup reaching arithmetic index `0x
 The 252-part model PAK invariant remains unchanged. Next checks are to trace the model-creation path that invokes `BtlObj_BindTables`, determine when `BtlObj_BindCommonTables` runs relative to it, and verify whether the common lip table is guaranteed to be available for both language modes. The progress-dependent model lookup at `gProgress->unk00 + 0x2D` remains a separate range requirement.
 
 This pass was source inspection/documentation only. No code behavior was changed, no tests were run, and no Android build or APK compilation was started.
+
+
+## Fusion update — confirmed zero-based native PAK lookup semantics
+
+The implementation of `BObjFile_GetEntry` has now been located in `src/battle/bobj_a.c`:
+
+```c
+void *BObjFile_GetEntry(BObjFile *file, s32 n) {
+    u32 *buf = file->buf;
+    if (buf[n + 1] != buf[n]) {
+        return (u8 *)buf + (buf[n] >> 2 << 2);
+    }
+    return NULL;
+}
+```
+
+This confirms that `n` is a **zero-based** entry index: the routine compares offset-table elements `n` and `n+1`. The earlier uncertainty about whether the native function might use one-based indexing is resolved.
+
+Consequences for the existing table-size requirements:
+
+- Model-file high-language lip lookup can request index `0xFC` (252). A table with 252 entries only has valid indices 0..251, so this access would be out of range if that path is executed against that model file.
+- Animation binding requests indices 1..0x19E; the highest index 414 requires at least 415 entries. The existing `0x19F` minimum is correct.
+- Effects binding requests indices 1..6; the highest index 6 requires at least 7 entries. The existing effects minimum is correct.
+
+The common lip binder still matters: `BtlObj_BindCommonTables` fills the same 100 lip pointers from the common resource. However, that does not by itself make the model lookup safe, because `BtlObj_BindTables` performs its model-file lookups before any later overwrite. The call order, language-specific path, and actual stock model PAK count must be verified before changing the builder.
+
+**No model PAK count change is made in this pass.** The next required evidence is the actual native model resource table length (or a verified original resource) and the model-creation call sequence around `BtlObj_BindTables` / `BtlObj_BindCommonTables`. Until then, keep the custom-fighter combat safety gate enabled.
+
+This was a source-inspection and documentation update only. No tests, Android build, or APK compilation were run.
