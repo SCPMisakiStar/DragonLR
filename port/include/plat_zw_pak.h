@@ -49,6 +49,13 @@ typedef struct PortZwModelRecord {
     uint16_t depth;
     uint16_t pop;
     uint16_t terminal;
+    uint32_t declared_vertex_count;
+    float pivot_a[3];
+    float pivot_b[3];
+    float pivot_delta[3];
+    float bounds_center[3];
+    float bounds_half_size[3];
+    float bounds_radius;
     int16_t parent;
 } PortZwModelRecord;
 
