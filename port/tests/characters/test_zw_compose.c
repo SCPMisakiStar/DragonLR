@@ -15,6 +15,11 @@ static void write_le32(unsigned char *p, uint32_t value) {
     p[3] = (unsigned char)(value >> 24);
 }
 
+static uint32_t read_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 static void write_le_float(unsigned char *p, float value) {
     uint32_t bits;
     memcpy(&bits, &value, sizeof(bits));
@@ -473,9 +478,11 @@ int main(void) {
         CHECK(remap.ramps[0].destination_key == 0u);
         CHECK(PortZwTexture_Inspect(packed_texture, packed_texture_size, &packed_info));
         CHECK(packed_info.entry_count == 2u);
-        CHECK(((uint64_t)read_le_float(mesh + 20u) == 0u));
-        CHECK((mesh[20] & 0x3fu) == 0u && (mesh[24] & 0xe0u) == 0u);
-        CHECK((mesh[40] & 0xe0u) == 0u);
+        CHECK((read_le32(mesh + 20u) & 0x3fffu) == 0u);
+        CHECK(((read_le32(mesh + 24u) >> 5) & 0x3fffu) == 0u);
+        CHECK(((read_le32(mesh + 40u) >> 5) & 0x3fffu) == 0u);
+        free(packed_texture);
+        packed_texture = NULL;
 
         memcpy(mesh_snapshot, mesh, sizeof(mesh));
         batch_origins[0] = 1;
@@ -485,7 +492,6 @@ int main(void) {
         CHECK(packed_texture == NULL && packed_texture_size == 0u);
         CHECK(memcmp(mesh_snapshot, mesh, sizeof(mesh)) == 0);
         CHECK(remap.pictures[0].destination_key == 0u && remap.ramps[0].destination_key == 0u);
-        free(packed_texture);
     }
 
     return 0;
