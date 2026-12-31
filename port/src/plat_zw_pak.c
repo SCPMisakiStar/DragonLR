@@ -2,7 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
-#include "plat_zw_compose.h"
 
 #define PORT_ZW_MODEL_SIGNATURE 0x6c646d70u /* pmdl */
 
