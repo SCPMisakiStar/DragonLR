@@ -67,6 +67,7 @@ typedef struct PortZwModelBatch {
     uint32_t vertex_offset;
     uint32_t vertex_count;
     uint32_t texture_key;
+    uint32_t shading_ramp_key;
     uint16_t record_index;
 } PortZwModelBatch;
 
