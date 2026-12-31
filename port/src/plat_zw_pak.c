@@ -989,6 +989,8 @@ typedef struct PortZwPackedTextureItem {
     PortZwTextureEntry entry;
     int16_t origin;
     uint8_t is_ramp;
+    uint8_t is_face;
+    uint16_t reserved;
     uint32_t destination_key;
 } PortZwPackedTextureItem;
 
@@ -1058,6 +1060,25 @@ static int zw_texture_get_source_entry(const PortZwTextureSource *sources,
     return 0;
 }
 
+
+static int zw_texture_get_source_entry_index(const PortZwTextureSource *sources,
+                                             uint32_t source_count, int16_t origin,
+                                             uint32_t index, PortZwTextureEntry *out) {
+    PortZwTextureInfo info;
+    const PortZwTextureSource *source;
+    if (sources == NULL || out == NULL || origin < 0 ||
+        (uint32_t)origin >= source_count || source_count > PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
+    source = &sources[(uint32_t)origin];
+    if (source->bytes == NULL || source->size == 0u ||
+        index >= source->picture_count ||
+        !PortZwTexture_Inspect(source->bytes, source->size, &info) ||
+        source->picture_count > info.entry_count ||
+        source->ramp_count > info.entry_count - source->picture_count ||
+        index >= info.entry_count) return 0;
+    *out = info.entries[index];
+    return 1;
+}
+
 static int zw_texture_copy_payload(unsigned char *out, size_t out_size, size_t *cursor,
                                    const PortZwTextureSource *source,
                                    uint32_t source_offset_words, uint32_t payload_size,
@@ -1086,6 +1107,8 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     PortZwPackedTextureItem items[PORT_ZW_TEXTURE_MAX_ENTRIES];
     unsigned char *buffer = NULL;
     uint32_t item_count, i, pixel_end = 0u, palette_end = 0u, ramp_end = 0u;
+    uint32_t face_pic_index = UINT32_MAX, face_tbp = 0u, face_cbp = 0u;
+    uint32_t face_tbp_end = 0u, face_cbp_end = 0u;
     size_t total, cursor;
 
     if (out_bytes == NULL || out_size == NULL) return 0;
@@ -1099,6 +1122,42 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
         remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
 
     updated = *remap;
+    if (updated.has_face) {
+        PortZwTextureEntry face_entry;
+        uint32_t face_key, p;
+        int found = 0;
+        if (!zw_texture_get_source_entry_index(sources, source_count,
+                                               updated.face_source_origin,
+                                               updated.face_source_index, &face_entry)) return 0;
+        face_key = face_entry.pixel_block_offset |
+                   (face_entry.palette_block_offset << 16);
+        if (face_key == 0u || face_entry.pixel_block_step == 0u ||
+            face_entry.pixel_block_offset > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT ||
+            face_entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - face_entry.pixel_block_offset ||
+            face_entry.palette_block_offset > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT ||
+            face_entry.palette_block_step > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT - face_entry.palette_block_offset) return 0;
+        face_tbp = face_entry.pixel_block_offset;
+        face_cbp = face_entry.palette_block_offset;
+        face_tbp_end = face_tbp + face_entry.pixel_block_step;
+        face_cbp_end = face_cbp + face_entry.palette_block_step;
+        for (p = 0; p < updated.picture_count; ++p) {
+            if (updated.pictures[p].source_origin == updated.face_source_origin &&
+                updated.pictures[p].source_key == face_key) {
+                face_pic_index = p;
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            if (updated.picture_count + updated.ramp_count >= PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+            face_pic_index = updated.picture_count++;
+            updated.pictures[face_pic_index].source_origin = updated.face_source_origin;
+            updated.pictures[face_pic_index].reserved = 0u;
+            updated.pictures[face_pic_index].source_key = face_key;
+            updated.pictures[face_pic_index].destination_key = face_key;
+        }
+    }
+    updated.face_output_index = updated.has_face ? face_pic_index : UINT32_MAX;
     item_count = updated.picture_count + updated.ramp_count;
     memset(items, 0, sizeof(items));
 
@@ -1121,6 +1180,7 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
             !zw_texture_get_source_entry(sources, source_count, mapping->source_origin,
                                          mapping->source_key, item->is_ramp, &item->entry)) return 0;
         item->origin = mapping->source_origin;
+        item->is_face = (uint8_t)(!item->is_ramp && updated.has_face && i == face_pic_index);
 
         for (j = 0; j < i; ++j) {
             const PortZwTextureRemapEntry *previous =
@@ -1138,7 +1198,19 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
             item->entry.pixel_block_offset = ramp_end;
             item->destination_key = ramp_end;
             ramp_end += item->entry.pixel_block_step;
+        } else if (item->is_face) {
+            item->entry.pixel_block_offset = face_tbp;
+            item->entry.palette_block_offset = face_cbp;
+            item->destination_key = face_tbp | (face_cbp << 16);
         } else {
+            if (pixel_end > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT ||
+                palette_end > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT ||
+                item->entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - pixel_end ||
+                item->entry.palette_block_step > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT - palette_end) return 0;
+            if (pixel_end < face_tbp_end && pixel_end + item->entry.pixel_block_step > face_tbp)
+                pixel_end = face_tbp_end;
+            if (palette_end < face_cbp_end && palette_end + item->entry.palette_block_step > face_cbp)
+                palette_end = face_cbp_end;
             if (pixel_end > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT ||
                 palette_end > PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT ||
                 item->entry.pixel_block_step > PORT_ZW_TEXTURE_PIXEL_BLOCK_LIMIT - pixel_end ||
