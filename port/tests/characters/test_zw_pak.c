@@ -122,6 +122,13 @@ int main(void) {
     unsigned char camera_base_effects[0x4000], camera_donor_effects[0x4000];
     unsigned char camera_base_blob[4] = {1u, 2u, 3u, 4u};
     unsigned char camera_donor_blob[5] = {9u, 8u, 7u, 6u, 5u};
+    unsigned char lab_super[0x244] = {0};
+    unsigned char lab_skill[0xC8] = {0};
+    PortZwLabSpec lab_spec;
+    void *lab_super_out = NULL, *lab_skill_out = NULL;
+    size_t lab_super_out_size = 0u, lab_skill_out_size = 0u;
+    int32_t lab_i32;
+    float lab_f32;
     unsigned char anim_raw[0x200];
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
@@ -159,6 +166,71 @@ int main(void) {
     size_t camera_base_effects_size, camera_donor_effects_size;
     void *composed_effects = NULL;
     size_t composed_effects_size = 0u;
+
+    /* Technique Lab stat patching: model part 23 and Blast 1 part 24. */
+    memset(&lab_spec, 0, sizeof(lab_spec));
+    lab_i32 = 100;
+    memcpy(lab_super + 0x184u, &lab_i32, sizeof(lab_i32));
+    lab_i32 = 25;
+    memcpy(lab_super + 0x190u, &lab_i32, sizeof(lab_i32));
+    lab_f32 = 2.0f;
+    memcpy(lab_super + 0x16Cu, &lab_f32, sizeof(lab_f32));
+    lab_f32 = 1.0f;
+    memcpy(lab_super + 0x178u, &lab_f32, sizeof(lab_f32));
+    lab_i32 = 100;
+    memcpy(lab_skill + 0x84u, &lab_i32, sizeof(lab_i32));
+    lab_i32 = 50;
+    memcpy(lab_skill + 0x8Cu, &lab_i32, sizeof(lab_i32));
+    lab_spec.set[2] = (1u << 0) | (1u << 2) | (1u << 8) | (1u << 11);
+    lab_spec.values[2][0] = 200;
+    lab_spec.values[2][2] = 3;
+    lab_spec.values[2][8] = 50;
+    lab_spec.values[2][11] = 1;
+    lab_spec.set[0] = (1u << 0) | (1u << 3) | (1u << 7) |
+                      (1u << 11) | (1u << 13) | (1u << 14);
+    lab_spec.values[0][0] = 200;
+    lab_spec.values[0][3] = 120;
+    lab_spec.values[0][7] = 150;
+    lab_spec.values[0][11] = 1;
+    lab_spec.values[0][13] = 25;
+    lab_spec.values[0][14] = 400;
+    CHECK(PortZwLab_Apply(lab_super, sizeof(lab_super), lab_skill, sizeof(lab_skill),
+                          &lab_spec, &lab_super_out, &lab_super_out_size,
+                          &lab_skill_out, &lab_skill_out_size));
+    CHECK(lab_super_out_size == sizeof(lab_super) && lab_skill_out_size == sizeof(lab_skill));
+    memcpy(&lab_i32, (unsigned char *)lab_super_out + 0x184u, sizeof(lab_i32));
+    CHECK(lab_i32 == 200);
+    memcpy(&lab_i32, (unsigned char *)lab_super_out + 0x190u, sizeof(lab_i32));
+    CHECK(lab_i32 == 50);
+    CHECK(((unsigned char *)lab_super_out)[0x9Cu] == 2u);
+    memcpy(&lab_f32, (unsigned char *)lab_super_out + 0x16Cu, sizeof(lab_f32));
+    CHECK(lab_f32 == 5.0f);
+    memcpy(&lab_f32, (unsigned char *)lab_super_out + 0x178u, sizeof(lab_f32));
+    CHECK(lab_f32 == 2.5f);
+    memcpy(&lab_i32, (unsigned char *)lab_super_out + 0x0Cu, sizeof(lab_i32));
+    CHECK((lab_i32 & 1) != 0);
+    memcpy(&lab_i32, (unsigned char *)lab_skill_out + 0x84u, sizeof(lab_i32));
+    CHECK(lab_i32 == 200);
+    memcpy(&lab_i32, (unsigned char *)lab_skill_out + 0x8Cu, sizeof(lab_i32));
+    CHECK(lab_i32 == 100);
+    CHECK(((unsigned char *)lab_skill_out)[0x96u] == 20u);
+    memcpy(&lab_f32, (unsigned char *)lab_skill_out + 0xA0u, sizeof(lab_f32));
+    CHECK(lab_f32 == 1.5f);
+    memcpy(&lab_i32, (unsigned char *)lab_skill_out + 0xA8u, sizeof(lab_i32));
+    CHECK(lab_i32 == 25);
+    memcpy(&lab_i32, (unsigned char *)lab_skill_out + 0xB0u, sizeof(lab_i32));
+    CHECK(lab_i32 == 400);
+    CHECK(memcmp(lab_super, lab_super_out, sizeof(lab_super)) != 0);
+    CHECK(memcmp(lab_skill, lab_skill_out, sizeof(lab_skill)) != 0);
+    free(lab_super_out);
+    free(lab_skill_out);
+    lab_super_out = NULL;
+    lab_skill_out = NULL;
+    lab_spec.set[2] = (1u << 12);
+    CHECK(!PortZwLab_Apply(lab_super, sizeof(lab_super), lab_skill, sizeof(lab_skill),
+                           &lab_spec, &lab_super_out, &lab_super_out_size,
+                           &lab_skill_out, &lab_skill_out_size));
+    CHECK(lab_super_out == NULL && lab_skill_out == NULL);
 
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT);
     CHECK(companion_size != 0u);
