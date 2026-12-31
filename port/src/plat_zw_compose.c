@@ -1764,6 +1764,162 @@ int PortZwCompose_BuildMeshStream(
 
 
 
+
+int PortZwCompose_RewriteRecordBatches(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    uint32_t record_index, const uint8_t *keep_mask, size_t keep_count,
+    void **out_record, size_t *out_record_size) {
+    const unsigned char *bytes = (const unsigned char *)model_bytes;
+    const PortZwModelRecord *record;
+    unsigned char *output;
+    size_t cursor, end, write_at, tail_size;
+    uint32_t batch_seen = 0u, kept_vertices = 0u, i;
+    float lo[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
+    float hi[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+    int have_vertex = 0, dma_end = 0;
+    if (out_record == NULL || out_record_size == NULL) return 0;
+    *out_record = NULL;
+    *out_record_size = 0u;
+    if (bytes == NULL || model == NULL || keep_mask == NULL ||
+        record_index >= model->record_count || model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES || keep_count < model->batch_count ||
+        model_size > UINT32_MAX) return 0;
+    record = &model->records[record_index];
+    if (record->offset > model_size || record->size > model_size - record->offset ||
+        record->size < PORT_ZW_MODEL_RECORD_DATA_OFFSET || (record->size & 0x0fu) != 0u) return 0;
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        if (batch->record_index != record_index) continue;
+        if (batch->vertex_count > (UINT32_MAX - kept_vertices)) return 0;
+        if (keep_mask[i]) {
+            uint32_t v;
+            if (batch->vertex_offset > model_size ||
+                batch->vertex_count > (model_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE)
+                return 0;
+            for (v = 0; v < batch->vertex_count; ++v) {
+                const unsigned char *vertex = bytes + batch->vertex_offset +
+                                              (size_t)v * PORT_ZW_MODEL_VERTEX_STRIDE;
+                uint32_t axis;
+                for (axis = 0; axis < 3u; ++axis) {
+                    float value = compose_read_le_float(vertex + axis * 4u);
+                    if (!isfinite(value)) return 0;
+                    if (value < lo[axis]) lo[axis] = value;
+                    if (value > hi[axis]) hi[axis] = value;
+                }
+                have_vertex = 1;
+            }
+            kept_vertices += batch->vertex_count;
+        }
+    }
+    output = (unsigned char *)calloc(1u, record->size);
+    if (output == NULL) return 0;
+    memcpy(output, bytes + record->offset, PORT_ZW_MODEL_RECORD_DATA_OFFSET);
+    cursor = (size_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
+    end = (size_t)record->offset + record->size;
+    write_at = PORT_ZW_MODEL_RECORD_DATA_OFFSET;
+    while (cursor < end) {
+        uint32_t tag, qwc, dma_id, words, p = 0u;
+        size_t stream_size, out_stream_start, packet_start, out_stream_bytes;
+        if (end - cursor < 16u) goto fail;
+        tag = compose_read_le32(bytes + cursor);
+        qwc = tag & 0xffffu;
+        dma_id = tag >> 28;
+        if ((size_t)qwc > (end - cursor - 16u) / 16u) goto fail;
+        stream_size = 8u + (size_t)qwc * 16u;
+        words = qwc * 4u + 2u;
+        packet_start = write_at;
+        if (packet_start > record->size - 16u) goto fail;
+        memcpy(output + write_at, bytes + cursor, 16u);
+        out_stream_start = write_at + 8u;
+        out_stream_bytes = 0u;
+        while (p + 22u <= words) {
+            const unsigned char *stream = bytes + cursor + 8u;
+            const unsigned char *batch_bytes = stream + (size_t)p * 4u;
+            uint32_t nv, needed;
+            int batch_index = -1;
+            if (compose_read_le32(batch_bytes) != PORT_ZW_MODEL_VIF_BATCH) break;
+            nv = compose_read_le32(batch_bytes + 13u * 4u) & 0x7fffu;
+            needed = 22u + nv * 12u + 1u;
+            if (needed > words - p) goto fail;
+            for (i = 0; i < model->batch_count; ++i) {
+                if (model->batches[i].record_index == record_index &&
+                    model->batches[i].offset == cursor + 8u + (size_t)p * 4u) {
+                    if (batch_index >= 0) goto fail;
+                    batch_index = (int)i;
+                }
+            }
+            if (batch_index < 0) goto fail;
+            if (keep_mask[batch_index]) {
+                size_t bytes_to_copy = (size_t)needed * 4u;
+                if (out_stream_bytes > record->size - out_stream_start ||
+                    bytes_to_copy > record->size - out_stream_start - out_stream_bytes) goto fail;
+                memcpy(output + out_stream_start + out_stream_bytes, batch_bytes, bytes_to_copy);
+                out_stream_bytes += bytes_to_copy;
+            }
+            ++batch_seen;
+            p += needed;
+        }
+        {
+            size_t tail_bytes = (size_t)(words - p) * 4u;
+            const unsigned char *stream = bytes + cursor + 8u;
+            if (out_stream_bytes > record->size - out_stream_start ||
+                tail_bytes > record->size - out_stream_start - out_stream_bytes) goto fail;
+            if (tail_bytes != 0u)
+                memcpy(output + out_stream_start + out_stream_bytes, stream + (size_t)p * 4u, tail_bytes);
+            out_stream_bytes += tail_bytes;
+        }
+        if (out_stream_bytes < 8u) {
+            /* DMA tags always carry their two embedded VIF words, even when all mesh batches are removed. */
+            size_t pad = 8u - out_stream_bytes;
+            memset(output + out_stream_start + out_stream_bytes, 0, pad);
+            out_stream_bytes += pad;
+        }
+        while ((out_stream_bytes & 15u) != 8u) {
+            if (out_stream_bytes >= record->size - out_stream_start) goto fail;
+            output[out_stream_start + out_stream_bytes++] = 0u;
+        }
+        if ((out_stream_bytes - 8u) / 16u > 0xffffu) goto fail;
+        compose_write_le32(output + packet_start,
+                           (tag & 0xffff0000u) | (uint32_t)((out_stream_bytes - 8u) / 16u));
+        write_at = out_stream_start + out_stream_bytes;
+        cursor += 16u + stream_size - 8u;
+        if (dma_id == 6u) {
+            dma_end = 1;
+            break;
+        }
+    }
+    if (!dma_end) goto fail;
+    tail_size = end - cursor;
+    if (tail_size > record->size - write_at) goto fail;
+    if (tail_size != 0u) memcpy(output + write_at, bytes + cursor, tail_size);
+    write_at += tail_size;
+    write_at = compose_align16_size(write_at);
+    if (write_at > record->size || batch_seen == 0u) goto fail;
+    compose_write_le32(output, (uint32_t)write_at);
+    compose_write_le16(output + 8u, (uint16_t)(kept_vertices > 0xffffu ? 0xffffu : kept_vertices));
+    if (have_vertex) {
+        float radius2 = 0.0f;
+        uint32_t axis;
+        for (axis = 0; axis < 3u; ++axis) {
+            float center = (lo[axis] + hi[axis]) * 0.5f;
+            float half = (hi[axis] - lo[axis]) * 0.5f;
+            compose_write_le_float(output + 0x40u + axis * 4u, center);
+            compose_write_le_float(output + 0x50u + axis * 4u, half);
+            radius2 += half * half;
+        }
+        compose_write_le_float(output + 0x4cu, 1.0f);
+        compose_write_le_float(output + 0x5cu, sqrtf(radius2));
+    } else {
+        memset(output + 0x40u, 0, 0x20u);
+    }
+    *out_record = output;
+    *out_record_size = write_at;
+    return 1;
+fail:
+    free(output);
+    return 0;
+}
+
 int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
                                     const PortZwComposeRecordPlan *plan,
                                     int16_t *batch_origins, size_t capacity) {
