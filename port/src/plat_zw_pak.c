@@ -1680,10 +1680,12 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
                               void **out_bytes, size_t *out_size,
                               PortZwAnimPakInfo *out_info) {
     PortZwAnimDonorRange ranges[PORT_ZW_ANIM_MAX_WARRIOR_RANGES];
+    PortZwAnimPakInfo local_info;
     size_t count = 0u, i;
     if (out_bytes == NULL || out_size == NULL) return 0;
     *out_bytes = NULL;
     *out_size = 0u;
+    memset(&local_info, 0, sizeof(local_info));
     if (out_info != NULL) memset(out_info, 0, sizeof(*out_info));
     if (base_bytes == NULL || spec == NULL ||
         spec->override_count > PORT_ZW_ANIM_MAX_WARRIOR_RANGES ||
@@ -1712,5 +1714,6 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
         ranges[count++] = spec->overrides[i];
     }
     return PortZwAnim_BuildComposedPak(base_bytes, base_size, ranges, count,
-                                       scratch, scratch_size, out_bytes, out_size, out_info);
+                                       scratch, scratch_size, out_bytes, out_size,
+                                       out_info != NULL ? out_info : &local_info);
 }
