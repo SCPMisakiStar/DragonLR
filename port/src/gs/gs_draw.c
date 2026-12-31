@@ -2079,7 +2079,7 @@ static GsTex texture_get(int ctx, int stageLod) {
     /* `gen` identifies the CONTENT: a hash over the pages the texture and its palette occupy.
        For adjacent draws of the same texture, unchanged page generations prove that
        the previous aggregate is still valid; otherwise hash every page as before. */
-    if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa &&
+    if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa && sLast->gen == gen &&
         tex_last_pages_unchanged(tbp / 32, pages)) {
         pageHash = sLastPageHash;
         pageHashFast = 1;
