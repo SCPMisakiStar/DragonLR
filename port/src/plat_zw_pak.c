@@ -338,16 +338,78 @@ int PortZwPak_InspectTexturePart(const void *data, size_t size, PortZwTextureInf
     if (out == NULL) return 0;
     memset(out, 0, sizeof(*out));
     if (!PortZwPak_InspectModel(data, size, &pak) ||
-        !PortPak_GetEntry(data, size, &pak.pak, 11u, &texture) || texture.size == 0u) return 0;
+        !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_TEXTURE_PART, &texture) || texture.size == 0u) return 0;
     return PortZwTexture_Inspect((const unsigned char *)data + texture.offset, texture.size, out);
 }
+static int chain_node_valid(uint8_t node) {
+    return node == 0u || node == 0xffu ||
+           (node >= 0x47u && node < PORT_ZW_MODEL_NODE_COUNT);
+}
+
+static int chain_float_array_valid(const unsigned char *bytes, size_t offset, size_t count) {
+    size_t i;
+    for (i = 0; i < count; ++i) {
+        if (!isfinite(read_le_float(bytes + offset + i * 4u))) return 0;
+    }
+    return 1;
+}
+
+int PortZwChain_Inspect(const void *data, size_t size, PortZwChainInfo *out) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    PortZwChainInfo info;
+    uint32_t i;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&info, 0, sizeof(info));
+    if (bytes == NULL || size < PORT_ZW_CHAIN_PARAM_SIZE) return 0;
+
+    for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
+        uint8_t node = bytes[i];
+        if (!chain_node_valid(node)) return 0;
+        info.node_a[i] = node;
+        if (node >= 0x47u) info.active_a++;
+    }
+    for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
+        uint8_t node = bytes[0x2f0u + i];
+        if (!chain_node_valid(node)) return 0;
+        info.node_b[i] = node;
+        if (node >= 0x47u) info.active_b++;
+    }
+
+    if (!chain_float_array_valid(bytes, 0x010u, 16u) ||
+        !chain_float_array_valid(bytes, 0x050u, 16u) ||
+        !chain_float_array_valid(bytes, 0x090u, 16u) ||
+        !chain_float_array_valid(bytes, 0x110u, 16u) ||
+        !chain_float_array_valid(bytes, 0x150u, 16u) ||
+        !chain_float_array_valid(bytes, 0x1d0u, 16u) ||
+        !chain_float_array_valid(bytes, 0x210u, 16u) ||
+        !chain_float_array_valid(bytes, 0x260u, 16u) ||
+        !chain_float_array_valid(bytes, 0x2a0u, 16u) ||
+        !chain_float_array_valid(bytes, 0x300u, 8u) ||
+        !chain_float_array_valid(bytes, 0x320u, 8u)) return 0;
+
+    *out = info;
+    return 1;
+}
+
+int PortZwPak_InspectChainPart(const void *data, size_t size, PortZwChainInfo *out) {
+    PortZwPakInfo pak;
+    PortPakEntryInfo chain;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!PortZwPak_InspectModel(data, size, &pak) ||
+        !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_CHAIN_PART, &chain) ||
+        chain.size == 0u) return 0;
+    return PortZwChain_Inspect((const unsigned char *)data + chain.offset, chain.size, out);
+}
+
 int PortZwPak_InspectMeshPart(const void *data, size_t size, PortZwModelInfo *out) {
     PortZwPakInfo pak;
     PortPakEntryInfo mesh;
     if (out == NULL) return 0;
     memset(out, 0, sizeof(*out));
     if (!PortZwPak_InspectModel(data, size, &pak) ||
-        !PortPak_GetEntry(data, size, &pak.pak, 2u, &mesh) ||
+        !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_MESH_PART, &mesh) ||
         mesh.size == 0u) return 0;
     return PortZwModel_InspectMesh((const unsigned char *)data + mesh.offset,
                                    mesh.size, out);
