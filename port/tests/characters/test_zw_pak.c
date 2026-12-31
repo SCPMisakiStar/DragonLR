@@ -32,6 +32,8 @@ int main(void) {
     uint32_t i;
     unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
+    unsigned char texture_table[0x60] = {0};
+    PortZwTextureInfo texture_info;
 
     memset(parts, 0, sizeof(parts));
     memcpy(metadata, "BT3WARRI", 8);
@@ -44,6 +46,27 @@ int main(void) {
     parts[2].bytes = NULL; /* populated below after the mesh fixture is built */
     parts[0].bytes = tiny;
     parts[0].size = sizeof(tiny);
+
+    put_le32(texture_table, 1u);
+    put_le32(texture_table + 4u, 8u);
+    put_le32(texture_table + 8u, 0x120u);
+    put_le32(texture_table + 12u, 0x40u);
+    put_le32(texture_table + 0x20u, 0x10u);
+    put_le32(texture_table + 0x24u, 0x20u);
+    put_le32(texture_table + 0x28u, 0x80u);
+    put_le32(texture_table + 0x2cu, 0x40u);
+    put_le32(texture_table + 0x40u, 0x30u);
+    put_le32(texture_table + 0x44u, 0x08u);
+    CHECK(PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
+    CHECK(texture_info.entry_count == 1u);
+    CHECK(texture_info.entries_offset == 0x20u);
+    CHECK(texture_info.base_pixel_block == 0x120u);
+    CHECK(texture_info.entries[0].pixel_offset_words == 0x10u);
+    CHECK(texture_info.entries[0].palette_offset_words == 0x20u);
+    CHECK(texture_info.entries[0].pixel_size == 0x80u);
+    CHECK(texture_info.entries[0].palette_size == 0x40u);
+    put_le32(texture_table, PORT_ZW_TEXTURE_MAX_ENTRIES + 1u);
+    CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     /* First node has one DMA packet containing a single VIF vertex batch. */
