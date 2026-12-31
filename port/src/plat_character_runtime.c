@@ -7,6 +7,7 @@
  */
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include "plat_character_runtime.h"
 #include "plat_zw_pak.h"
 
@@ -97,7 +98,9 @@ int PortCharacterRuntime_StageBattleResources(int side,
                                                PortCharacterRuntimeBattleBuffers *buffers,
                                                void *scratch, size_t scratch_size) {
     PortCharacterResourceData model, animation, effects;
-    PortZwPakInfo model_info;
+    PortZwModelInfo *model_info = NULL;
+    PortZwTextureInfo *texture_info = NULL;
+    PortZwChainInfo *chain_info = NULL;
     PortZwAnimPakInfo animation_info;
     PortPakInfo effects_info;
     int ok = 0;
@@ -120,6 +123,11 @@ int PortCharacterRuntime_StageBattleResources(int side,
         return 0;
     }
 
+    model_info = (PortZwModelInfo *)malloc(sizeof(*model_info));
+    texture_info = (PortZwTextureInfo *)malloc(sizeof(*texture_info));
+    chain_info = (PortZwChainInfo *)malloc(sizeof(*chain_info));
+    if (model_info == NULL || texture_info == NULL || chain_info == NULL) goto cleanup;
+
     if (!PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_MODEL, &model) ||
         !PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_ANIMATION_A, &animation) ||
         !PortCharacterRuntime_Load(side, PORT_CHAR_RESOURCE_ANIMATION_B, &effects)) {
@@ -129,7 +137,8 @@ int PortCharacterRuntime_StageBattleResources(int side,
     if (model.transfer_size > buffers->model_capacity ||
         animation.transfer_size > buffers->animation_capacity ||
         effects.transfer_size > buffers->effects_capacity ||
-        !PortZwPak_ValidateNativeModel(model.bytes, model.size, NULL, NULL, NULL) ||
+        !PortZwPak_ValidateNativeModel(model.bytes, model.size,
+                                       model_info, texture_info, chain_info) ||
         !PortZwPak_ValidateAnimationPayloads(animation.bytes, animation.size,
                                              scratch, scratch_size, &animation_info) ||
         !PortZwPak_InspectEffectsFile(effects.bytes, effects.size, &effects_info)) {
@@ -149,5 +158,8 @@ cleanup:
     PortCharacterLoader_Release(&model);
     PortCharacterLoader_Release(&animation);
     PortCharacterLoader_Release(&effects);
+    free(model_info);
+    free(texture_info);
+    free(chain_info);
     return ok;
 }
