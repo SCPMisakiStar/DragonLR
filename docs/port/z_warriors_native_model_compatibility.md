@@ -426,13 +426,15 @@ The tests now cover a category-bank destination and a Blast 1 donor-slot remap, 
 
 ## 21. Z Warriors effects PAK composition
 
-`PortZwEffects_BuildWarriorPak()` now rebuilds the effects companion PAK from a base effects file and optional donor selections:
-- Blast 1 effect packs: destination parts 0 and 1, each copied from the selected source part 0 or 1 of its donor;
-- technique effect packs: destination parts 2, 3 and 4, copied from source part `2 + technique_fx_from` of the selected donor;
-- every other base part, including common effects part 5 and its camera sub-pack, is preserved byte-for-byte.
+`PortZwEffects_BuildWarriorPak()` now rebuilds the effects companion PAK from a base effects file and two ordered donor layers:
+- base move-set selections (`skill_paks`, `technique_paks`) populate destination parts 0/1 and 2/3/4;
+- optional appearance/effect overrides (`skill_fx_paks`, `technique_fx_paks`) are applied afterward and replace those same destinations;
+- technique cameras normally follow the selected `technique_paks` donor and its `technique_from` slot; an explicit camera donor can override this;
+- the optional Ultimate loop camera uses its own donor and source slot, except for rush Ultimates, which retain their native loop camera;
+- every other base part, including common effects part 5 and unrelated sub-parts, is preserved byte-for-byte.
 
 Skill donors are validated as PAKs with at least two entries; technique donors require at least five. The rebuilt output keeps the base entry count, uses 0x40-aligned offsets, is capped by the effects-file size limit, and is re-inspected before it is returned. The output is allocated by the function and belongs to the caller.
 
-The camera adapter also handles the native nested layout: common effects part 5 -> sub-part 7 -> four camera entries. It can copy each technique donor's selected camera entry into the corresponding technique slot, and optionally replace the Ultimate loop camera at entry 2. The common pack and camera pack are rebuilt with 0x40-aligned offsets; unrelated common entries remain preserved. If a donor has no camera table, its entry follows the original source behavior (retain the base camera when the donor has no common camera table; clear the slot when the common table exists but the requested entry is empty).
+The camera adapter also handles the native nested layout: common effects part 5 -> sub-part 7 -> four camera entries. It copies each selected technique donor's camera entry into the matching technique slot, and optionally replaces the Ultimate loop camera at entry 2. Rush Ultimates suppress that loop-camera replacement. The common pack and camera pack are rebuilt with 0x40-aligned offsets; unrelated common entries remain preserved. A donor with no common camera table leaves the base camera alone; an existing but missing/empty camera entry clears that slot, matching the source's fallback behavior.
 
-This is not yet full parity with source `warrior_effects()`: separate skill/technique colour tinting, aura tinting, and Technique Lab data edits still need dedicated adapters. Test fixtures now cover skill part 1 -> destination part 0, technique part 3 -> destination part 3, preservation of base part 5, invalid skill-slot rejection, and nested camera entry 1 -> destination camera entry 0, plus the Ultimate loop override to destination camera entry 2. Tests have not been executed.
+This is not yet full parity with source `warrior_effects()`: separate skill/technique colour tinting, aura tinting, and Technique Lab data edits still need dedicated adapters. Test fixtures cover base skill/technique donor selection, second-stage effect overrides, preservation of base part 5, invalid skill-slot rejection, inherited technique camera entry selection, the Ultimate loop override, and the rush-Ultimate exception. Tests have not been executed.
