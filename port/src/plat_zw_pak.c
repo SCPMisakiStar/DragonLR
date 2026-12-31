@@ -546,6 +546,244 @@ int PortZwPak_InspectEffectsFile(const void *data, size_t size, PortPakInfo *out
                                   PORT_ZW_EFFECT_MAX_PART_COUNT, PORT_ZW_EFFECT_MAX_FILE_SIZE, out);
 }
 
+typedef struct PortZwAnimRange {
+    size_t start;
+    size_t end;
+} PortZwAnimRange;
+
+static int ranges_overlap(size_t a_start, size_t a_end, size_t b_start, size_t b_end) {
+    return a_start < b_end && b_start < a_end;
+}
+
+/* Bpe_Decode's source format stores packSize including the eight-byte header. */
+static int bpe_decode_safe(const void *packed, size_t packed_size,
+                           void *decoded, size_t decoded_capacity, size_t *decoded_size) {
+    const unsigned char *src = (const unsigned char *)packed;
+    const unsigned char *in, *end;
+    unsigned char *dst = (unsigned char *)decoded;
+    size_t out_pos = 0u;
+    uint32_t raw_size, pack_size;
+
+    if (decoded_size != NULL) *decoded_size = 0u;
+    if (src == NULL || dst == NULL || decoded_size == NULL || packed_size < 8u) return 0;
+    raw_size = read_le32(src);
+    pack_size = read_le32(src + 4u);
+    if (raw_size == 0u || raw_size > PORT_ZW_ANIM_RAW_MAX_SIZE ||
+        raw_size > decoded_capacity || pack_size < 8u || pack_size > packed_size) return 0;
+
+    in = src + 8u;
+    end = src + pack_size;
+    while (in < end) {
+        unsigned char left[256], right[256], stack[256];
+        uint32_t c = 0u, i, stack_size = 0u, block_size, remaining;
+        unsigned char count, hi;
+
+        if (in >= end) return 0;
+        count = *in++;
+        for (i = 0; i < 256u; ++i) {
+            left[i] = (unsigned char)i;
+            right[i] = (unsigned char)i;
+        }
+        for (;;) {
+            if (count > 127u) {
+                c += (uint32_t)count - 127u;
+                count = 0u;
+            }
+            if (c > 256u) return 0;
+            if (c == 256u) break;
+            if ((uint32_t)count + 1u > 256u - c) return 0;
+            for (i = 0; i <= (uint32_t)count; ++i, ++c) {
+                if (in >= end) return 0;
+                left[c] = *in++;
+                if (c != left[c]) {
+                    if (in >= end) return 0;
+                    right[c] = *in++;
+                }
+            }
+            if (c == 256u) break;
+            if (in >= end) return 0;
+            count = *in++;
+        }
+        if ((size_t)(end - in) < 2u) return 0;
+        hi = *in++;
+        block_size = (uint32_t)*in++ + ((uint32_t)hi << 8);
+        /* Bpe_Decode stores the block byte count in a signed 16-bit variable. */
+        if (block_size > INT16_MAX || block_size > (uint32_t)(end - in)) return 0;
+        remaining = block_size;
+        for (;;) {
+            unsigned char code;
+            if (stack_size != 0u) {
+                code = stack[--stack_size];
+            } else {
+                if (remaining == 0u) break;
+                code = *in++;
+                --remaining;
+            }
+            if (code == left[code]) {
+                if (out_pos >= raw_size) return 0;
+                dst[out_pos++] = code;
+            } else {
+                if (stack_size > 254u) return 0;
+                stack[stack_size++] = right[code];
+                stack[stack_size++] = left[code];
+            }
+        }
+    }
+    if (in != end || out_pos != raw_size) return 0;
+    *decoded_size = out_pos;
+    return 1;
+}
+
+int PortZwAnim_Inspect(const void *data, size_t size, PortZwAnimInfo *out) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    PortZwAnimRange track_ranges[PORT_ZW_ANIM_TRACK_COUNT];
+    PortZwAnimRange shape_ranges[255];
+    uint32_t track_range_count = 0u, shape_range_count = 0u;
+    uint32_t event_count, length, event_end, i, begins = 0u, ends = 0u;
+    PortZwAnimInfo info;
+
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&info, 0, sizeof(info));
+    if (bytes == NULL || size < PORT_ZW_ANIM_HEADER_SIZE ||
+        size > PORT_ZW_ANIM_RAW_MAX_SIZE) return 0;
+
+    event_count = bytes[1];
+    length = read_le16(bytes + 2u);
+    event_end = PORT_ZW_ANIM_HEADER_SIZE + event_count * PORT_ZW_ANIM_EVENT_SIZE;
+    if (event_end > size) return 0;
+
+    for (i = 0; i < PORT_ZW_ANIM_TRACK_COUNT; ++i) {
+        uint32_t offset_units = read_le16(bytes + 6u + i * 2u);
+        uint32_t offset, flags, count, rotation_only;
+        uint64_t key_bytes, times_bytes, track_bytes, track_end;
+        uint32_t j, previous_frame = 0u;
+
+        if (offset_units == 0u) continue;
+        offset = offset_units * 4u;
+        if (offset < event_end || offset > size || size - offset < 4u) return 0;
+        flags = read_le16(bytes + offset);
+        count = read_le16(bytes + offset + 2u);
+        if (count == 0u) return 0;
+        rotation_only = flags & 1u;
+        key_bytes = (uint64_t)count * (rotation_only ? 8u : 0x18u);
+        times_bytes = count > 1u ? (uint64_t)count * 2u : 0u;
+        track_bytes = 4u + key_bytes + times_bytes;
+        track_end = (uint64_t)offset + track_bytes;
+        if (track_end > size) return 0;
+
+        for (j = 0; j < track_range_count; ++j) {
+            if (offset == track_ranges[j].start && track_end == track_ranges[j].end) break;
+            if (ranges_overlap(offset, (size_t)track_end,
+                               track_ranges[j].start, track_ranges[j].end)) return 0;
+        }
+        if (j == track_range_count) {
+            track_ranges[track_range_count].start = offset;
+            track_ranges[track_range_count].end = (size_t)track_end;
+            ++track_range_count;
+        }
+
+        if (!rotation_only) {
+            for (j = 0; j < count; ++j) {
+                const unsigned char *key = bytes + offset + 4u + (size_t)j * 0x18u;
+                uint32_t frame = read_le32(key + 0x0cu);
+                if (!isfinite(read_le_float(key)) ||
+                    !isfinite(read_le_float(key + 4u)) ||
+                    !isfinite(read_le_float(key + 8u))) return 0;
+                if (count > 1u && (frame > length || (j != 0u && frame <= previous_frame))) return 0;
+                previous_frame = frame;
+            }
+        }
+        if (count > 1u) {
+            size_t times_offset = offset + 4u + (size_t)key_bytes;
+            for (j = 0; j < count; ++j) {
+                uint32_t frame = read_le16(bytes + times_offset + (size_t)j * 2u);
+                if (frame > length || (j != 0u && frame <= previous_frame)) {
+                    /* For full tracks, position frames and rotation times are separate arrays. */
+                    if (rotation_only || j == 0u) return 0;
+                }
+                previous_frame = frame;
+            }
+        }
+        info.track_count++;
+        if (count > info.max_track_keys) info.max_track_keys = (uint16_t)count;
+    }
+
+    previous_frame = 0u;
+    for (i = 0; i < event_count; ++i) {
+        const unsigned char *event = bytes + PORT_ZW_ANIM_HEADER_SIZE +
+            (size_t)i * PORT_ZW_ANIM_EVENT_SIZE;
+        uint64_t attr = read_le64(event);
+        uint32_t frame = read_le16(event + 8u);
+        if (frame > length || (i != 0u && frame < previous_frame)) return 0;
+        previous_frame = frame;
+        if ((attr & 1u) != 0u) {
+            uint32_t shape_offset = (uint32_t)read_le16(event + 0x0au) * 4u;
+            uint32_t k;
+            if (shape_offset < event_end || shape_offset > size ||
+                size - shape_offset < PORT_ZW_ANIM_SHAPE_SIZE) return 0;
+            for (k = 0; k < 7u; ++k) {
+                float value = read_le_float(bytes + shape_offset + k * 4u);
+                if (!isfinite(value) || (k >= 4u && value < 0.0f)) return 0;
+            }
+            for (k = 0; k < track_range_count; ++k) {
+                if (ranges_overlap(shape_offset, shape_offset + PORT_ZW_ANIM_SHAPE_SIZE,
+                                   track_ranges[k].start, track_ranges[k].end)) return 0;
+            }
+            for (k = 0; k < shape_range_count; ++k) {
+                if (shape_offset == shape_ranges[k].start) break;
+                if (ranges_overlap(shape_offset, shape_offset + PORT_ZW_ANIM_SHAPE_SIZE,
+                                   shape_ranges[k].start, shape_ranges[k].end)) return 0;
+            }
+            if (k == shape_range_count) {
+                shape_ranges[shape_range_count].start = shape_offset;
+                shape_ranges[shape_range_count].end = shape_offset + PORT_ZW_ANIM_SHAPE_SIZE;
+                ++shape_range_count;
+            }
+            ++begins;
+        }
+        if ((attr & 2u) != 0u) {
+            ++ends;
+            if (ends > begins) return 0;
+        }
+    }
+
+    info.raw_size = (uint32_t)size;
+    info.length = (uint16_t)length;
+    info.event_count = (uint8_t)event_count;
+    *out = info;
+    return 1;
+}
+
+int PortZwPak_ValidateAnimationPayloads(const void *data, size_t size,
+                                        void *scratch, size_t scratch_size,
+                                        PortZwAnimPakInfo *out) {
+    PortPakInfo pak;
+    PortPakEntryInfo entry;
+    PortZwAnimPakInfo info;
+    uint32_t i;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&info, 0, sizeof(info));
+    if (scratch == NULL || scratch_size < PORT_ZW_ANIM_RAW_MAX_SIZE ||
+        !PortZwPak_InspectAnimationFile(data, size, &pak)) return 0;
+    for (i = 0; i < pak.entry_count; ++i) {
+        PortZwAnimInfo anim;
+        size_t raw_size;
+        if (!PortPak_GetEntry(data, size, &pak, i, &entry)) return 0;
+        if (entry.size == 0u) continue;
+        if (!bpe_decode_safe(entry.bytes, entry.size, scratch, scratch_size, &raw_size) ||
+            !PortZwAnim_Inspect(scratch, raw_size, &anim)) return 0;
+        ++info.decoded_entries;
+        info.total_tracks += anim.track_count;
+        info.total_events += anim.event_count;
+        if (raw_size > info.max_raw_size) info.max_raw_size = (uint32_t)raw_size;
+    }
+    *out = info;
+    return 1;
+}
+
+
 static int model_has_node(const PortZwModelInfo *model, uint8_t node) {
     uint32_t i;
     for (i = 0; i < model->record_count; ++i) {
