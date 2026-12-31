@@ -1020,6 +1020,34 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   (is_special ? PORT_ZW_PLAN_SPECIAL_OBJECT : 0u));
         body_to_plan[i] = (int16_t)plan.record_count;
         plan.record_count++;
+
+        /* A slot overlay is emitted as a second native mesh record on the same body node.
+           Keeping it as a sibling preserves separate VIF texture origins and native node binding. */
+        if (record->node < 0x47u && donors != NULL) {
+            int layer_slot = PortZwCompose_SlotForNode(record->node);
+            if (layer_slot >= 0 && donors[layer_slot].layer_selected && !donors[layer_slot].layer_empty) {
+                const PortZwModelInfo *layer_model = donors[layer_slot].layer_model;
+                int layer_record_index;
+                if (!compose_validate_plan_model(layer_model)) return 0;
+                layer_record_index = find_record_by_node(layer_model, record->node);
+                if (layer_record_index >= 0 &&
+                    layer_model->records[layer_record_index].size > PORT_ZW_MODEL_RECORD_DATA_OFFSET) {
+                    PortZwComposeRecordPlanEntry *layer_entry;
+                    if (plan.record_count >= PORT_ZW_MODEL_MAX_RECORDS) return 0;
+                    layer_entry = &plan.entries[plan.record_count++];
+                    layer_entry->header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                    layer_entry->geometry_origin = (int16_t)(PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + layer_slot);
+                    layer_entry->skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                    layer_entry->parent_plan_index = parent_plan;
+                    layer_entry->source_record_index = (uint16_t)i;
+                    layer_entry->geometry_record_index = (uint16_t)layer_record_index;
+                    layer_entry->source_node = record->node;
+                    layer_entry->node = record->node;
+                    layer_entry->depth = record->depth;
+                    layer_entry->flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER;
+                }
+            }
+        }
     }
 
     /* Import donor-owned chains and the extras donor's replacement special objects. */
