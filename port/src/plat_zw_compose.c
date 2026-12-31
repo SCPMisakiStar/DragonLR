@@ -2620,7 +2620,7 @@ int PortZwCompose_BuildNativeModel(
     PortZwChainBinding *bindings = NULL;
     PortZwChainSource resolved_chains[PORT_ZW_TEXTURE_MAX_ORIGINS];
     PortZwPakInfo body_info;
-    PortPakEntryInfo body_chain_entry;
+    PortPakEntryInfo body_mesh_entry, body_chain_entry;
     PortZwTextureRemap remap_copy;
     void *mesh_bytes = NULL, *texture_bytes = NULL, *chain_bytes = NULL, *pak_bytes = NULL;
     size_t mesh_size = 0u, texture_size = 0u, chain_size = 0u, pak_size = 0u;
@@ -2636,6 +2636,15 @@ int PortZwCompose_BuildNativeModel(
         body_origin >= source_count || plan->record_count == 0u ||
         plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         !PortZwPak_InspectModel(body_pak, body_pak_size, &body_info) ||
+        !PortPak_GetEntry(body_pak, body_pak_size, &body_info.pak,
+                          PORT_ZW_MODEL_MESH_PART, &body_mesh_entry) ||
+        model_sources[body_origin].bytes == NULL ||
+        model_sources[body_origin].model == NULL ||
+        body_mesh_entry.size != model_sources[body_origin].size ||
+        body_mesh_entry.offset > body_pak_size ||
+        body_mesh_entry.size > body_pak_size - body_mesh_entry.offset ||
+        memcmp((const unsigned char *)body_pak + body_mesh_entry.offset,
+               model_sources[body_origin].bytes, body_mesh_entry.size) != 0 ||
         !PortPak_GetEntry(body_pak, body_pak_size, &body_info.pak,
                           PORT_ZW_MODEL_CHAIN_PART, &body_chain_entry) ||
         body_chain_entry.size < PORT_ZW_CHAIN_PARAM_SIZE ||
