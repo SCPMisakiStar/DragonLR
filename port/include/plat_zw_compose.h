@@ -49,6 +49,9 @@ typedef struct PortZwComposeDonor {
     const PortZwModelInfo *model;
     int selected;
     int empty;
+    const PortZwModelInfo *layer_model;
+    int layer_selected;
+    int layer_empty;
 } PortZwComposeDonor;
 
 typedef struct PortZwNodeSource {
@@ -63,9 +66,11 @@ typedef struct PortZwNodeSource {
 #define PORT_ZW_PLAN_HAS_MESH 0x0001u
 #define PORT_ZW_PLAN_CHAIN 0x0002u
 #define PORT_ZW_PLAN_SPECIAL_OBJECT 0x0004u
+#define PORT_ZW_PLAN_LAYER 0x0008u
 
 /* Header, geometry, and skeleton origins are independent. parent_plan_index is -1 for roots;
-   source_record_index identifies the header record, geometry_record_index the mesh source (UINT16_MAX if absent). */
+   source_record_index identifies the header record, geometry_record_index the mesh source (UINT16_MAX if absent).
+   A layer entry is a sibling mesh record sharing its body's node and parent. */
 typedef struct PortZwComposeRecordPlanEntry {
     int16_t header_origin;
     int16_t geometry_origin;
