@@ -436,5 +436,9 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
                     const PortZwLabSpec *spec,
                     void **out_super, size_t *out_super_size,
                     void **out_skill, size_t *out_skill_size);
+/* Applies Technique Lab edits to parts 23/24 of a complete native model PAK and rebuilds it. */
+int PortZwPak_BuildModelWithLab(const void *base_model, size_t base_size,
+                                const PortZwLabSpec *spec,
+                                void **out_model, size_t *out_model_size);
 
 #endif
