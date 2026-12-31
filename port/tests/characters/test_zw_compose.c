@@ -696,6 +696,7 @@ int main(void) {
         PortZwModelInfo output_model;
         PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
         PortZwComposeRecordPlan plan;
+        int16_t batch_origins[1] = {-1};
 
         memset(&body_model, 0, sizeof(body_model));
         body_model.record_count = 1u;
@@ -743,6 +744,11 @@ int main(void) {
         output_model.batches[0].record_index = 1u;
         output_model.batches[0].vertex_offset = 0x188u;
         output_model.batches[0].vertex_count = 1u;
+        CHECK(PortZwCompose_BuildBatchOrigins(&output_model, &plan, batch_origins, 1u));
+        CHECK(batch_origins[0] == PORT_ZW_SLOT_HAIR);
+        output_model.batches[0].record_index = 2u;
+        CHECK(!PortZwCompose_BuildBatchOrigins(&output_model, &plan, batch_origins, 1u));
+        output_model.batches[0].record_index = 1u;
         write_le_float(mesh + 0x188u, 1.0f);
         write_le_float(mesh + 0x18cu, 2.0f);
         write_le_float(mesh + 0x190u, 3.0f);
