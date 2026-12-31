@@ -1,0 +1,50 @@
+# Z Warriors: native model compatibility findings
+
+Branch: Fusion
+
+This note records verified constraints found while tracing DragonLR's native battle-object binding and node/animation code. It is documentation only; it does not change the loader, renderer, or runtime.
+
+## 1. Three different node limits must not be conflated
+
+DragonLR currently exposes three relevant capacities:
+
+- `include/battle/bobj_a.h` defines `BOBJ_NODE_MAX = 71`. The animation track table in `BobjAnim` and the per-layer animation cursor array both use this limit. The sampling and retargeting code in `src/battle/bobj_a.c` iterates model node IDs against this constant. Therefore the normal native animation format only addresses IDs 0..70.
+- `include/battle/bobj_b.h` defines a separate `BOBJ_NODE_MAX = 0x80` for the node helper/secondary-motion portion. This is not the size of the object's node-pointer table and must not be treated as permission for animation tracks above 70.
+- `BObj` contains `nodes[0xA9]` at object offset `0xD6C`: 169 pointers, IDs 0..168. `BtlObj_GetNode` in `src/battle/bobj_a.c` computes the table address directly from the supplied ID and performs no bounds check. Callers must validate IDs before calling it.
+
+Dragon Rage's Z Warriors parser reports 162 source nodes. That count fits numerically in the native 169-entry pointer table, but it does **not** mean all 162 nodes can be animated by DragonLR's existing native animation player. IDs above 70 cannot be represented by the current `BobjAnim.track[71]` / cursor arrays. Any bridge must define and validate an explicit Z Warriors-node to native-node mapping, or separately extend the animation path with a deliberate compatibility design. It must never pass an unchecked Z Warriors node ID to `BtlObj_GetNode`.
+
+## 2. Native node allocation is a linked pool, not a flat mesh array
+
+Each native `BObjNode` occupies 0xE0 bytes and is allocated from the 512-element `BtlObjPoolE0` pool in `src/battle/btl_obj.c`. The node stores its ID, active state, world and parent matrices, local rotation, and previous position. The object maintains:
+- a linked node list at object + 0xD60, in bounds/skeleton record order;
+- the ID-to-node pointer table at object + 0xD6C.
+
+The native skeleton/bounds records are parent-first and carry a relative `next` byte offset, `pop` stack count, nonzero `last` marker, and node ID. These are consumed by pose, bounds, and secondary-motion code. A bridge must preserve hierarchy order and stack-pop semantics, not merely copy vertex positions or node IDs.
+
+## 3. The native model binder expects a specific resource-entry layout
+
+`BtlObj_Setup` calls the external `BtlObjMdl_Create(type, obj, res)`; the visible native binding logic is documented in `src/battle/bobj_a.c`'s `BtlObj_BindTables`. It obtains many resources by fixed entry number from the model file and the third resource file:
+- model-file entries 1, 2, 3, 0xC, 0xD, 0x12..0x19, 0x1B, 0x1C, 0x1D..0x24, 0x25..0x28, 0x29..0x2B, 0x2D plus progress offset, 0x35 onward for lip data, and 0xE..0x11 for mouth sets;
+- animation-file entries 1..0x19E;
+- third-file entries 1..6.
+
+Some entries are optional or conditional, but the binder assumes the native resource container and entry numbering. The Dragon Rage Z Warriors 57-part PAK builder is a different container contract; its section numbers must not be passed directly as though they were native model-file entries. A conversion/adapter layer is required, and it must explicitly identify which native entries can be supplied, synthesized, or safely left absent.
+
+The model's texture table, eyes/mouth tables, bounds, chain parameters, model animation pointers, and common-table references are all set up through this binding stage. A structurally valid 57-section Z Warriors PAK alone is therefore not a battle-ready native model.
+
+## 4. Rendering uses per-node VIF streams
+
+`include/sys/vu1_packet.h` defines `Vu1Node`: a variable-size node chunk with hierarchy pop count, last marker, mesh-presence flag, transform data, parent/world matrices, and a VIF stream beginning at +0xF0. `Vu1Node_Draw` submits one program-8 draw for each node with a mesh, and `Vu1Pkt_CallProg8` passes the node's VIF stream to VU1.
+
+This confirms that the native render path is organized around node chunks and their VIF streams, rather than a generic CPU-side triangle-list submission interface. Z Warriors batches must eventually be converted into the native per-node stream/packet contract (or a separate renderer path must be implemented); the existing triangle-expansion helper is only an intermediate geometry conversion.
+
+## 5. Safe integration sequence
+
+1. Finish and test the Z Warriors PAK/mesh/texture parsers independently.
+2. Define an explicit node-ID mapping with a hard upper bound of 169 native pointer slots and a separately enforced 71-node native animation limit.
+3. Specify the native model-resource entries required by `BtlObj_BindTables`; classify each as required, optional, or synthesized, with format-level tests.
+4. Build a native-compatible skeleton and per-node VIF stream representation, preserving parent-first order, pop counts, last markers, and mesh flags.
+5. Only then prototype an opt-in adapter at the resource binding/rebind boundary. Keep the original character IDs for gameplay tables and do not alter the normal loader until a custom model can pass validation.
+
+No runtime integration or APK build is implied by this document.
