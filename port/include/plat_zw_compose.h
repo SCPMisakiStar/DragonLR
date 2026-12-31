@@ -80,7 +80,7 @@ int PortZwCompose_ShouldKeepBodyChain(const PortZwModelInfo *body, uint32_t reco
                                       const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT]);
 /* Determines whether a donor's chain belongs to the selected slot or layer. */
 int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t record_index,
-                                          int donor_slot, int tail_layer,
+                                          int donor_slot, int layer_origin, int tail_layer,
                                           const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]);
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
