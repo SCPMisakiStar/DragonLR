@@ -1749,13 +1749,13 @@ static int compose_build_mesh_stream_filtered(
               plan->entries[entry->parent_plan_index].depth + 1u != entry->depth)) ||
             (entry->parent_plan_index < 0 && entry->depth != 0u)) goto fail;
         if (filters != NULL && filters[i].mode != 0u) {
-            int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
             const PortZwComposeModelSource *face_source = NULL;
             if (!use_geometry || (entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
-                !PortZwCompose_IsHeadNode(entry->node) || filters[i].mode > 2u ||
-                face_origin < 0 || face_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT) goto fail;
+                !PortZwCompose_IsHeadNode(entry->node) || filters[i].mode > 2u) goto fail;
             if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
             if (filters[i].mode == 2u) {
+                int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
+                if (face_origin < 0 || face_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT) goto fail;
                 face_source = &sources[face_origin];
                 if (face_source->bytes == NULL || face_source->model == NULL) goto fail;
             }
