@@ -428,9 +428,9 @@ typedef struct PortZwLabSpec {
     uint8_t like_column[3];
 } PortZwLabSpec;
 
-/* Applies the native Technique Lab fields to model part 23 (super techniques) and
-   part 24 (Blast 1 skills). LIKE/borrowed-technique rows require a donor model and
-   are rejected until the donor-copy adapter is supplied. Outputs are caller-owned. */
+/* Applies native Technique Lab fields to model part 23 (super techniques) and part 24
+   (Blast 1 skills). LIKE rows copy selected behavior fields from the supplied donor part 23
+   before applying explicit numeric overrides. Outputs are caller-owned. */
 int PortZwLab_Apply(const void *super_bytes, size_t super_size,
                     const void *skill_bytes, size_t skill_size,
                     const PortZwLabSpec *spec,
