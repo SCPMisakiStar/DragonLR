@@ -212,6 +212,16 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
     return 1;
 }
 
+static int texture_payload_valid(uint32_t offset_words, uint32_t payload_size,
+                                   size_t file_size, size_t data_floor) {
+    size_t offset;
+    if (offset_words == 0u) return payload_size == 0u;
+    if (payload_size == 0u || offset_words > UINT32_MAX / 4u) return 0;
+    offset = (size_t)offset_words * 4u;
+    return offset >= data_floor && offset <= file_size &&
+           (size_t)payload_size <= file_size - offset;
+}
+
 int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwTextureInfo info;
@@ -249,8 +259,12 @@ int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out)
         dst->unknown_2c = read_le32(entry + 0x2cu);
         tex0 = (uint64_t)read_le32(entry + 0x30u) | ((uint64_t)read_le32(entry + 0x34u) << 32);
         dst->tex0 = tex0;
-        /* Pixel and palette offsets are relative to the native packet area; preserve them
-           here and validate their resolved addresses when the complete texture container is known. */
+        /* Native Res_RelocateOffsets turns these word offsets into pointers and the upload path
+           passes the declared byte sizes to DMA; both ranges must stay inside the texture file. */
+        if (!texture_payload_valid(dst->pixel_offset_words, dst->pixel_size,
+                                   size, entries_offset + table_size) ||
+            !texture_payload_valid(dst->palette_offset_words, dst->palette_size,
+                                   size, entries_offset + table_size)) return 0;
     }
     *out = info;
     return 1;
