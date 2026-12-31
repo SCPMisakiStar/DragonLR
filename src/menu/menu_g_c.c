@@ -336,7 +336,8 @@ void DuelMenu_Init(s32 section) {
     Dialog_SetLayout(0);
 #ifdef PORT
     McFlow_Init(1);
-    McFlow_SetDoneCb(0, DuelMenu_RulesSaved, 0);
+    gMcFlow->doneCb[0] = DuelMenu_RulesSaved;
+    gMcFlow->doneArg[0] = 0;
     DuelMenu_RulesSnapshot();
     sDuelRuleSaveActive = 0;
 #endif
