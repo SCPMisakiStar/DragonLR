@@ -129,6 +129,14 @@ int PortZwCompose_BuildMeshStream(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size);
 
+
+/* Applies body-skeleton fitting to donor-owned records in an emitted mesh stream.
+   The operation is transactional and recalculates native record bounds after deformation. */
+int PortZwCompose_TransformPlannedMesh(
+    void *mesh_bytes, size_t mesh_size, const PortZwModelInfo *output_model,
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan);
+
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 /* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
