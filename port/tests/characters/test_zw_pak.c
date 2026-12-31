@@ -533,6 +533,24 @@ int main(void) {
         CHECK(memcmp((const unsigned char *)composed_pak + texture_part.offset,
                      texture_table, sizeof(texture_table)) == 0);
     }
+    {
+        unsigned char chain_override[PORT_ZW_CHAIN_PARAM_SIZE];
+        void *with_chains = NULL;
+        size_t with_chains_size = 0u;
+        PortZwPakInfo with_chains_info;
+        PortPakEntryInfo chain_entry;
+        memcpy(chain_override, chain_table, sizeof(chain_override));
+        chain_override[0x2f8u] = 0x7au; /* distinguish the override from the base PAK */
+        CHECK(PortZwPak_BuildComposedModelWithChains(
+            pak, pak_size, mesh, sizeof(mesh), texture_table, sizeof(texture_table),
+            chain_override, sizeof(chain_override), &with_chains, &with_chains_size));
+        CHECK(PortZwPak_InspectModel(with_chains, with_chains_size, &with_chains_info));
+        CHECK(PortPak_GetEntry(with_chains, with_chains_size, &with_chains_info.pak,
+                               PORT_ZW_MODEL_CHAIN_PART, &chain_entry));
+        CHECK(chain_entry.size == sizeof(chain_override));
+        CHECK(((const unsigned char *)with_chains)[chain_entry.offset + 0x2f8u] == 0x7au);
+        free(with_chains);
+    }
     free(composed_pak);
     composed_pak = NULL;
     composed_pak_size = 0u;
