@@ -751,8 +751,9 @@ int main(void) {
         CHECK(PortZwCompose_TransformPlannedMesh(mesh, sizeof(mesh), &output_model, sources, &plan));
         CHECK(read_le_float(mesh + 0x188u) == 10.0f);
         CHECK(read_le_float(mesh + 0x18cu) == 2.0f);
-        CHECK(read_le_float(mesh + 0x1d0u) == 10.0f);
-        CHECK(read_le_float(mesh + 0x1e0u) == 0.0f);
+        CHECK(read_le_float(mesh + 0x110u) == 10.0f);
+        CHECK(read_le_float(mesh + 0x120u) == 0.0f);
+        CHECK(read_le_float(mesh + 0x11cu) == 1.0f);
         memcpy(snapshot, mesh, sizeof(snapshot));
         output_model.batch_count = 2u;
         output_model.batches[1] = output_model.batches[0];
