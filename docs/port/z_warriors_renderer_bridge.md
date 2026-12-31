@@ -94,3 +94,19 @@ This is only the header contract visible in `btl_obj.h`; it does not describe th
 The native per-view draw list is `BtlObjDrawList`: twelve `BtlObj *` entries followed by a count at +0x30 (size 0x34). `BtlObjVis` stores two such lists, the associated view pointers, view count, and flags (size 0x7C). These structures confirm the registration/visibility boundary, but not the internal draw packet format.
 
 The object header declares `BtlObj_InitDraw`, `BtlObj_TermDraw`, `BtlObj_BeginDraw`, and `BtlObj_UploadAlphaTable`. The inspected `src/battle/btl_obj.c` delegates model binding to external `BtlObjMdl_Create/Destroy` routines and does not contain a `BtlObjDraw_Draw` definition. The exact renderer implementation and native model payload layout therefore remain open research items; no custom renderer bridge should be implemented from these declarations alone.
+
+
+## Correction and confirmed battle draw path
+
+The bounds record contains **five** `Vec4` fields, not four: `unk10` at +0x10, `unk20` at +0x20, `unk30` at +0x30, `center` at +0x40, and `extent` at +0x50. The world-bounds routine computes `center - unk10`, transforms that point by the referenced native node matrix, then transforms the eight corners formed from `extent`. The earlier summary of the record omitted the +0x50 field; this section is authoritative.
+
+The fighter object is not just the 0x3C-byte model header: `BtlObj` is a 0x1670-byte runtime object. Its model block begins at +0x18; the header pointer is at object +0x40 and the bounds pointer at +0x44. The animation table pointer is at object +0xB0. The node matrices are exposed through `BtlObjPart` records and `BtlObj_GetNode`. The actual backing model payload and the implementation that populates these pointers are still external to the inspected `btl_obj.c`.
+
+The battle loop confirms the intended integration sequence:
+
+1. `BtlObj_UpdateAll` advances animation/pose, calculates node matrices, updates bounds, face state, shadows and alpha.
+2. `BtlObj_UpdateVisibility(view)` evaluates each object's view state and creates the ordered `BtlObjDrawList` for that view.
+3. `BtlObj_FinishVisibility(split)` combines view flags and uploads the alpha table.
+4. `Battle_Draw` / `Battle_DrawSplit` call the external `BtlObjDraw_Draw` as the fighter pass, after pre-effects and before the following effects pass. In split screen this fighter pass is called once for the frame while the current view context is controlled by the battle renderer; stage and scene passes are handled separately per view.
+
+This narrows the bridge requirement: a Z Warriors character must become a valid native `BtlObj` resource with compatible node matrices, bounds, materials and animation bindings, and must be present in the normal object list. Drawing an independent mesh outside `BtlObjDraw_Draw` would bypass the native visibility, ordering, alpha and effects integration. The exact implementation of `BtlObjDraw_Draw` and `BtlObjMdl_Create` remains unresolved; no runtime patch is justified yet.
