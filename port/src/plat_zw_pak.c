@@ -1984,6 +1984,40 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     if (base == NULL || spec == NULL ||
         !PortZwPak_InspectEffectsFile(base_bytes, base_size, &base_info)) return 0;
 
+    /* First apply the selected moves fighter's own skill/technique effect donors. */
+    {
+        const void *base_donors[5] = {spec->skill_paks[0], spec->skill_paks[1],
+                                      spec->technique_paks[0], spec->technique_paks[1],
+                                      spec->technique_paks[2]};
+        const size_t base_sizes[5] = {spec->skill_sizes[0], spec->skill_sizes[1],
+                                      spec->technique_sizes[0], spec->technique_sizes[1],
+                                      spec->technique_sizes[2]};
+        const uint16_t base_from[5] = {spec->skill_from[0], spec->skill_from[1],
+                                       spec->technique_from[0], spec->technique_from[1],
+                                       spec->technique_from[2]};
+        for (i = 0u; i < 5u && i < base_info.entry_count; ++i) {
+            PortPakInfo donor_info;
+            PortPakEntryInfo source;
+            uint32_t source_index = i < 2u ? base_from[i] : 2u + base_from[i];
+            uint32_t minimum = i < 2u ? 2u : 5u;
+            if (base_donors[i] == NULL) {
+                if (base_sizes[i] != 0u) return 0;
+                continue;
+            }
+            if ((i < 2u && base_from[i] > 1u) ||
+                (i >= 2u && base_from[i] > 2u) ||
+                !PortPak_InspectMemory(base_donors[i], base_sizes[i], &donor_info) ||
+                donor_info.entry_count < minimum || source_index >= donor_info.entry_count ||
+                !PortPak_GetEntry(base_donors[i], base_sizes[i], &donor_info,
+                                  source_index, &source) ||
+                source.offset > base_sizes[i] || source.size > base_sizes[i] - source.offset)
+                return 0;
+            entry_data[i] = source.size != 0u
+                ? (const unsigned char *)base_donors[i] + source.offset : NULL;
+            entry_size[i] = source.size;
+        }
+    }
+
     for (j = 0; j < 2; ++j) {
         if (spec->skill_fx_paks[j] == NULL) {
             if (spec->skill_fx_sizes[j] != 0u) return 0;
@@ -2031,12 +2065,21 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
 
     /* Technique and Ultimate cameras live in effects part 5 -> sub-part 7. */
     {
+        PortZwEffectsWarriorSpec camera_spec = *spec;
         int has_camera = spec->ultimate_loop_camera_pak != NULL;
-        for (j = 0; j < 3; ++j)
+        for (j = 0; j < 3; ++j) {
             has_camera |= spec->technique_camera_paks[j] != NULL;
+            if (camera_spec.technique_camera_paks[j] == NULL &&
+                camera_spec.technique_paks[j] != NULL) {
+                camera_spec.technique_camera_paks[j] = camera_spec.technique_paks[j];
+                camera_spec.technique_camera_sizes[j] = camera_spec.technique_sizes[j];
+                camera_spec.technique_camera_from[j] = camera_spec.technique_from[j];
+                has_camera = 1;
+            }
+        }
         if (has_camera) {
             if (base_info.entry_count <= 5u || entry_data[5] == NULL ||
-                !zw_effects_build_common_cameras(entry_data[5], entry_size[5], spec,
+                !zw_effects_build_common_cameras(entry_data[5], entry_size[5], &camera_spec,
                                                  &rebuilt_common, &rebuilt_common_size))
                 return 0;
             if (rebuilt_common != NULL) {
