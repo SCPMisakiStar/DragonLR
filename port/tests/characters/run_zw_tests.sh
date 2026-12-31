@@ -14,6 +14,6 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
 "$CC" $CFLAGS \
     "$ROOT/port/src/plat_zw_compose.c" \
     "$ROOT/port/tests/characters/test_zw_compose.c" \
-    -o "$OUT/test_zw_compose"
+    -lm -o "$OUT/test_zw_compose"
 "$OUT/test_zw_compose"
 echo "Z Warriors parser and composer tests passed."
