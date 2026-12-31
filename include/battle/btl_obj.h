@@ -198,7 +198,7 @@ typedef struct BtlResFile {
 
 /* A model resource slot: the files one battle object is built from. BtlObj_Create takes a pointer to it. */
 typedef struct BtlResSlot {
-    /* 0x00 */ BtlResFile file[3]; /* 0 = model, 1 and 2 = a character's two animation files */
+    /* 0x00 */ BtlResFile file[3]; /* 0 = model PAK, 1 = animation PAK, 2 = effects PAK */
     /* 0x30 */ u32 flags;          /* BTL_RES_SLOT_* */
     /* 0x34 */ s32 number;         /* what BtlRes_Request returns and BtlRes_GetSlot takes */
 } BtlResSlot; /* size 0x38 */
