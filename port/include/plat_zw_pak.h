@@ -23,9 +23,9 @@
 #define PORT_ZW_CHAIN_PARAM_SIZE 0x350u
 #define PORT_ZW_CHAIN_A_SLOTS 16u
 #define PORT_ZW_CHAIN_B_SLOTS 8u
-#define PORT_ZW_ANIM_MIN_PART_COUNT 0x19fu /* native binder reads entry index 0x19E */
+#define PORT_ZW_ANIM_MIN_PART_COUNT 0x19eu /* native one-based lookup reaches entry 0x19E */
 #define PORT_ZW_ANIM_MAX_FILE_SIZE 0x160800u
-#define PORT_ZW_EFFECT_MIN_PART_COUNT 7u /* native binder reads entries 1..6 */
+#define PORT_ZW_EFFECT_MIN_PART_COUNT 5u /* native one-based lookup reaches entry 5 */
 #define PORT_ZW_EFFECT_MAX_PART_COUNT 32u
 #define PORT_ZW_EFFECT_MAX_FILE_SIZE 0xce800u
 #define PORT_ZW_ANIM_RAW_MAX_SIZE 0xc000u
