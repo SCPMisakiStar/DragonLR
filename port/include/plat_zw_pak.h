@@ -127,6 +127,7 @@ int PortZwModel_ReadBatchVertices(const void *bytes, size_t size,
 /* Expands one native triangle strip into a triangle list. Degenerate triangles are omitted.
    The output contains three vertex indices per triangle, with strip winding preserved. */
 int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch_index,
+                                     const PortZwModelVertex *vertices, size_t vertex_count,
                                      uint32_t *indices, size_t capacity,
                                      size_t *out_index_count);
 /* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
