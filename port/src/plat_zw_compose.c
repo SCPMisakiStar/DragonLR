@@ -1,5 +1,6 @@
 #include "plat_zw_compose.h"
 
+#include <math.h>
 #include <string.h>
 
 static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_index,
@@ -65,6 +66,182 @@ int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonIn
         segment = &out->segments[out->segment_count++];
         memcpy(segment->start, model->records[a].pivot_a, sizeof(segment->start));
         memcpy(segment->end, model->records[b].pivot_a, sizeof(segment->end));
+    }
+    return 1;
+}
+
+
+static float bone_length(const PortZwModelInfo *model, uint16_t a, uint16_t b) {
+    int ia = find_record_by_node(model, a);
+    int ib = find_record_by_node(model, b);
+    float sum = 0.0f;
+    uint32_t q;
+
+    if (ia < 0 || ib < 0) return 0.0f;
+    for (q = 0; q < 3u; ++q) {
+        float d = model->records[ib].pivot_a[q] - model->records[ia].pivot_a[q];
+        sum += d * d;
+    }
+    return sqrtf(sum);
+}
+
+static float record_girth(const PortZwModelRecord *record, const float axis[3]) {
+    float sum = 0.0f;
+    uint32_t q;
+
+    if (record->size <= PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0.0f;
+    for (q = 0; q < 3u; ++q) {
+        sum += record->bounds_half_size[q] * record->bounds_half_size[q] * (1.0f - axis[q] * axis[q]);
+    }
+    return sqrtf(sum);
+}
+
+static void normalize_axis(float axis[3]) {
+    float length = sqrtf(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    uint32_t q;
+
+    if (length <= 1.0e-4f) {
+        axis[0] = 0.0f;
+        axis[1] = 1.0f;
+        axis[2] = 0.0f;
+        return;
+    }
+    for (q = 0; q < 3u; ++q) axis[q] /= length;
+}
+
+static void fit_bone_pair(uint16_t node, uint16_t *a, uint16_t *b) {
+    *a = 16;
+    *b = 46;
+    switch (node) {
+    case 9: case 13: case 19: case 33:
+    case 10: case 14: case 20: case 34:
+        *a = node;
+        *b = (uint16_t)(node + 1u);
+        break;
+    case 11: case 15: case 21: case 35:
+        *a = (uint16_t)(node - 1u);
+        *b = node;
+        break;
+    default:
+        if (node >= 22u && node <= 30u) {
+            *a = 20;
+            *b = 21;
+        } else if (node >= 36u && node <= 44u) {
+            *a = 34;
+            *b = 35;
+        }
+        break;
+    }
+}
+
+int PortZwCompose_GetBoneLine(const PortZwModelInfo *model, uint16_t node,
+                              float origin[3], float direction[3]) {
+    uint16_t a, b;
+    int ia, ib;
+    uint32_t q;
+
+    if (model == NULL || origin == NULL || direction == NULL ||
+        model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    fit_bone_pair(node, &a, &b);
+    ia = find_record_by_node(model, a);
+    ib = find_record_by_node(model, b);
+    for (q = 0; q < 3u; ++q) {
+        origin[q] = ia >= 0 ? model->records[ia].pivot_a[q] : 0.0f;
+        direction[q] = ia >= 0 && ib >= 0
+                           ? model->records[ib].pivot_a[q] - origin[q]
+                           : (q == 1u ? 1.0f : 0.0f);
+    }
+    if (a == 16u) origin[0] = 0.0f;
+    normalize_axis(direction);
+    return 1;
+}
+
+int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                          uint16_t node, PortZwPartFit *out) {
+    static const uint16_t torso_nodes[6] = {8, 12, 16, 17, 18, 32};
+    uint16_t a, b;
+    int ia, ib;
+    float body_length, donor_length, scale, torso_axis[3], torso_origin[3];
+    float body_girth = 0.0f, donor_girth = 0.0f, torso_scale;
+    uint32_t i, q;
+
+    if (body == NULL || donor == NULL || out == NULL ||
+        body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        donor->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+
+    out->length_scale = 1.0f;
+    out->thickness_scale = 1.0f;
+    out->donor_axis[0] = 0.0f;
+    out->donor_axis[1] = 1.0f;
+    out->donor_axis[2] = 0.0f;
+    out->donor_origin[0] = out->donor_origin[1] = out->donor_origin[2] = 0.0f;
+
+    fit_bone_pair(node, &a, &b);
+    ia = find_record_by_node(donor, a);
+    ib = find_record_by_node(donor, b);
+    if (ia >= 0) {
+        memcpy(out->donor_origin, donor->records[ia].pivot_a, sizeof(out->donor_origin));
+    }
+    if (a == 16u) out->donor_origin[0] = 0.0f;
+
+    body_length = bone_length(body, a, b);
+    donor_length = bone_length(donor, a, b);
+    if (body_length < 1.0e-3f || donor_length < 1.0e-3f) return 1;
+
+    scale = body_length / donor_length;
+    if (scale < 0.6f) scale = 0.6f;
+    if (scale > 1.5f) scale = 1.5f;
+    out->length_scale = scale;
+
+    if (ia >= 0 && ib >= 0) {
+        for (q = 0; q < 3u; ++q) {
+            out->donor_axis[q] = donor->records[ib].pivot_a[q] - donor->records[ia].pivot_a[q];
+        }
+        normalize_axis(out->donor_axis);
+    }
+
+    ia = find_record_by_node(donor, 16);
+    ib = find_record_by_node(donor, 46);
+    if (ia < 0 || ib < 0) {
+        out->thickness_scale = scale;
+        return 1;
+    }
+    for (q = 0; q < 3u; ++q) {
+        torso_origin[q] = donor->records[ia].pivot_a[q];
+        torso_axis[q] = donor->records[ib].pivot_a[q] - torso_origin[q];
+    }
+    normalize_axis(torso_axis);
+
+    for (i = 0; i < 6u; ++i) {
+        int body_index = find_record_by_node(body, torso_nodes[i]);
+        int donor_index = find_record_by_node(donor, torso_nodes[i]);
+        float g;
+
+        if (body_index >= 0) {
+            g = record_girth(&body->records[body_index], torso_axis);
+            if (g > body_girth) body_girth = g;
+        }
+        if (donor_index >= 0) {
+            g = record_girth(&donor->records[donor_index], torso_axis);
+            if (g > donor_girth) donor_girth = g;
+        }
+    }
+
+    body_length = bone_length(body, 16, 46);
+    donor_length = bone_length(donor, 16, 46);
+    torso_scale = body_length > 1.0e-3f && donor_length > 1.0e-3f
+                      ? body_length / donor_length
+                      : 1.0f;
+    if (torso_scale < 0.6f) torso_scale = 0.6f;
+    if (torso_scale > 1.5f) torso_scale = 1.5f;
+
+    if (body_girth > 1.0e-3f && donor_girth > 1.0e-3f) {
+        float ratio = (body_girth / donor_girth) * 1.12f;
+        if (ratio < 0.55f) ratio = 0.55f;
+        if (ratio > torso_scale) ratio = torso_scale;
+        out->thickness_scale = ratio;
+    } else {
+        out->thickness_scale = torso_scale;
     }
     return 1;
 }
