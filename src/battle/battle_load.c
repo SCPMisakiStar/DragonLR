@@ -172,6 +172,9 @@ static void Port_StageBoundCharacterResources(s32 side, s32 base_chara,
     if (side < 0 || side >= PORT_CHARACTER_RUNTIME_SIDE_COUNT ||
         model_file == NULL || animation_file == NULL || effects_file == NULL ||
         model_file->buf == NULL || animation_file->buf == NULL || effects_file->buf == NULL ||
+        model_file->id < 0x590 || (model_file->id - 0x590) / 10 != base_chara ||
+        animation_file->id != base_chara * 10 + 0x598 ||
+        effects_file->id != base_chara * 10 + 0x599 ||
         !PortCharacterRuntime_Get(side, &runtime_id, &bound_base) ||
         bound_base != base_chara) {
         return;
