@@ -263,5 +263,11 @@ int PortZwTexture_FindRamp(const PortZwTextureInfo *info, uint32_t block_key, ui
 int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size);
+/* Preserves all base-model PAK parts except mesh (2) and texture (11), then
+   validates the rebuilt mesh/texture/chain combination before publishing it. */
+int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
+                                 const void *mesh_bytes, size_t mesh_size,
+                                 const void *texture_bytes, size_t texture_size,
+                                 void **out_bytes, size_t *out_size);
 
 #endif
