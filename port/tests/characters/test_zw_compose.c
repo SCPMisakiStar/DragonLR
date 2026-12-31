@@ -687,5 +687,79 @@ int main(void) {
         CHECK(stream == NULL && stream_size == 0u);
     }
 
+
+    {
+        unsigned char mesh[0x300u] = {0};
+        unsigned char snapshot[sizeof(mesh)];
+        PortZwModelInfo body_model;
+        PortZwModelInfo donor_model;
+        PortZwModelInfo output_model;
+        PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
+        PortZwComposeRecordPlan plan;
+
+        memset(&body_model, 0, sizeof(body_model));
+        body_model.record_count = 1u;
+        body_model.records[0].node = 16u;
+        body_model.records[0].parent = -1;
+        body_model.records[0].pivot_a[0] = 10.0f;
+
+        memset(&donor_model, 0, sizeof(donor_model));
+        donor_model.record_count = 2u;
+        donor_model.records[0].node = 16u;
+        donor_model.records[0].parent = -1;
+        donor_model.records[0].pivot_a[0] = 1.0f;
+        donor_model.records[1].node = 80u;
+        donor_model.records[1].parent = 0;
+        donor_model.records[1].depth = 1u;
+
+        memset(sources, 0, sizeof(sources));
+        sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model = &body_model;
+        sources[PORT_ZW_SLOT_HAIR].model = &donor_model;
+
+        memset(&plan, 0, sizeof(plan));
+        plan.record_count = 2u;
+        plan.entries[0].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[0].parent_plan_index = -1;
+        plan.entries[0].source_record_index = 0u;
+        plan.entries[0].source_node = 16u;
+        plan.entries[0].node = 16u;
+        plan.entries[0].depth = 0u;
+        plan.entries[1].header_origin = PORT_ZW_SLOT_HAIR;
+        plan.entries[1].geometry_origin = PORT_ZW_SLOT_HAIR;
+        plan.entries[1].parent_plan_index = 0;
+        plan.entries[1].source_record_index = 1u;
+        plan.entries[1].geometry_record_index = 1u;
+        plan.entries[1].source_node = 80u;
+        plan.entries[1].node = 80u;
+        plan.entries[1].depth = 1u;
+        plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_CHAIN;
+
+        memset(&output_model, 0, sizeof(output_model));
+        output_model.record_count = 2u;
+        output_model.records[1].offset = 0xd0u;
+        output_model.records[1].size = 0x100u;
+        output_model.records[1].node = 80u;
+        output_model.batch_count = 1u;
+        output_model.batches[0].record_index = 1u;
+        output_model.batches[0].vertex_offset = 0x188u;
+        output_model.batches[0].vertex_count = 1u;
+        write_le_float(mesh + 0x188u, 1.0f);
+        write_le_float(mesh + 0x18cu, 2.0f);
+        write_le_float(mesh + 0x190u, 3.0f);
+        write_le_float(mesh + 0x194u, 1.0f);
+
+        CHECK(PortZwCompose_TransformPlannedMesh(mesh, sizeof(mesh), &output_model, sources, &plan));
+        CHECK(read_le_float(mesh + 0x188u) == 10.0f);
+        CHECK(read_le_float(mesh + 0x18cu) == 2.0f);
+        CHECK(read_le_float(mesh + 0x1d0u) == 10.0f);
+        CHECK(read_le_float(mesh + 0x1e0u) == 0.0f);
+        memcpy(snapshot, mesh, sizeof(snapshot));
+        output_model.batch_count = 2u;
+        output_model.batches[1] = output_model.batches[0];
+        output_model.batches[1].vertex_offset = UINT32_MAX;
+        CHECK(!PortZwCompose_TransformPlannedMesh(mesh, sizeof(mesh), &output_model, sources, &plan));
+        CHECK(memcmp(snapshot, mesh, sizeof(snapshot)) == 0);
+    }
+
     return 0;
 }
