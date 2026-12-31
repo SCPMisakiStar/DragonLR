@@ -125,7 +125,8 @@ int main(void) {
     unsigned char tint_key[192], tint_inner[0x400], tint_outer[0x1000], tint_common[0x1000];
     PortZwEffectsWarriorSpec tint_spec;
     PortPakInfo tint_info;
-    PortPakEntryInfo tint_outer_entry, tint_inner_entry;
+    PortPakEntryInfo tint_outer_entry, tint_inner_entry, tint_effect_entry;
+    size_t tint_common_offset = 0u;
     void *tinted_pak = NULL;
     size_t tint_inner_size, tint_outer_size, tint_common_size, tinted_pak_size = 0u;
     float tint_rgb[4];
@@ -217,17 +218,18 @@ int main(void) {
                                        &tinted_pak, &tinted_pak_size));
     CHECK(PortPak_InspectMemory(tinted_pak, tinted_pak_size, &tint_info));
     CHECK(PortPak_GetEntry(tinted_pak, tinted_pak_size, &tint_info, 5u, &tint_outer_entry));
-    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset,
+    tint_common_offset = tint_outer_entry.offset;
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_common_offset,
                                 tint_outer_entry.size, &tint_info));
-    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset,
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_common_offset,
                            tint_outer_entry.size, &tint_info, 0u, &tint_inner_entry));
-    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_outer_entry.offset +
+    CHECK(PortPak_InspectMemory((unsigned char *)tinted_pak + tint_common_offset +
                                 tint_inner_entry.offset, tint_inner_entry.size, &tint_info));
-    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_outer_entry.offset +
+    CHECK(PortPak_GetEntry((unsigned char *)tinted_pak + tint_common_offset +
                            tint_inner_entry.offset, tint_inner_entry.size, &tint_info,
-                           0u, &tint_outer_entry));
-    memcpy(tint_rgb, (unsigned char *)tinted_pak + tint_outer_entry.offset +
-                     tint_inner_entry.offset + tint_outer_entry.offset, sizeof(tint_rgb));
+                           0u, &tint_effect_entry));
+    memcpy(tint_rgb, (unsigned char *)tinted_pak + tint_common_offset +
+                     tint_inner_entry.offset + tint_effect_entry.offset, sizeof(tint_rgb));
     CHECK(tint_rgb[0] == 0.0f && tint_rgb[1] == 255.0f && tint_rgb[2] == 0.0f);
     free(tinted_pak);
     tinted_pak = NULL;
