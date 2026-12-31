@@ -2007,17 +2007,19 @@ int PortZwCompose_RewriteRecordBatches(
     compose_write_le32(output, (uint32_t)write_at);
     compose_write_le16(output + 8u, (uint16_t)kept_vertices);
     if (have_vertex) {
-        float radius2 = 0.0f;
+        double radius2 = 0.0;
         uint32_t axis;
         for (axis = 0; axis < 3u; ++axis) {
             float center = (lo[axis] + hi[axis]) * 0.5f;
             float half = (hi[axis] - lo[axis]) * 0.5f;
+            if (!isfinite(center) || !isfinite(half) || half < 0.0f) goto fail;
             compose_write_le_float(output + 0x40u + axis * 4u, center);
             compose_write_le_float(output + 0x50u + axis * 4u, half);
-            radius2 += half * half;
+            radius2 += (double)half * (double)half;
         }
+        if (!isfinite(radius2) || sqrt(radius2) > FLT_MAX) goto fail;
         compose_write_le_float(output + 0x4cu, 1.0f);
-        compose_write_le_float(output + 0x5cu, sqrtf(radius2));
+        compose_write_le_float(output + 0x5cu, (float)sqrt(radius2));
     } else {
         memset(output + 0x40u, 0, 0x20u);
     }
