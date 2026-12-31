@@ -29,9 +29,9 @@ The native skeleton/bounds records are parent-first and carry a relative `next` 
 - animation-file entries 1..0x19E;
 - third-file entries 1..6.
 
-Some entries are optional or conditional, but the binder assumes the native resource container and entry numbering. The Dragon Rage Z Warriors 57-part PAK builder is a different container contract; its section numbers must not be passed directly as though they were native model-file entries. A conversion/adapter layer is required, and it must explicitly identify which native entries can be supplied, synthesized, or safely left absent.
+Some entries are optional or conditional, but the binder assumes the native resource container and entry numbering. The Dragon Rage Z Warriors model PAK is a 252-part file (`WARRIOR_PARTS = 252` in `port/src/plat_mods.c`), and Fusion's `PORT_ZW_MODEL_PART_COUNT` is also 252. Its wrapper uses the same general native PAK layout: a part count, a table of count + 1 offsets, and 0x40-aligned payloads. So the wrapper itself is not a separate 57-part format; the important compatibility requirement is preserving the exact 252 native entry indices and the expected payload semantics. A valid 252-entry wrapper alone does not prove that each entry contains the data expected by the native binder.
 
-The model's texture table, eyes/mouth tables, bounds, chain parameters, model animation pointers, and common-table references are all set up through this binding stage. A structurally valid 57-section Z Warriors PAK alone is therefore not a battle-ready native model.
+The model's texture table, eyes/mouth tables, bounds, chain parameters, model animation pointers, and common-table references are all set up through this binding stage. A structurally valid 252-part Z Warriors PAK alone is therefore not a battle-ready native model.
 
 ## 4. Rendering uses per-node VIF streams
 
@@ -41,7 +41,7 @@ This confirms that the native render path is organized around node chunks and th
 
 ## 5. Safe integration sequence
 
-1. Finish and test the Z Warriors PAK/mesh/texture parsers independently.
+1. Keep the 252-entry PAK wrapper and exact native part indices intact; finish and test the Z Warriors mesh/texture parsers independently.
 2. Define an explicit node-ID mapping with a hard upper bound of 169 native pointer slots and a separately enforced 71-node native animation limit.
 3. Specify the native model-resource entries required by `BtlObj_BindTables`; classify each as required, optional, or synthesized, with format-level tests.
 4. Build a native-compatible skeleton and per-node VIF stream representation, preserving parent-first order, pop counts, last markers, and mesh flags.
