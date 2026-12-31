@@ -1,38 +1,104 @@
+#include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
 
-int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out) {
+static uint32_t read_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static float read_le_float(const unsigned char *p) {
+    uint32_t bits = read_le32(p);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static size_t align_part(size_t n) {
+    return (n + 0x3fu) & ~(size_t)0x3fu;
+}
+
+int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
+    const unsigned char *bytes = (const unsigned char *)data;
     PortZwPakInfo result;
     PortPakEntryInfo entry;
-    uint32_t i;
+    uint32_t i, ranges;
+    size_t required;
 
     if (out == NULL) return 0;
     memset(out, 0, sizeof(*out));
     memset(&result, 0, sizeof(result));
 
-    if (!PortPak_InspectMemory(bytes, size, &result.pak) ||
-        result.pak.entry_count != PORT_ZW_MODEL_PART_COUNT) {
-        return 0;
-    }
+    if (!PortPak_InspectMemory(data, size, &result.pak) ||
+        result.pak.entry_count != PORT_ZW_MODEL_PART_COUNT) return 0;
 
-    /* warrior_model() emits each section at a 0x40-byte boundary. Empty
-       sections may share an offset, so validate starts rather than sizes. */
     for (i = 0; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
-        if (!PortPak_GetEntry(bytes, size, &result.pak, i, &entry)) return 0;
-        if ((entry.offset & (PORT_ZW_MODEL_PART_ALIGNMENT - 1u)) != 0) return 0;
+        if (!PortPak_GetEntry(data, size, &result.pak, i, &entry) ||
+            (entry.offset & (PORT_ZW_MODEL_PART_ALIGNMENT - 1u)) != 0) return 0;
     }
 
-    if (!PortPak_GetEntry(bytes, size, &result.pak,
-                          PORT_ZW_MODEL_METADATA_PART, &entry)) {
-        return 0;
-    }
-    if (entry.size >= 8 &&
-        memcmp((const unsigned char *)bytes + entry.offset, "BT3WARRI", 8) == 0) {
-        result.metadata_offset = entry.offset;
-        result.metadata_size = entry.size;
-        result.has_warrior_metadata = 1;
-    }
+    if (!PortPak_GetEntry(data, size, &result.pak,
+                          PORT_ZW_MODEL_METADATA_PART, &entry) ||
+        entry.size < PORT_ZW_METADATA_HEADER_SIZE ||
+        memcmp(bytes + entry.offset, "BT3WARRI", 8) != 0) return 0;
 
+    ranges = read_le32(bytes + entry.offset + 12u);
+    if (ranges > PORT_ZW_METADATA_MAX_RANGES) return 0;
+    required = PORT_ZW_METADATA_HEADER_SIZE +
+               (size_t)ranges * PORT_ZW_METADATA_RANGE_SIZE;
+    if (required > entry.size) return 0;
+
+    result.metadata_offset = entry.offset;
+    result.metadata_size = entry.size;
+    result.metadata_range_count = ranges;
+    result.motion_scale = read_le_float(bytes + entry.offset + 8u);
+    result.has_warrior_metadata = 1;
     *out = result;
+    return 1;
+}
+
+int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
+                         void **out_bytes, size_t *out_size) {
+    size_t header, total, offset;
+    uint32_t i;
+    unsigned char *buffer;
+
+    if (out_bytes == NULL || out_size == NULL || parts == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0;
+
+    header = (4u + 4u * (PORT_ZW_MODEL_PART_COUNT + 1u) + 0x3fu) &
+             ~(size_t)0x3fu;
+    total = header;
+    for (i = 0; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
+        size_t padded;
+        if (parts[i].size != 0 && parts[i].bytes == NULL) return 0;
+        if (parts[i].size > UINT32_MAX - 0x3fu) return 0;
+        padded = align_part((size_t)parts[i].size);
+        if (padded > (size_t)-1 - total || padded > UINT32_MAX ||
+            total > UINT32_MAX - padded) return 0;
+        total += padded;
+    }
+
+    buffer = (unsigned char *)calloc(1u, total);
+    if (buffer == NULL) return 0;
+    buffer[0] = (unsigned char)PORT_ZW_MODEL_PART_COUNT;
+    offset = header;
+
+    for (i = 0; i <= PORT_ZW_MODEL_PART_COUNT; ++i) {
+        uint32_t value = (uint32_t)offset;
+        buffer[4u + i * 4u] = (unsigned char)value;
+        buffer[5u + i * 4u] = (unsigned char)(value >> 8);
+        buffer[6u + i * 4u] = (unsigned char)(value >> 16);
+        buffer[7u + i * 4u] = (unsigned char)(value >> 24);
+        if (i < PORT_ZW_MODEL_PART_COUNT) {
+            if (parts[i].size != 0)
+                memcpy(buffer + offset, parts[i].bytes, parts[i].size);
+            offset += align_part((size_t)parts[i].size);
+        }
+    }
+
+    *out_bytes = buffer;
+    *out_size = total;
     return 1;
 }
