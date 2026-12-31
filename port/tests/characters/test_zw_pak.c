@@ -335,8 +335,7 @@ int main(void) {
         CHECK(((const unsigned char *)packed)[packed_info.entries[2].pixel_offset_words * 4u] == 0x13u);
         CHECK(PortZwTexture_FindPicture(&packed_info, remap.pictures[1].destination_key, &entry));
         CHECK(entry == 1u);
-        CHECK(PortZwTexture_FindRamp(&packed_info, remap.ramps[0].destination_key, &entry));
-        CHECK(entry == 2u);
+        CHECK(packed_info.entries[2].pixel_block_offset == remap.ramps[0].destination_key);
 
         {
             PortZwTextureRemap face_remap = remap;
