@@ -258,3 +258,14 @@ Filtered record rewriting now has regression fixtures for records spanning multi
 `PortZwPak_BuildComposedModel` is the final container-assembly boundary for the current composition pipeline. It copies all 252 part ranges from a validated base model PAK, substitutes only mesh part 2 and texture part 11, rebuilds the aligned PAK offset table, and runs `PortZwPak_ValidateNativeModel` on the completed bytes before returning them. Thus malformed hierarchy depth, missing material mappings, incompatible chain-node references, or invalid native texture bindings reject the complete output.
 
 This preserves base metadata, chain parameters, and other opaque parts; it does **not** synthesize new chain parameters or animation files. A caller must therefore supply a base PAK whose chain table remains compatible with the composed mesh. The function returns an owned buffer that the caller must free. It is a packaging primitive, not yet the in-game character loader or creator UI.
+
+
+## 18. Chain motion parameter reconstruction
+
+Fusion now exposes `PortZwChain_BuildComposed` for rebuilding the native 0x350-byte chain-parameter table alongside the composed mesh. The caller supplies an explicit binding for each final chain node: output node ID, source-origin index, and the node ID in that source's chain table.
+
+The builder preserves a body chain only when the final binding explicitly keeps that same body node. Replaced or removed body chains release their old A/B slots. Donor chains are then resolved from their source table and copied into the first free slot in the same A/B family as the original source entry. All node IDs are rewritten to the composed output IDs. The A-slot copy preserves the source's nine float arrays, two short arrays, and six byte arrays; the B-slot copy preserves its two float arrays and associated byte fields. Opaque bytes outside those slot fields remain inherited from the body table.
+
+The operation validates every referenced source table, node range, duplicate output node, and the completed result before publishing an owned output buffer. It follows the original builder's slot-family preference (A before B) and does not silently convert a source A chain into a B chain when its A bank is full.
+
+This is a reusable parameter-table stage, not yet automatic end-to-end wiring: the caller must derive the binding list from the final record plan and provide the raw chain part for every model origin. The existing mesh-plan entries retain source origins and source node IDs needed for that next adapter. Regression coverage checks body-chain retention, release/reuse of a replaced slot, donor parameter copying, output-node remapping, and duplicate-output rejection. Tests have been added but have not been compiled or executed; no APK build was started.
