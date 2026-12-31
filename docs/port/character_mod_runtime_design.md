@@ -470,3 +470,37 @@ These checks establish structural consistency, not full engine compatibility. In
 Accordingly, the existing custom-fighter battle gate remains required. The next implementation step should be a native-runtime instrumentation/validation path for model creation, bound-list traversal, texture binding and draw submission, rather than weakening the gate based on file parsing alone.
 
 No runtime tests, Android build or APK compilation were run for this documentation update.
+
+
+## Fusion update — exact resource-table requirements from the native binder
+
+The implementation of `BtlObj_BindTables` is available in `src/battle/bobj_a.c`, so the file-table contract can now be stated more precisely than the earlier symbol-only investigation.
+
+### Model resource (file[0])
+
+The binder reads model-file entries at these indices:
+
+- Core model data: 1, 2, 3, 0x0C.
+- Face data: 4..0x0D, 0x0E..0x11, plus the 100 lip entries starting at 0x35 or 0x99 depending on the save-language flag.
+- Secondary motion and related tables: 0x1D..0x24, 0x25..0x28, 0x29..0x2B.
+- Model parameters and other tables: 0x12..0x19, 0x1B, 0x1C, 0x16, and a progress-dependent entry beginning at 0x2D.
+
+The current Z Warriors model PAK keeps all 252 model parts and replaces only the intended mesh, texture and chain parts. This is important: rebuilding a model from only its visible geometry would discard entries that the engine binds for face, animation events, motion chains and character metadata.
+
+### Animation resource (file[1])
+
+The binder iterates `i = 0..0x19D` and calls `BObjFile_GetEntry(file, i + 1)`. The highest requested entry index is therefore `0x19E`, and the offset table must contain at least **0x19F entries** (indices 0 through 0x19E) for every lookup to be in range.
+
+**Correction to the earlier planning note:** it said the companion animation PAK needs at least 0x19E entries. The native loop shows that the safe minimum is 0x19F entries. This is an important boundary to enforce in the animation composer/validator before a package can be considered ready.
+
+The binder also treats empty offset-table entries as NULL; it does not itself prove that every animation slot contains usable motion data. The existing animation payload validator must continue checking each non-empty payload, while the creator must preserve required stock fallback entries where a selected donor has no replacement.
+
+### Effects resource (file[2])
+
+When present, the binder reads entries 1..5 and entry 6. The effects PAK therefore needs at least seven offset-table entries for these accesses to remain in range. The presence of a file alone is not enough; the individual entry ranges must also be valid.
+
+### Integration consequence
+
+The next static hardening step is to make these minimum table counts explicit at the resource-composition boundary, especially the animation count correction above. Until that is in place and verified against real base/donor PAKs, the current staging validator's structural success must not be interpreted as proof that every animation/effects lookup is safe.
+
+No runtime tests, Android build or APK compilation were run for this investigation.
