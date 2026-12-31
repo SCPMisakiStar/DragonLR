@@ -1790,3 +1790,123 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
                                        scratch, scratch_size, out_bytes, out_size,
                                        out_info != NULL ? out_info : &local_info);
 }
+
+
+static int zw_effects_append_entry(const void *donor_bytes, size_t donor_size,
+                                   uint32_t source_index,
+                                   const PortPakInfo *base_info,
+                                   PortPakEntryInfo *destination,
+                                   PortPakEntryInfo *source) {
+    PortPakInfo donor_info;
+    if (donor_bytes == NULL || donor_size == 0u || base_info == NULL ||
+        destination == NULL || source == NULL ||
+        !PortZwPak_InspectEffectsFile(donor_bytes, donor_size, &donor_info) ||
+        donor_info.entry_count == 0u ||
+        !PortPak_GetEntry(donor_bytes, donor_size, &donor_info, source_index, source) ||
+        source->offset > donor_size || source->size > donor_size - source->offset) return 0;
+    (void)base_info;
+    return 1;
+}
+
+int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
+                                  const PortZwEffectsWarriorSpec *spec,
+                                  void **out_bytes, size_t *out_size,
+                                  PortPakInfo *out_info) {
+    const unsigned char *base = (const unsigned char *)base_bytes;
+    const unsigned char *donor_data[5] = {NULL, NULL, NULL, NULL, NULL};
+    size_t donor_size[5] = {0u, 0u, 0u, 0u, 0u};
+    uint16_t donor_index[5] = {0u, 0u, 0u, 0u, 0u};
+    PortPakInfo base_info, validated;
+    PortPakEntryInfo entries[PORT_ZW_EFFECT_MAX_PART_COUNT];
+    const unsigned char *entry_data[PORT_ZW_EFFECT_MAX_PART_COUNT];
+    size_t entry_size[PORT_ZW_EFFECT_MAX_PART_COUNT];
+    unsigned char *built = NULL;
+    size_t header, total, offset;
+    uint32_t i;
+    int j;
+
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (out_info != NULL) memset(out_info, 0, sizeof(*out_info));
+    if (base == NULL || spec == NULL ||
+        !PortZwPak_InspectEffectsFile(base_bytes, base_size, &base_info)) return 0;
+
+    for (j = 0; j < 2; ++j) {
+        if (spec->skill_fx_paks[j] == NULL) {
+            if (spec->skill_fx_sizes[j] != 0u) return 0;
+            continue;
+        }
+        donor_data[j] = (const unsigned char *)spec->skill_fx_paks[j];
+        donor_size[j] = spec->skill_fx_sizes[j];
+        donor_index[j] = spec->skill_fx_from[j];
+    }
+    for (j = 0; j < 3; ++j) {
+        if (spec->technique_fx_paks[j] == NULL) {
+            if (spec->technique_fx_sizes[j] != 0u) return 0;
+            continue;
+        }
+        if (spec->technique_fx_from[j] > 2u) return 0;
+        donor_data[2 + j] = (const unsigned char *)spec->technique_fx_paks[j];
+        donor_size[2 + j] = spec->technique_fx_sizes[j];
+        donor_index[2 + j] = (uint16_t)(2u + spec->technique_fx_from[j]);
+    }
+
+    for (i = 0u; i < base_info.entry_count; ++i) {
+        if (!PortPak_GetEntry(base_bytes, base_size, &base_info, i, &entries[i]) ||
+            entries[i].offset > base_size || entries[i].size > base_size - entries[i].offset)
+            return 0;
+        entry_data[i] = entries[i].size != 0u ? base + entries[i].offset : NULL;
+        entry_size[i] = entries[i].size;
+    }
+
+    /* Native Z Warriors slot mapping: skills occupy 0/1, techniques occupy 2/3/4. */
+    for (i = 0u; i < 5u && i < base_info.entry_count; ++i) {
+        PortPakEntryInfo source;
+        PortPakInfo donor_info;
+        uint32_t source_index;
+        if (donor_data[i] == NULL) continue;
+        if (!PortZwPak_InspectEffectsFile(donor_data[i], donor_size[i], &donor_info) ||
+            donor_info.entry_count <= donor_index[i] ||
+            !PortPak_GetEntry(donor_data[i], donor_size[i], &donor_info,
+                              donor_index[i], &source) ||
+            source.offset > donor_size[i] || source.size > donor_size[i] - source.offset)
+            return 0;
+        source_index = donor_index[i];
+        (void)source_index;
+        entry_data[i] = source.size != 0u ? donor_data[i] + source.offset : NULL;
+        entry_size[i] = source.size;
+    }
+
+    header = (4u + 4u * ((size_t)base_info.entry_count + 1u) + 0x3fu) & ~(size_t)0x3fu;
+    total = header;
+    for (i = 0u; i < base_info.entry_count; ++i) {
+        size_t padded = align_part(entry_size[i]);
+        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded)
+            return 0;
+        total += padded;
+    }
+    if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) return 0;
+    built = (unsigned char *)calloc(1u, total);
+    if (built == NULL) return 0;
+    write_le32(built, base_info.entry_count);
+    offset = header;
+    for (i = 0u; i <= base_info.entry_count; ++i) {
+        write_le32(built + 4u + (size_t)i * 4u, (uint32_t)offset);
+        if (i < base_info.entry_count) {
+            if (entry_size[i] != 0u) {
+                if (entry_data[i] == NULL) { free(built); return 0; }
+                memcpy(built + offset, entry_data[i], entry_size[i]);
+            }
+            offset += align_part(entry_size[i]);
+        }
+    }
+    if (!PortZwPak_InspectEffectsFile(built, total, &validated)) {
+        free(built);
+        return 0;
+    }
+    *out_bytes = built;
+    *out_size = total;
+    if (out_info != NULL) *out_info = validated;
+    return 1;
+}
