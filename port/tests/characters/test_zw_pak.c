@@ -39,7 +39,7 @@ int main(void) {
     unsigned char mesh[0x90u + 0x100u + 2u * 0x40u];
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
-    unsigned char texture_table[0xa0] = {0};
+    unsigned char texture_table[0x160] = {0};
     unsigned char chain_table[PORT_ZW_CHAIN_PARAM_SIZE] = {0};
     uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
@@ -61,8 +61,8 @@ int main(void) {
     put_le32(texture_table + 4u, 8u);
     put_le32(texture_table + 8u, 0x120u);
     put_le32(texture_table + 12u, 0x40u);
-    put_le32(texture_table + 0x20u, 0x10u);
-    put_le32(texture_table + 0x24u, 0x20u);
+    put_le32(texture_table + 0x20u, 0x28u);
+    put_le32(texture_table + 0x24u, 0x48u);
     put_le32(texture_table + 0x28u, 0x80u);
     put_le32(texture_table + 0x2cu, 0x40u);
     put_le32(texture_table + 0x40u, 0x1234u);
@@ -73,8 +73,8 @@ int main(void) {
     CHECK(texture_info.entry_count == 2u);
     CHECK(texture_info.entries_offset == 0x20u);
     CHECK(texture_info.base_pixel_block == 0x120u);
-    CHECK(texture_info.entries[0].pixel_offset_words == 0x10u);
-    CHECK(texture_info.entries[0].palette_offset_words == 0x20u);
+    CHECK(texture_info.entries[0].pixel_offset_words == 0x28u);
+    CHECK(texture_info.entries[0].palette_offset_words == 0x48u);
     CHECK(texture_info.entries[0].pixel_size == 0x80u);
     CHECK(texture_info.entries[0].palette_size == 0x40u);
     CHECK(PortZwTexture_FindPicture(&texture_info, 0x00011234u, &resolved_entry));
