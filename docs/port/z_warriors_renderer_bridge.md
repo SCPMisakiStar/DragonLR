@@ -144,3 +144,18 @@ This is a strong structural match to the Z Warriors source records already parse
 ### Safe integration boundary
 
 The first implementation milestone should remain offline: validate/normalize a generated model-file image and its texture/animation companions, then add tests for the native header, record traversal, node-map bounds, VIF chain termination, texture references and pool limits. Only after those checks should a separate adapter feed a normal `BtlResSlot` and use `BtlObj_CreateChara/BtlObj_Rebind`. Do not hook the live battle loader yet.
+
+
+## Current Dragon Rage package-version correction
+
+A direct audit of the current `dfdx047/Tenkaichi3DecompAndroid` `main` source shows `WARRIOR_PARTS == 252`, not 57. Its generated warrior model PAK is written with all 252 entries in the standard count + offset table, each part aligned to 0x40. The relevant sections are:
+
+- part 2: the `pmdl` model image and mesh/node records;
+- part 11: the texture file used by the model;
+- part 25: the optional `BT3WARRI` motion metadata written by the current builder.
+
+The model header and part-record layout in part 2 match the native structures described above: 0x90-byte header, mesh-list offset at +0x6C, seam section at +0x70, record VIF chain at +0x60, and the same pivot/bounds fields. The animation and effects PAKs are separate resources; `BtlObj_RequestCharaModel` requests the model file plus the two animation files in its resource slot.
+
+This exposed a real version mismatch in the first Fusion inspector: it required 57 PAK entries and read the texture table from part 3. Those assumptions did not match the current Dragon Rage `main` builder. Fusion has now been corrected to 252 entries and texture part 11, while retaining part 2 for meshes and part 25 for the current metadata. This corrects package framing and texture lookup only; it does not yet prove that every optional part or animation extension is supported by DragonLR.
+
+The source model's node IDs are also used for parts and their hierarchy, but the animation interface has its own 71-node limit. The next required offline compatibility step is to build and validate an explicit source-node to native-pose-node map, including the extra chain nodes, before the model can be admitted to a live `BtlResSlot`.
