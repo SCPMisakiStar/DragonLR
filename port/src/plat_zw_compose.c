@@ -1849,6 +1849,12 @@ static int compose_build_mesh_stream_filtered(
             if (filters[i].mode == 2u) {
                 int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
                 if (face_origin < 0 || face_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT) goto fail;
+                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR &&
+                    filters[i].face_threshold != 0.0f) goto fail;
+                if (entry->geometry_origin ==
+                        PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR &&
+                    (filters[i].face_threshold != 0.25f ||
+                     face_origin != entry->geometry_origin)) goto fail;
                 face_source = &sources[face_origin];
                 if (face_source->bytes == NULL || face_source->model == NULL) goto fail;
             }
