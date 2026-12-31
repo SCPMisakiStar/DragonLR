@@ -14,6 +14,8 @@
 #define PORT_ZW_MODEL_MAX_RECORDS 320u
 #define PORT_ZW_MODEL_MAX_BATCHES 6000u
 #define PORT_ZW_MODEL_VIF_BATCH 0x6c058000u
+#define PORT_ZW_MODEL_VERTEX_WORDS 12u
+#define PORT_ZW_MODEL_VERTEX_STRIDE 48u
 #define PORT_ZW_MODEL_MAX_DEPTH 64u
 #define PORT_ZW_MODEL_NODE_COUNT 162u
 #define PORT_ZW_MODEL_HEADER_MIN_SIZE 0x90u
@@ -52,6 +54,7 @@ typedef struct PortZwModelRecord {
 
 typedef struct PortZwModelBatch {
     uint32_t offset;
+    uint32_t vertex_offset;
     uint32_t vertex_count;
     uint32_t texture_key;
     uint16_t record_index;
