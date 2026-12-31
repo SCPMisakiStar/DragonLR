@@ -1669,21 +1669,27 @@ static size_t compose_align16_size(size_t value) {
     return (value + 15u) & ~(size_t)15u;
 }
 
-int PortZwCompose_BuildMeshStream(
+static int compose_build_mesh_stream_filtered(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
-    const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size) {
+    const PortZwComposeRecordPlan *plan,
+    const PortZwComposeOverlayFilter *filters, size_t filter_count,
+    void **out_bytes, size_t *out_size) {
     const PortZwComposeModelSource *body_source;
     const PortZwModelInfo *body_model;
     unsigned char *output = NULL;
     size_t total, offset, seam_offset = 0u, seam_vertex_offset = 0u, seam_triangle_offset = 0u;
     int keep_seams;
+    void *rewritten[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS] = {0};
+    size_t rewritten_sizes[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS] = {0};
     uint32_t i;
 
     if (out_bytes == NULL || out_size == NULL) return 0;
     *out_bytes = NULL;
     *out_size = 0u;
     if (sources == NULL || plan == NULL || plan->record_count == 0u ||
-        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        (filters != NULL && filter_count < plan->record_count) ||
+        (filters == NULL && filter_count != 0u)) goto fail;
 
     body_source = &sources[PORT_ZW_COMPOSE_BODY_ORIGIN];
     body_model = body_source->model;
@@ -1695,7 +1701,7 @@ int PortZwCompose_BuildMeshStream(
         body_model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         body_model->records_offset < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
         body_model->records_offset > body_source->size ||
-        (body_model->records_offset & 0x0fu) != 0u) return 0;
+        (body_model->records_offset & 0x0fu) != 0u) goto fail;
 
     keep_seams = compose_seams_keep_body_only(body_source, plan);
     total = body_model->records_offset;
@@ -1714,35 +1720,54 @@ int PortZwCompose_BuildMeshStream(
             entry->header_origin < 0 || entry->header_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
             entry->source_record_index == UINT16_MAX ||
             source_origin < 0 || source_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
-            source_index == UINT16_MAX || entry->node >= PORT_ZW_MODEL_NODE_COUNT) return 0;
+            source_index == UINT16_MAX || entry->node >= PORT_ZW_MODEL_NODE_COUNT) goto fail;
         header_source = &sources[entry->header_origin];
         if (header_source->bytes == NULL || header_source->model == NULL ||
             header_source->size < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
             header_source->size > UINT32_MAX ||
             compose_read_le32((const unsigned char *)header_source->bytes) != 0x6c646d70u ||
             entry->source_record_index >= header_source->model->record_count ||
-            header_source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+            header_source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) goto fail;
         header_record = &header_source->model->records[entry->source_record_index];
         if (header_record->node != entry->source_node ||
             header_record->offset > header_source->size ||
-            PORT_ZW_MODEL_RECORD_HEADER_SIZE > header_source->size - header_record->offset) return 0;
+            PORT_ZW_MODEL_RECORD_HEADER_SIZE > header_source->size - header_record->offset) goto fail;
         source = &sources[source_origin];
         if (source->bytes == NULL || source->model == NULL ||
             source->size < PORT_ZW_MODEL_HEADER_MIN_SIZE || source->size > UINT32_MAX ||
             compose_read_le32((const unsigned char *)source->bytes) != 0x6c646d70u ||
             source_index >= source->model->record_count ||
-            source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+            source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) goto fail;
         record = &source->model->records[source_index];
         copy_size = use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE;
         if (record->offset > source->size || copy_size > source->size - record->offset ||
             copy_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE || (copy_size & 0x0fu) != 0u ||
-            record->node != entry->source_node) return 0;
+            record->node != entry->source_node) goto fail;
         if (entry->parent_plan_index < -1 ||
             (entry->parent_plan_index >= 0 &&
              ((uint32_t)entry->parent_plan_index >= i ||
               plan->entries[entry->parent_plan_index].depth + 1u != entry->depth)) ||
-            (entry->parent_plan_index < 0 && entry->depth != 0u)) return 0;
-        if (total > SIZE_MAX - copy_size || total + copy_size > UINT32_MAX) return 0;
+            (entry->parent_plan_index < 0 && entry->depth != 0u)) goto fail;
+        if (filters != NULL && filters[i].mode != 0u) {
+            int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
+            const PortZwComposeModelSource *face_source = NULL;
+            if (!use_geometry || filters[i].mode > 2u ||
+                face_origin < 0 || face_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT) goto fail;
+            if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
+            if (filters[i].mode == 2u) {
+                face_source = &sources[face_origin];
+                if (face_source->bytes == NULL || face_source->model == NULL) goto fail;
+            }
+            if (!PortZwCompose_FilterAndRewriteOverlayRecord(
+                    source->bytes, source->size, source->model, source_index,
+                    filters[i].mode,
+                    face_source != NULL ? face_source->bytes : NULL,
+                    face_source != NULL ? face_source->size : 0u,
+                    face_source != NULL ? face_source->model : NULL,
+                    filters[i].face_threshold, &rewritten[i], &rewritten_sizes[i])) goto fail;
+            copy_size = rewritten_sizes[i];
+        }
+        if (total > SIZE_MAX - copy_size || total + copy_size > UINT32_MAX) goto fail;
         total += copy_size;
     }
     if (keep_seams) {
@@ -1752,12 +1777,12 @@ int PortZwCompose_BuildMeshStream(
         seam_vertex_offset = seam_offset + 0x10u;
         seam_triangle_offset = compose_align16_size(seam_vertex_offset + vertex_bytes);
         if (seam_triangle_offset > SIZE_MAX - triangle_bytes ||
-            seam_triangle_offset + triangle_bytes > UINT32_MAX) return 0;
+            seam_triangle_offset + triangle_bytes > UINT32_MAX) goto fail;
         total = seam_triangle_offset + triangle_bytes;
     }
 
     output = (unsigned char *)calloc(1u, total);
-    if (output == NULL) return 0;
+    if (output == NULL) goto fail;
     memcpy(output, body_source->bytes, body_model->records_offset);
     offset = body_model->records_offset;
 
@@ -1774,11 +1799,11 @@ int PortZwCompose_BuildMeshStream(
         unsigned char *dst = output + offset;
 
         if (next_depth > (uint16_t)(entry->depth + 1u)) {
-            free(output);
-            return 0;
+            goto fail;
         }
         pop = (uint16_t)(entry->depth + 1u - next_depth);
-        memcpy(dst, (const unsigned char *)source->bytes + record->offset, copy_size);
+        if (rewritten[i] != NULL) memcpy(dst, rewritten[i], copy_size);
+        else memcpy(dst, (const unsigned char *)source->bytes + record->offset, copy_size);
         compose_write_le32(dst, (uint32_t)copy_size);
         compose_write_le16(dst + 4u, pop);
         compose_write_le16(dst + 6u, i + 1u == plan->record_count ? 1u : 0u);
@@ -1804,8 +1829,43 @@ int PortZwCompose_BuildMeshStream(
     }
     *out_bytes = output;
     *out_size = total;
+    for (i = 0; i < plan->record_count; ++i) free(rewritten[i]);
     return 1;
+fail:
+    if (rewritten[0] != NULL || plan != NULL) {
+        uint32_t cleanup_count = plan != NULL && plan->record_count <= PORT_ZW_COMPOSE_MAX_PLAN_RECORDS ?
+                                 plan->record_count : PORT_ZW_COMPOSE_MAX_PLAN_RECORDS;
+        uint32_t cleanup_index;
+        for (cleanup_index = 0; cleanup_index < cleanup_count; ++cleanup_index)
+            free(rewritten[cleanup_index]);
+    }
+    free(output);
+    if (out_bytes != NULL) *out_bytes = NULL;
+    if (out_size != NULL) *out_size = 0u;
+    return 0;
 }
+
+int PortZwCompose_BuildMeshStreamFiltered(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan,
+    const PortZwComposeOverlayFilter *filters, size_t filter_count,
+    void **out_bytes, size_t *out_size) {
+    if (filters == NULL || plan == NULL || filter_count < plan->record_count) {
+        if (out_bytes != NULL) *out_bytes = NULL;
+        if (out_size != NULL) *out_size = 0u;
+        return 0;
+    }
+    return compose_build_mesh_stream_filtered(sources, plan, filters, filter_count,
+                                               out_bytes, out_size);
+}
+
+int PortZwCompose_BuildMeshStream(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size) {
+    return compose_build_mesh_stream_filtered(sources, plan, NULL, 0u,
+                                               out_bytes, out_size);
+}
+
 
 
 
