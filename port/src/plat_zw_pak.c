@@ -1889,8 +1889,8 @@ static int zw_effects_build_common_cameras(const unsigned char *common, size_t c
                                            unsigned char **out_common, size_t *out_common_size) {
     const unsigned char *camera_pack;
     size_t camera_pack_size;
-    const unsigned char *camera_parts[4];
-    size_t camera_sizes[4];
+    const unsigned char *camera_parts[4] = {NULL, NULL, NULL, NULL};
+    size_t camera_sizes[4] = {0u, 0u, 0u, 0u};
     const unsigned char *common_parts[16];
     size_t common_sizes[16];
     PortPakInfo common_info, camera_info;
@@ -1915,13 +1915,13 @@ static int zw_effects_build_common_cameras(const unsigned char *common, size_t c
     /* The source skips camera reconstruction unless the base common pack has sub-part 7. */
     if (common_info.entry_count <= 7u || common_info.entry_count > 16u) return 1;
     if (!zw_effects_get_pak_part(common, common_size, 7u,
-                                 &camera_pack, &camera_pack_size, NULL) ||
-        camera_pack_size == 0u ||
-        !PortPak_InspectMemory(camera_pack, camera_pack_size, &camera_info) ||
-        camera_info.entry_count < 4u) return 0;
-    for (i = 0u; i < 4u; ++i) {
-        if (!zw_effects_get_pak_part(camera_pack, camera_pack_size, i,
-                                     &camera_parts[i], &camera_sizes[i], NULL)) return 0;
+                                 &camera_pack, &camera_pack_size, NULL)) return 0;
+    if (camera_pack_size != 0u) {
+        if (!PortPak_InspectMemory(camera_pack, camera_pack_size, &camera_info)) return 0;
+        for (i = 0u; i < 4u && i < camera_info.entry_count; ++i) {
+            if (!zw_effects_get_pak_part(camera_pack, camera_pack_size, i,
+                                         &camera_parts[i], &camera_sizes[i], NULL)) return 0;
+        }
     }
 
     for (j = 0; j < 3; ++j) {
