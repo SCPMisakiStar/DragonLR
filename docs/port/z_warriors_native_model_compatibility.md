@@ -359,7 +359,10 @@ animation PAK, runtime loader change, or APK build is claimed by this note.
 
 Fusion now exposes `PortZwAnim_BuildComposedPak()` and
 `PortZwAnimDonorRange` in `plat_zw_pak.h`. The caller supplies the already
-resolved donor companion PAKs and their part ranges. Ranges are applied in
+resolved donor companion PAKs, source-part starts, destination-part starts,
+and range lengths. This supports native cases where a technique is copied
+from a different technique slot (for example, source slot 2 into destination
+slot 0), rather than assuming source and destination indices are identical. Ranges are applied in
 array order, so later ranges override earlier ranges exactly as the source
 builder's special skill/finisher/stance/technique stages override the general
 motion categories.
