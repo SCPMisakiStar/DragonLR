@@ -55,6 +55,15 @@ typedef struct PortZwComposeDonor {
     int layer_empty;
 } PortZwComposeDonor;
 
+/* One of the four free-form visual layers. slot is the part it overlays;
+   tail restricts its imported chains to the waist/hip tail chains. */
+typedef struct PortZwComposeExtraLayer {
+    const PortZwModelInfo *model;
+    int selected;
+    int slot;
+    int tail;
+} PortZwComposeExtraLayer;
+
 typedef struct PortZwNodeSource {
     int16_t slot;
     int16_t geometry_origin;
@@ -124,6 +133,11 @@ int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t
 /* Selects body records and donor-owned chains, preserving depth-first parent indices.
    Per-slot overlay records are added as sibling meshes after the complete body subtree.
    Hair/face filtering, extended layers, tail-layer chain rules, and paint/shading policy remain later stages. */
+int PortZwCompose_BuildRecordPlanEx(
+    const PortZwModelInfo *body,
+    const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
+    const PortZwComposeExtraLayer extra_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT],
+    PortZwComposeRecordPlan *out);
 int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out);
