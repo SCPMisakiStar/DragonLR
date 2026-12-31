@@ -438,3 +438,14 @@ Skill donors are validated as PAKs with at least two entries; technique donors r
 The camera adapter also handles the native nested layout: common effects part 5 -> sub-part 7 -> four camera entries. It copies each selected technique donor's camera entry into the matching technique slot, and optionally replaces the Ultimate loop camera at entry 2. Rush Ultimates suppress that loop-camera replacement. The common pack and camera pack are rebuilt with 0x40-aligned offsets; unrelated common entries remain preserved. A donor with no common camera table leaves the base camera alone; an existing but missing/empty camera entry clears that slot, matching the source's fallback behavior.
 
 This is not yet full parity with source `warrior_effects()`: separate skill/technique colour tinting, aura tinting, and Technique Lab data edits still need dedicated adapters. Test fixtures cover base skill/technique donor selection, second-stage effect overrides, preservation of base part 5, invalid skill-slot rejection, inherited technique camera entry selection, the Ultimate loop override, and the rush-Ultimate exception. Tests have not been executed.
+
+
+## 22. Technique Lab parameter application
+
+`PortZwLab_Apply()` applies the source Technique Lab's numeric edits to copies of the two native data blocks:
+- model part 23: Blast 2 / Ultimate damage, cost, hit count, shots, size, speed, homing, duration, push, charge, recoil, and unblockable flag;
+- model part 24: Blast 1 damage, stock cost, attack/defence/ki-speed/Blast boosts, duration, healing, ki grant, and powered-up flag.
+
+It preserves untouched bytes, updates the guarded-damage and guarded-push companion values proportionally, applies the source's signed-byte clamping and percentage/tenths conversions, validates the input sizes and selected values, and returns independent caller-owned copies. The caller can install those buffers as parts 23 and 24 in the composed model PAK.
+
+The `LIKE` option (copy another fighter's technique flags, hit reaction, guard and hit rules) is deliberately rejected for now: it needs a donor model part 23 and a column-copy adapter, rather than numeric patching. The API does not yet resolve the source editor's character/technique identity fields. Tests were added for numeric edits, proportional guard values, flags, byte boosts, and rejection of unsupported LIKE rows; they have not been executed.
