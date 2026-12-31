@@ -33,18 +33,25 @@ Some entries are optional or conditional, but the binder assumes the native reso
 
 The model's texture table, eyes/mouth tables, bounds, chain parameters, model animation pointers, and common-table references are all set up through this binding stage. A structurally valid 252-part Z Warriors PAK alone is therefore not a battle-ready native model.
 
-## 4. Rendering uses per-node VIF streams
+## 4. Fighter rendering uses the original VIF batch chains
 
-`include/sys/vu1_packet.h` defines `Vu1Node`: a variable-size node chunk with hierarchy pop count, last marker, mesh-presence flag, transform data, parent/world matrices, and a VIF stream beginning at +0xF0. `Vu1Node_Draw` submits one program-8 draw for each node with a mesh, and `Vu1Pkt_CallProg8` passes the node's VIF stream to VU1.
+The fighter renderer is separate from the stage-object `Vu1Node` renderer. `src/sys/gfxm_d_c.c` contains `BtlObjDraw_DrawModel` / `BtlObjDraw_DrawModelFade`, and `src/sys/vu1_packet.c` supplies VU1 programs 0 and 1. For each model part, `Vu1Pkt_CallProg0/1` DMA-calls the part's VIF chain at record + `0x60`; both programs consume the same chain.
 
-This confirms that the native render path is organized around node chunks and their VIF streams, rather than a generic CPU-side triangle-list submission interface. Z Warriors batches must eventually be converted into the native per-node stream/packet contract (or a separate renderer path must be implemented); the existing triangle-expansion helper is only an intermediate geometry conversion.
+The verified fighter batch contract in `docs/systems/vu1/prog0_prog1.md` is:
+- one five-quadword batch header;
+- a vertex payload of three quadwords (12 words) per vertex;
+- one `MSCNT` command after each batch.
+
+This matches the Z Warriors format parsed by `PortZwModel_InspectMesh`: batch marker `0x6C058000`, five-quadword header, vertex count in header word 13, vertex data beginning at word +22, 12 words per vertex, and a trailing `MSCNT` word. The same VIF chain is consumed by the native fighter renderer, so preserve it byte-for-byte when possible. Do not replace it with the CPU triangle-list output; `PortZwModel_ExpandBatchTriangles` is only a geometry-analysis helper.
+
+The remaining native bridge work is to construct the native `BtlObjBound` / `BObjNode` hierarchy, matrices, and model/material bindings around these records while keeping each original VIF chain attached to its node. The stage-only `Vu1Node` / program-8 path is not the fighter renderer.
 
 ## 5. Safe integration sequence
 
 1. Keep the 252-entry PAK wrapper and exact native part indices intact; finish and test the Z Warriors mesh/texture parsers independently.
 2. Define an explicit node-ID mapping with a hard upper bound of 169 native pointer slots and a separately enforced 71-node native animation limit.
 3. Specify the native model-resource entries required by `BtlObj_BindTables`; classify each as required, optional, or synthesized, with format-level tests.
-4. Build a native-compatible skeleton and per-node VIF stream representation, preserving parent-first order, pop counts, last markers, and mesh flags.
+4. Build the native `BtlObjBound` / `BObjNode` hierarchy and matrices in parent-first order, preserving pop counts, last markers, and each original +0x60 VIF chain for VU1 programs 0/1.
 5. Only then prototype an opt-in adapter at the resource binding/rebind boundary. Keep the original character IDs for gameplay tables and do not alter the normal loader until a custom model can pass validation.
 
 No runtime integration or APK build is implied by this document.
@@ -102,12 +109,12 @@ The 252-part writer can produce a file larger than 0xCE000, and its current API 
 
 This is not changed in the current work. Do not feed an unbounded generated model PAK into the existing fixed-slot request path until this is resolved.
 
-## 10. Z Warriors mesh batches are not yet a native Vu1Node stream
+## 10. The Z Warriors VIF batch format matches the native fighter draw contract
 
-DragonLR's renderer consumes a `Vu1Node` list. Each node has a 0xF0-byte transform/header area (position, rotation, parent/world matrices, and per-node vectors), followed by its VIF stream at +0xF0. `Vu1Node_Draw` submits that stream to VU1 program 8 through `Vu1Pkt_CallProg8`.
+The earlier stage-renderer comparison is not the relevant path for fighters. `Vu1Node_Draw` and the `0x6C038000` marker belong to animated stage objects rendered with VU1 program 8; they must not be used to judge fighter model compatibility.
 
-The Z Warriors mesh parser instead reads DMA packets containing VIF batches marked `0x6C058000`; the batch header is followed by 12 words per vertex and the record stream ends with `0x70000000`. The native `Vu1Node_OrFlags` routine searches for a different marker, `VU1_VIF_NODE_HEADER = 0x6C038000`, inside each node's VIF stream before patching material flags.
+The fighter path is documented in `docs/systems/vu1/prog0_prog1.md`: `BtlObjDraw_DrawModel` calls program 0 (lit/cel-shaded pass), and `BtlObjDraw_DrawModelFade` calls program 1 (fade pass). Each model part's VIF chain is DMA-called from record + `0x60`. The VU1 program reads five header quadwords, then three quadwords per vertex, and the model data supplies one `MSCNT` per batch.
 
-The shared `0x70000000` terminator is useful evidence that these formats are related, but it does not establish that a Z Warriors record can be passed directly to `Vu1Node_Draw`. The missing `BtlObjMdl_Create` implementation is still the key unknown: it may transform the PAK records into native node chunks, but that transformation is not visible in the decompiled C currently available. Until it is recovered or reproduced, neither the raw PAK records nor the CPU triangle-list helper are a proven renderer input.
+Dragon Rage's `WP_VIF_BATCH = 0x6C058000` and Fusion's parser offsets match that layout: 5 quadwords of header, a VIF UNPACK command for `3 * vertex_count` quadwords, 12 words per vertex, then `MSCNT = 0x17000000`. This is a strong format-level match with the native fighter renderer. The current parser already preserves the source offsets needed to keep these chains attached to their model records.
 
-The next renderer task is to recover the native model-create transformation: how it creates the 0xF0-byte `Vu1Node` headers, derives matrices and node bounds, and adapts each `0x6C058000` batch to the VIF stream consumed by program 8. Keep this isolated from the existing horizontal renderer.
+The next renderer task is therefore not to convert VIF batches into `Vu1Node` streams. It is to recover the missing `BtlObjMdl_Create` transformation that builds native `BtlObjBound` and `BObjNode` records, assigns the model's transforms and bounds, and binds each original VIF chain to the corresponding native node. Keep that adapter isolated from the existing horizontal renderer.
