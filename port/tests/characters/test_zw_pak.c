@@ -131,6 +131,7 @@ int main(void) {
     size_t tint_inner_size, tint_outer_size, tint_common_size, tinted_pak_size = 0u;
     float tint_rgb[4];
     unsigned char lab_super[0x244] = {0};
+    unsigned char lab_super_donor[0x244] = {0};
     unsigned char lab_skill[0xC8] = {0};
     PortZwLabSpec lab_spec;
     void *lab_super_out = NULL, *lab_skill_out = NULL;
@@ -299,6 +300,29 @@ int main(void) {
                            &lab_spec, &lab_super_out, &lab_super_out_size,
                            &lab_skill_out, &lab_skill_out_size));
     CHECK(lab_super_out == NULL && lab_skill_out == NULL);
+
+    /* LIKE copies only the source-defined behavior/rules fields from a donor technique column. */
+    for (i = 0u; i < sizeof(lab_super_donor); ++i)
+        lab_super_donor[i] = (unsigned char)(i * 13u + 7u);
+    memset(&lab_spec, 0, sizeof(lab_spec));
+    lab_spec.set[2] = (1u << 12);
+    lab_spec.like_super[0] = lab_super_donor;
+    lab_spec.like_super_size[0] = sizeof(lab_super_donor);
+    lab_spec.like_column[0] = 1u;
+    CHECK(PortZwLab_Apply(lab_super, sizeof(lab_super), lab_skill, sizeof(lab_skill),
+                          &lab_spec, &lab_super_out, &lab_super_out_size,
+                          &lab_skill_out, &lab_skill_out_size));
+    CHECK(memcmp((unsigned char *)lab_super_out + 0x000u,
+                 lab_super_donor + 0x004u, 4u) == 0);
+    CHECK(memcmp((unsigned char *)lab_super_out + 0x00Cu,
+                 lab_super_donor + 0x010u, 4u) == 0);
+    CHECK(((unsigned char *)lab_super_out)[0x13Bu] == lab_super_donor[0x13Cu]);
+    CHECK(((unsigned char *)lab_super_out)[0x153u] == lab_super_donor[0x154u]);
+    CHECK(((unsigned char *)lab_super_out)[0x156u] == lab_super_donor[0x157u]);
+    free(lab_super_out);
+    free(lab_skill_out);
+    lab_super_out = NULL;
+    lab_skill_out = NULL;
 
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT);
     CHECK(companion_size != 0u);
