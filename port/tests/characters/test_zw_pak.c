@@ -393,6 +393,16 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le64(pak_bytes + model_part.offset + 0x388u, (uint64_t)0x55u << 37);
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        /* The native node table and unsigned chain link must preserve the top Z Warriors ID (0xA1). */
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0xa1u;
+        chain_table[0] = 0xa1u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0x47u;
+        chain_table[0] = 0x47u;
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0xa1u; /* duplicate node IDs are invalid */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x48u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         chain_table[1] = 0x47u; /* duplicate type-A node slot */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         chain_table[1] = 0xffu;
