@@ -388,6 +388,15 @@ int main(void) {
             model.batches[0].offset = 0x7fu;
             CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
+            model.batches[0].offset = 0u;
+            remap.pictures[0].destination_key = 0x40000000u;
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
+            remap.pictures[0].destination_key = 0x00070006u;
+            remap.picture_count = 2u;
+            remap.pictures[1] = remap.pictures[0];
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
         }
     }
 
