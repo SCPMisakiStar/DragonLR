@@ -177,7 +177,7 @@ This makes the route materially clearer: the generated 252-part model PAK is alr
 
 ## Native bounds validation rule
 
-The source format allows 0x40-byte records for hierarchy-only nodes. These have a zero vertex-count/enable field at +0x08, so the native bounds pass skips them. Any enabled mesh record must be at least 0x60 bytes because `BtlObj_UpdateBounds` reads its centre at +0x40 and half-extent at +0x50. It must also contain at least one VIF batch for the renderer. Fusion's mesh inspector now enforces this distinction and rejects enabled records that cannot safely supply native bounds or geometry; empty 0x40-byte hierarchy records remain valid.
+The source format allows 0x40-byte records for hierarchy-only nodes. These have a zero 16-bit enable field at +0x08, so the native bounds pass skips them. Any enabled mesh record must be at least 0x60 bytes because `BtlObj_UpdateBounds` reads its centre at +0x40 and half-extent at +0x50. It must also contain at least one VIF batch for the renderer. Fusion's mesh inspector now enforces this distinction and rejects enabled records that cannot safely supply native bounds or geometry; empty 0x40-byte hierarchy records remain valid.
 
 The chain parameter mapping is now explicit: the PAK accessor's entry numbers are one-based, so native entry `0x17` resolves to part 22 (`BObjChainParam`). The builder's part-origin selection keeps part 22 from the body donor, which is the correct source for the skeleton's chain setup. Part 17 is the fighter parameter block and is a different resource.
 
