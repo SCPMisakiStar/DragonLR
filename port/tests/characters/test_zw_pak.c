@@ -374,6 +374,10 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
         pak_bytes[texture_part.offset + 0x4cu] = 0u;
         CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        put_le32(pak_bytes + model_part.offset + 0x0cu, 0x80000000u); /* already-bound model skips TEX0 rebasing */
+        CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        put_le32(pak_bytes + model_part.offset + 0x0cu, 0u);
+        CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x9999u);
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x1234u);
