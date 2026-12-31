@@ -175,6 +175,15 @@ int main(void) {
                                                       battle_scratch, sizeof(battle_scratch)));
     CHECK(battle_buffers.model_size == 17u && battle_buffers.animation_size == 18u &&
           battle_buffers.effects_size == 19u);
+
+    /* A destination one byte below the 2048-byte transfer boundary must be rejected. */
+    battle_buffers.model_capacity = 2047u;
+    CHECK(!PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
+                                                      battle_scratch, sizeof(battle_scratch)));
+    battle_buffers.model_capacity = sizeof(battle_model);
+    /* Scratch may not alias any engine-owned destination, even if all files are valid. */
+    CHECK(!PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
+                                                      battle_model, sizeof(battle_scratch)));
     for (i = 0u; i < sizeof(battle_model); ++i) CHECK(battle_model[i] == 0xA1u);
     for (i = 0u; i < sizeof(battle_animation); ++i) CHECK(battle_animation[i] == 0xA2u);
     for (i = 0u; i < sizeof(battle_effects); ++i) CHECK(battle_effects[i] == 0xA3u);
