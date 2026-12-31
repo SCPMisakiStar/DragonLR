@@ -222,4 +222,4 @@ Extended-layer chain subtrees are imported under the mapped body anchor. The exi
 
 A regression fixture covers extended origin 25, mapped chest overlay emission, hierarchy preservation, and reparsing. The full set of four layers, UI selection/configuration, and texture packing with real game assets remain unverified. Host tests have not been executed and no APK build was started.
 
-A follow-up commit, `ae44ab7`, applies the same ownership path to per-slot overlay chains. It imports only chains accepted by `PortZwCompose_ShouldIncludeDonorChain`, preserving the layer origin and body anchor; unrelated chain families are excluded. Regression coverage for full imported chain subtrees is still pending.
+A follow-up commit, `ae44ab7`, applies the same ownership path to per-slot overlay chains. It imports only chains accepted by `PortZwCompose_ShouldIncludeDonorChain`, preserving the layer origin and body anchor; unrelated chain families are excluded. Regression fixtures now exercise both per-slot and extended-layer hair-chain subtrees, including parent links and source-origin ownership. These fixtures are committed but have not been executed.
