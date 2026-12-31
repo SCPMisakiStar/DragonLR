@@ -210,6 +210,27 @@ static int test_rewrite_record_multiple_dma_packets(void) {
     return 0;
 }
 
+
+static int test_filter_empty_overlay_record(void) {
+    unsigned char bytes[0x200u] = {0};
+    PortZwModelInfo model;
+    void *copy = NULL;
+    size_t copy_size = 0u;
+    uint32_t i;
+    memset(&model, 0, sizeof(model));
+    model.record_count = 1u;
+    model.records[0].offset = 0x80u;
+    model.records[0].size = 0x80u;
+    for (i = 0u; i < model.records[0].size; ++i)
+        bytes[model.records[0].offset + i] = (unsigned char)(i ^ 0x5au);
+    CHECK(PortZwCompose_FilterAndRewriteOverlayRecord(bytes, sizeof(bytes), &model, 0u,
+        1, NULL, 0u, NULL, 0.0f, &copy, &copy_size));
+    CHECK(copy != NULL && copy_size == model.records[0].size);
+    CHECK(memcmp(copy, bytes + model.records[0].offset, copy_size) == 0);
+    free(copy);
+    return 0;
+}
+
 static int test_collect_face_points(void) {
     unsigned char bytes[0x200] = {0};
     PortZwModelInfo model;
@@ -337,6 +358,7 @@ static int test_overlay_batch_filter(void) {
 int main(void) {
     CHECK(test_rewrite_record_batches() == 0);
     CHECK(test_rewrite_record_multiple_dma_packets() == 0);
+    CHECK(test_filter_empty_overlay_record() == 0);
     CHECK(test_collect_face_points() == 0);
 
     CHECK(test_hair_texture_key_collection() == 0);
