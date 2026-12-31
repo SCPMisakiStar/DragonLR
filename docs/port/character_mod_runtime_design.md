@@ -540,9 +540,7 @@ A second pass over the complete `BtlObj_BindTables` body mapped the model-file l
 - Effects entries: 1–5 and 6, when file[2] exists.
 - Animation entries: 1–0x19E, when file[1] exists.
 
-The model composer currently requires exactly 252 PAK entries (indices 0–251). The high-language lip lookup arithmetic reaches index 0xFC (252) if interpreted as a zero-based PAK entry index. The `BObjFile_GetEntry` routine itself is external to the decompiled C body; its symbol note only says it returns an entry pointer or NULL for an empty entry. Therefore I am **not** changing the model part count based on arithmetic alone. Before altering the 252-part invariant, the exact index convention and real stock PAK table length must be checked against the original binary/known-good resource. The progress-dependent lookup also needs its runtime range bounded against the actual PAK.
-
-This is now an explicit compatibility check to resolve, not an assumed-safe condition. The 252-part model builder remains unchanged until the original file-table semantics are confirmed.
+The model composer requires exactly 252 PAK parts (indices 0–251), matching the original Z Warriors source's `WARRIOR_PARTS 252` definition. The native resource buffer includes the PAK count word before the offset array, so the binder's argument 0xFC maps to zero-based PAK part 0xFB (251), the final valid part. The common lip-table routine later supplies the 100 lip pointers from the shared resource as well. Therefore the alternate-language lookup does not require expanding the model PAK to 253 parts. The progress-dependent lookup still needs its runtime range checked against the actual PAK.
 
 
 
