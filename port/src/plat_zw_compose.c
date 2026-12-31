@@ -815,6 +815,25 @@ int PortZwCompose_ApplyTextureHeader(void *model_data, size_t model_size,
 }
 
 
+
+static int compose_validate_plan_model(const PortZwModelInfo *model) {
+    uint32_t i;
+    if (model == NULL || model->record_count == 0u ||
+        model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    for (i = 0; i < model->record_count; ++i) {
+        const PortZwModelRecord *record = &model->records[i];
+        if (record->node >= 0xa2u || record->parent < -1) return 0;
+        if (record->parent < 0) {
+            if (record->depth != 0u) return 0;
+        } else {
+            if ((uint32_t)record->parent >= i ||
+                (uint32_t)record->parent >= model->record_count ||
+                record->depth != (uint16_t)(model->records[record->parent].depth + 1u)) return 0;
+        }
+    }
+    return 1;
+}
+
 static int compose_has_special_object(const PortZwModelInfo *model, uint16_t node) {
     uint32_t i;
     if (model == NULL || model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
@@ -850,8 +869,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
     memset(out, 0, sizeof(*out));
     memset(&plan, 0, sizeof(plan));
     memset(body_to_plan, 0xff, sizeof(body_to_plan));
-    if (body == NULL || body->record_count == 0u ||
-        body->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    if (!compose_validate_plan_model(body)) return 0;
 
     for (i = 0; i < body->record_count; ++i) {
         const PortZwModelRecord *record = &body->records[i];
@@ -927,7 +945,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
             const PortZwModelInfo *model = donor->model;
             uint32_t j;
             if (!donor->selected || donor->empty) continue;
-            if (model == NULL || model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+            if (!compose_validate_plan_model(model)) return 0;
 
             for (j = 0; j < model->record_count; ++j) {
                 const PortZwModelRecord *root = &model->records[j];
