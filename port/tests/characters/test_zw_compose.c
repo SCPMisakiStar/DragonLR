@@ -26,7 +26,10 @@ int main(void) {
         {0, -1}, {7, -1}, {49, -1}, {161, -1}
     };
     PortZwModelInfo model;
+    PortZwModelInfo body;
+    PortZwModelInfo donor;
     PortZwSkeletonInfo skeleton;
+    PortZwPartFit fit;
     uint32_t i;
 
     for (i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
@@ -97,6 +100,51 @@ int main(void) {
     model.record_count = 13; /* without node 35, the final segment is omitted */
     CHECK(PortZwCompose_ExtractSkeleton(&model, &skeleton));
     CHECK(skeleton.segment_count == 10u);
+
+    memset(&body, 0, sizeof(body));
+    memset(&donor, 0, sizeof(donor));
+    body.record_count = donor.record_count = 9;
+    {
+        static const uint16_t nodes[9] = {16, 46, 19, 20, 8, 12, 17, 18, 32};
+        static const float body_points[9][3] = {
+            {0.0f, 0.0f, 0.0f}, {0.0f, 6.0f, 0.0f}, {0.0f, 10.0f, 0.0f},
+            {0.0f, 14.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+            {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}
+        };
+        static const float donor_points[9][3] = {
+            {0.0f, 0.0f, 0.0f}, {0.0f, 5.0f, 0.0f}, {2.0f, 10.0f, 0.0f},
+            {4.0f, 10.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+            {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}
+        };
+        for (i = 0; i < 9u; ++i) {
+            set_record(&body, i, nodes[i], -1, 0);
+            set_record(&donor, i, nodes[i], -1, 0);
+            body.records[i].size = donor.records[i].size = 0x60u;
+            memcpy(body.records[i].pivot_a, body_points[i], sizeof(body_points[i]));
+            memcpy(donor.records[i].pivot_a, donor_points[i], sizeof(donor_points[i]));
+            if (nodes[i] == 8u || nodes[i] == 12u || nodes[i] == 16u ||
+                nodes[i] == 17u || nodes[i] == 18u || nodes[i] == 32u) {
+                body.records[i].bounds_half_size[0] = 2.0f;
+                body.records[i].bounds_half_size[1] = 1.0f;
+                body.records[i].bounds_half_size[2] = 2.0f;
+                donor.records[i].bounds_half_size[0] = 1.0f;
+                donor.records[i].bounds_half_size[1] = 1.0f;
+                donor.records[i].bounds_half_size[2] = 1.0f;
+            }
+        }
+    }
+    CHECK(PortZwCompose_FitPart(&body, &donor, 19, &fit));
+    CHECK(fit.length_scale > 1.49f && fit.length_scale < 1.51f);
+    CHECK(fit.thickness_scale > 1.19f && fit.thickness_scale < 1.21f);
+    CHECK(fit.donor_axis[0] > 0.99f && fit.donor_axis[1] < 0.01f);
+    CHECK(fit.donor_origin[0] == 2.0f && fit.donor_origin[1] == 10.0f);
+    CHECK(PortZwCompose_GetBoneLine(&donor, 19, fit.donor_origin, fit.donor_axis));
+    CHECK(fit.donor_axis[0] > 0.99f && fit.donor_origin[0] == 2.0f);
+    CHECK(PortZwCompose_GetBoneLine(&donor, 22, fit.donor_origin, fit.donor_axis));
+    CHECK(fit.donor_axis[1] > 0.99f && fit.donor_origin[0] == 0.0f);
+    donor.record_count = 0;
+    CHECK(PortZwCompose_FitPart(&body, &donor, 19, &fit));
+    CHECK(fit.length_scale == 1.0f && fit.thickness_scale == 1.0f);
 
     return 0;
 }
