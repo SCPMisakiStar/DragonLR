@@ -25,13 +25,17 @@ static s32 sPortModTab[CHARSEL_SIDES]; /* 0 = installed mods, 1 = native saved c
 static s32 sPortModBattleBlocked;
 static MTexRes *sPortModPortrait[CHARSEL_SIDES];
 
-/* Remaster random-character shuffle bags: one independent bag per side, rebuilt for each
-   character-select visit (one fight). Entries are grid-cell indices, so forms remain a
-   separate random choice exactly as in the original selector. */
+/* Remaster random-character shuffle bags persist across character-select visits.
+   Each side has an independent bag of grid-cell indices; forms remain a separate random choice. */
 static s32 sRemasterRandomBag[CHARSEL_SIDES][MCHR_CELL_MAX];
 static s32 sRemasterRandomBagCount[CHARSEL_SIDES];
 static s32 sRemasterRandomBagPos[CHARSEL_SIDES];
 static s32 sRemasterRandomBagLast[CHARSEL_SIDES];
+/* Detect a genuinely changed selectable grid (for example, changed unlock state) without
+   resetting the bag merely because the next fight opened the character-select screen again. */
+static s32 sRemasterRandomGridValid[CHARSEL_SIDES];
+static s32 sRemasterRandomGridCount[CHARSEL_SIDES];
+static s32 sRemasterRandomGridIds[CHARSEL_SIDES][MCHR_CELL_MAX];
 extern int Port_GameplayModern(void);
 
 static void CharSel_RandomBagShuffle(s32 side) {
@@ -56,20 +60,47 @@ static void CharSel_RandomBagShuffle(s32 side) {
     sRemasterRandomBagPos[side] = 0;
 }
 
-static void CharSel_RandomBagReset(void) {
+static void CharSel_RandomBagResetSide(s32 side) {
+    s32 i;
+    s32 count = gCharSel->masterCount[side];
+
+    if (count > MCHR_CELL_MAX) {
+        count = MCHR_CELL_MAX;
+    }
+    sRemasterRandomBagCount[side] = 0;
+    sRemasterRandomBagPos[side] = 0;
+    sRemasterRandomBagLast[side] = -1;
+    sRemasterRandomGridCount[side] = count;
+    for (i = 0; i < count; i++) {
+        sRemasterRandomGridIds[side][i] = gCharSel->cells[side][i].id;
+        if (gCharSel->cells[side][i].id < MCHR_RANDOM) {
+            sRemasterRandomBag[side][sRemasterRandomBagCount[side]++] = i;
+        }
+    }
+    sRemasterRandomGridValid[side] = 1;
+    CharSel_RandomBagShuffle(side);
+}
+
+static void CharSel_RandomBagEnsure(void) {
     s32 side;
     s32 i;
+    s32 count;
 
     for (side = 0; side < CHARSEL_SIDES; side++) {
-        sRemasterRandomBagCount[side] = 0;
-        sRemasterRandomBagPos[side] = 0;
-        sRemasterRandomBagLast[side] = -1;
-        for (i = 0; i < gCharSel->masterCount[side] && i < MCHR_CELL_MAX; i++) {
-            if (gCharSel->cells[side][i].id < MCHR_RANDOM) {
-                sRemasterRandomBag[side][sRemasterRandomBagCount[side]++] = i;
+        count = gCharSel->masterCount[side];
+        if (count > MCHR_CELL_MAX) {
+            count = MCHR_CELL_MAX;
+        }
+        if (!sRemasterRandomGridValid[side] || sRemasterRandomGridCount[side] != count) {
+            CharSel_RandomBagResetSide(side);
+            continue;
+        }
+        for (i = 0; i < count; i++) {
+            if (sRemasterRandomGridIds[side][i] != gCharSel->cells[side][i].id) {
+                CharSel_RandomBagResetSide(side);
+                break;
             }
         }
-        CharSel_RandomBagShuffle(side);
     }
 }
 
@@ -754,9 +785,9 @@ void CharSel_Init(s32 section) {
         }
     }
 #ifdef PORT
-    /* A fresh character-select screen marks the start of a new fight. */
+    /* Keep each side's remaining bag across fights; rebuild only if its selectable grid changed. */
     if (Port_GameplayModern()) {
-        CharSel_RandomBagReset();
+        CharSel_RandomBagEnsure();
     }
 #endif
 
