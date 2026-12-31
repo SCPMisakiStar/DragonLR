@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "plat_character_runtime.h"
 #include "plat_characters.h"
+#include "plat_zw_pak.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -37,6 +38,9 @@ int main(void) {
     PortCharacterAssetInfo asset_info;
     PortCharacterInfo catalog[PORT_CHARACTER_MAX];
     PortCharacterAssetInfo catalog_asset;
+    PortCharacterRuntimeBattleBuffers battle_buffers;
+    unsigned char battle_model[2048], battle_animation[2048], battle_effects[2048];
+    unsigned char battle_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
     const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
     unsigned i;
 
@@ -132,6 +136,31 @@ int main(void) {
     CHECK(PortCharacterRuntime_LoadAsset(1, "effects/test.bin", &asset));
     CHECK(asset.runtime_id == id);
     PortCharacterLoader_ReleaseAsset(&asset);
+
+    /* Invalid native resources must not partially overwrite any active battle buffer. */
+    memset(battle_model, 0xA1, sizeof(battle_model));
+    memset(battle_animation, 0xA2, sizeof(battle_animation));
+    memset(battle_effects, 0xA3, sizeof(battle_effects));
+    memset(&battle_buffers, 0, sizeof(battle_buffers));
+    battle_buffers.model = battle_model;
+    battle_buffers.model_capacity = sizeof(battle_model);
+    battle_buffers.model_size = 17u;
+    battle_buffers.animation = battle_animation;
+    battle_buffers.animation_capacity = sizeof(battle_animation);
+    battle_buffers.animation_size = 18u;
+    battle_buffers.effects = battle_effects;
+    battle_buffers.effects_capacity = sizeof(battle_effects);
+    battle_buffers.effects_size = 19u;
+    CHECK(!PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
+                                                      battle_scratch, sizeof(battle_scratch)));
+    CHECK(battle_buffers.model_size == 17u && battle_buffers.animation_size == 18u &&
+          battle_buffers.effects_size == 19u);
+    for (i = 0u; i < sizeof(battle_model); ++i) CHECK(battle_model[i] == 0xA1u);
+    for (i = 0u; i < sizeof(battle_animation); ++i) CHECK(battle_animation[i] == 0xA2u);
+    for (i = 0u; i < sizeof(battle_effects); ++i) CHECK(battle_effects[i] == 0xA3u);
+    battle_buffers.effects = battle_model;
+    CHECK(!PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
+                                                      battle_scratch, sizeof(battle_scratch)));
     CHECK(!PortCharacterRuntime_LoadAsset(2, "effects/test.bin", &asset));
     CHECK(asset.bytes == NULL);
     CHECK(!PortCharacterRuntime_LoadAsset(0, "../outside.bin", &asset));
