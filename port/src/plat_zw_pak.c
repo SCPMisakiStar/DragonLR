@@ -804,13 +804,22 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
         !PortZwPak_ValidateNativeTextureBinding(data, size)) return 0;
 
     /* Native BObjChainB_Build uses a 32-entry hierarchy stack and writes the root at
-       index 1, so the largest safe zero-based record depth is 30. The native node
-       pointer table also assumes one record per node ID. */
+       index 1, so the largest safe zero-based record depth is 30. It also creates one
+       chain link for every bounds record matching an active chain slot, so configured
+       chain node IDs must occur only once in the record list. Ordinary mesh records
+       may share a node ID; BtlObjMdl_AllocParts keeps the first part for node lookup. */
     for (i = 0; i < model->record_count; ++i) {
-        uint32_t j;
+        uint32_t j, k;
+        uint16_t node = model->records[i].node;
         if (model->records[i].depth > PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH) return 0;
         for (j = 0; j < i; ++j) {
-            if (model->records[j].node == model->records[i].node) return 0;
+            if (model->records[j].node != node) continue;
+            for (k = 0; k < PORT_ZW_CHAIN_A_SLOTS; ++k) {
+                if (chains->node_a[k] == node && node >= 0x47u) return 0;
+            }
+            for (k = 0; k < PORT_ZW_CHAIN_B_SLOTS; ++k) {
+                if (chains->node_b[k] == node && node >= 0x47u) return 0;
+            }
         }
     }
     for (i = 0; i < model->batch_count; ++i) {
