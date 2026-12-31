@@ -1728,6 +1728,49 @@ static size_t compose_align16_size(size_t value) {
     return (value + 15u) & ~(size_t)15u;
 }
 
+
+int PortZwCompose_BuildOverlayFilters(
+    const PortZwComposeRecordPlan *plan,
+    PortZwComposeOverlayFilter *filters, size_t capacity) {
+    uint32_t i, j;
+    if (plan == NULL || filters == NULL || plan->record_count == 0u ||
+        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS || capacity < plan->record_count)
+        return 0;
+    memset(filters, 0, (size_t)plan->record_count * sizeof(*filters));
+    for (i = 0; i < plan->record_count; ++i) filters[i].face_origin = -1;
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        int is_primary_hair = entry->geometry_origin == PORT_ZW_SLOT_HAIR;
+        int is_layer_hair = entry->geometry_origin ==
+                            PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR;
+        int has_hair = 0;
+        if (!PortZwCompose_IsHeadNode(entry->node)) continue;
+        if (is_primary_hair || is_layer_hair) {
+            if ((entry->flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) !=
+                (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) return 0;
+            filters[i].mode = 2u;
+            filters[i].face_origin = (int16_t)entry->geometry_origin;
+            filters[i].face_threshold = is_layer_hair ? 0.25f : 0.0f;
+            continue;
+        }
+        for (j = 0; j < plan->record_count; ++j) {
+            const PortZwComposeRecordPlanEntry *candidate = &plan->entries[j];
+            if (candidate->node == entry->node &&
+                (candidate->geometry_origin == PORT_ZW_SLOT_HAIR ||
+                 candidate->geometry_origin ==
+                     PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR) &&
+                (candidate->flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) ==
+                    (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) {
+                has_hair = 1;
+                break;
+            }
+        }
+        if (has_hair && (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u)
+            filters[i].mode = 1u;
+    }
+    return 1;
+}
+
 static int compose_build_mesh_stream_filtered(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan,
