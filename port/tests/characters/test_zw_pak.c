@@ -355,7 +355,7 @@ int main(void) {
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
 
     /* Compose two Blast 1 effects and one technique effect into the base effects PAK. */
-    base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 7u,
+    base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 6u,
                                                5u, tiny, sizeof(tiny));
     skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
                                                1u, tiny, sizeof(tiny));
