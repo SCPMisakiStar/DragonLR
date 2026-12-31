@@ -2632,8 +2632,10 @@ int PortZwCompose_BuildNativeModel(
     *out_pak_size = 0u;
     if (body_pak == NULL || model_sources == NULL || texture_sources == NULL ||
         chain_sources == NULL || texture_remap == NULL || plan == NULL ||
-        source_count == 0u || source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
-        body_origin >= source_count || plan->record_count == 0u ||
+        source_count <= PORT_ZW_COMPOSE_BODY_ORIGIN ||
+        source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
+        body_origin != PORT_ZW_COMPOSE_BODY_ORIGIN || body_origin >= source_count ||
+        plan->record_count == 0u ||
         plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         !PortZwPak_InspectModel(body_pak, body_pak_size, &body_info) ||
         !PortPak_GetEntry(body_pak, body_pak_size, &body_info.pak,
