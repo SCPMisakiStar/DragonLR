@@ -141,7 +141,7 @@ Fusion now has a standalone `plat_zw_compose` module with the source-compatible 
 - `PortZwCompose_SlotForNode` maps the body skeleton IDs to hair/head/face/chest/waist/arms/hands/hips/shins/feet/accessories.
 - `PortZwCompose_ExtractSkeleton` extracts the same 11 joint-to-joint segments used by the original fitting algorithm, directly from the parsed pivot-A coordinates.
 - `PortZwCompose_GetBoneLine` and `PortZwCompose_FitPart` port the donor bone-axis, length ratio, and torso-girth calculations used to fit a donor's part to the base fighter.
-- `PortZwCompose_PrepareBatchFit` builds the donor batch's pivot deltas and primary/parent bone fit state; `PortZwCompose_MoveVertex` applies the original weighted pivot translation, limb-length scaling, parent-bone scaling, and cross-section pull toward the base skeleton.
+- `PortZwCompose_PrepareBatchFit` builds the donor batch's pivot deltas and primary/parent bone fit state; `PortZwCompose_MoveVertex` applies the original weighted pivot translation, limb-length scaling, parent-bone scaling, and cross-section pull toward the base skeleton. `PortZwCompose_TransformBatchInPlace` applies that transform to the XYZ words of a native VIF batch while preserving its header, normals, UVs, weights, and remaining payload words.
 - `PortZwCompose_ChainSlotForRecord` follows parent links to the chain root and its body anchor, classifying head-attached chains as hair except special root 111 (halo), which remains an accessory.
 - `PortZwCompose_ChainPartForRecord` determines whether a chain belongs to a replaceable body part (for example, waist tails or chest capes), or should remain an independent hair/accessory chain.
 
