@@ -2601,3 +2601,63 @@ int PortZwEffects_TintWarriorPak(const void *effects_bytes, size_t effects_size,
     *out_size = effects_size;
     return 1;
 }
+
+
+int PortZwPak_BuildModelWithLab(const void *base_model, size_t base_size,
+                                const PortZwLabSpec *spec,
+                                void **out_model, size_t *out_model_size) {
+    const unsigned char *base = (const unsigned char *)base_model;
+    PortZwPakInfo info, validated;
+    PortPakEntryInfo super_entry, skill_entry;
+    PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT];
+    void *super_out = NULL, *skill_out = NULL, *built = NULL;
+    size_t super_out_size = 0u, skill_out_size = 0u, built_size = 0u;
+    uint32_t i;
+
+    if (out_model == NULL || out_model_size == NULL) return 0;
+    *out_model = NULL;
+    *out_model_size = 0u;
+    if (base == NULL || spec == NULL ||
+        !PortZwPak_InspectModel(base_model, base_size, &info) ||
+        !PortPak_GetEntry(base_model, base_size, &info.pak, 23u, &super_entry) ||
+        !PortPak_GetEntry(base_model, base_size, &info.pak, 24u, &skill_entry) ||
+        super_entry.offset > base_size || super_entry.size > base_size - super_entry.offset ||
+        skill_entry.offset > base_size || skill_entry.size > base_size - skill_entry.offset ||
+        super_entry.size == 0u || skill_entry.size == 0u) return 0;
+
+    if (!PortZwLab_Apply(base + super_entry.offset, super_entry.size,
+                         base + skill_entry.offset, skill_entry.size, spec,
+                         &super_out, &super_out_size, &skill_out, &skill_out_size))
+        goto fail;
+
+    for (i = 0u; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
+        PortPakEntryInfo entry;
+        if (!PortPak_GetEntry(base_model, base_size, &info.pak, i, &entry) ||
+            entry.offset > base_size || entry.size > base_size - entry.offset)
+            goto fail;
+        parts[i].bytes = base + entry.offset;
+        parts[i].size = entry.size;
+    }
+    parts[23].bytes = super_out;
+    if (super_out_size > UINT32_MAX) goto fail;
+    parts[23].size = (uint32_t)super_out_size;
+    parts[24].bytes = skill_out;
+    if (skill_out_size > UINT32_MAX) goto fail;
+    parts[24].size = (uint32_t)skill_out_size;
+
+    if (!PortZwPak_BuildModel(parts, &built, &built_size) ||
+        !PortZwPak_InspectModel(built, built_size, &validated))
+        goto fail;
+
+    free(super_out);
+    free(skill_out);
+    *out_model = built;
+    *out_model_size = built_size;
+    return 1;
+
+fail:
+    free(super_out);
+    free(skill_out);
+    free(built);
+    return 0;
+}
