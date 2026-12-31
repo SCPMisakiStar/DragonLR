@@ -185,6 +185,11 @@ int PortZwCompose_TransformPlannedMesh(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan);
 
+/* Derives hair texture keys from hair-owned chain batches, excluding keys also
+   used by the body's skin/face records, matching the original Z Warriors rule. */
+int PortZwCompose_CollectHairTextureKeys(
+    const PortZwModelInfo *model, uint32_t *keys, size_t capacity, size_t *out_count);
+
 /* Selects whole VIF batches for a visual overlay. mode: 0=all, 1=exclude hair
    textures, 2=hair textures only. Optional face_points is packed XYZ; batches whose
    mean nearest-vertex distance is below face_threshold are excluded. keep_mask has
