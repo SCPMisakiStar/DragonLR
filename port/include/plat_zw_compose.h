@@ -9,20 +9,6 @@ typedef struct PortZwSkeletonSegment {
     float end[3];
 } PortZwSkeletonSegment;
 
-typedef struct PortZwTextureRemapEntry {
-    int16_t source_origin;
-    uint16_t reserved;
-    uint32_t source_key;
-    uint32_t destination_key;
-} PortZwTextureRemapEntry;
-
-typedef struct PortZwTextureRemap {
-    uint32_t picture_count;
-    uint32_t ramp_count;
-    PortZwTextureRemapEntry pictures[PORT_ZW_TEXTURE_MAX_ENTRIES];
-    PortZwTextureRemapEntry ramps[16];
-} PortZwTextureRemap;
-
 typedef struct PortZwBatchFit {
     float pivot_a[3];
     float pivot_b[3];
@@ -111,12 +97,6 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_bytes, size_t mesh_size,
                                         const PortZwModelInfo *model, uint32_t batch_index,
                                         const PortZwBatchFit *fit,
                                         const PortZwSkeletonInfo *skeleton);
-
-/* Builds a compact native texture file from the pictures and ramps referenced by a composed model.
-   source_origin indexes sources[]; remap destination keys are written only after a successful build.
-   The returned allocation belongs to the caller and must be freed with free(). */
-int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t source_count,
-                              PortZwTextureRemap *remap, void **out_bytes, size_t *out_size);
 
 /* Rewrites picture and shading-ramp TEX0 block keys in every parsed VIF batch.
    The operation validates all mappings and offsets before changing any batch. */
