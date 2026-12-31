@@ -623,8 +623,11 @@ int PortZwChain_BuildComposed(const void *body_bytes, size_t body_size,
         if (slot < PORT_ZW_CHAIN_A_SLOTS) {
             uint32_t target;
             for (target = 0; target < PORT_ZW_CHAIN_A_SLOTS && result[target] >= 0x47u; ++target) {}
-            if (target < PORT_ZW_CHAIN_A_SLOTS)
-                chain_copy_a_slot(result, target, source, slot, binding->output_node);
+            if (target >= PORT_ZW_CHAIN_A_SLOTS) {
+                free(result);
+                return 0;
+            }
+            chain_copy_a_slot(result, target, source, slot, binding->output_node);
             continue;
         }
         for (slot = 0; slot < PORT_ZW_CHAIN_B_SLOTS &&
@@ -633,9 +636,16 @@ int PortZwChain_BuildComposed(const void *body_bytes, size_t body_size,
             uint32_t target;
             for (target = 0; target < PORT_ZW_CHAIN_B_SLOTS &&
                  result[0x2f0u + target] >= 0x47u; ++target) {}
-            if (target < PORT_ZW_CHAIN_B_SLOTS)
-                chain_copy_b_slot(result, target, source, slot, binding->output_node);
+            if (target >= PORT_ZW_CHAIN_B_SLOTS) {
+                free(result);
+                return 0;
+            }
+            chain_copy_b_slot(result, target, source, slot, binding->output_node);
+            continue;
         }
+        /* A planned chain node must have real motion data in its declared source. */
+        free(result);
+        return 0;
     }
     {
         PortZwChainInfo final_info;
