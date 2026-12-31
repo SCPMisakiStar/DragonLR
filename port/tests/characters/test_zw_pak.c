@@ -151,7 +151,7 @@ int main(void) {
     put_le_float(mesh + 0xf8u + 30u * 4u, 0.75f);
     put_le_float(mesh + 0xf8u + 31u * 4u, 1.0f);
     put_le_float(mesh + 0xf8u + 32u * 4u, 0.0f);
-    put_le32(mesh + 0xf8u + 35u * 4u, PORT_ZW_MODEL_VIF_END); /* native VIF chain terminator */
+    put_le32(mesh + 0xf8u + 34u * 4u, PORT_ZW_MODEL_VIF_END); /* native VIF chain terminator */
     put_le32(mesh + 0x190u, 0x40u);
     mesh[0x190u + 4u] = 1u;
     mesh[0x190u + 0x0au] = 0x48u;
@@ -212,7 +212,7 @@ int main(void) {
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(PortZwPak_InspectChainPart(pak, pak_size, &chain_info));
     CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
-    put_le32(mesh + 0xf8u + 35u * 4u, 0u);
+    put_le32(mesh + 0xf8u + 34u * 4u, 0u);
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     put_le32(mesh + 0xf8u + 35u * 4u, PORT_ZW_MODEL_VIF_END);
     put_le32(mesh + 0xf0u, 0x50000009u); /* no DMA END tag */
