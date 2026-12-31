@@ -2068,11 +2068,12 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     /* Technique and Ultimate cameras live in effects part 5 -> sub-part 7. */
     {
         PortZwEffectsWarriorSpec camera_spec = *spec;
+        int has_camera;
         if (camera_spec.ultimate_is_rush) {
             camera_spec.ultimate_loop_camera_pak = NULL;
             camera_spec.ultimate_loop_camera_size = 0u;
         }
-        int has_camera = camera_spec.ultimate_loop_camera_pak != NULL;
+        has_camera = camera_spec.ultimate_loop_camera_pak != NULL;
         for (j = 0; j < 3; ++j) {
             has_camera |= spec->technique_camera_paks[j] != NULL;
             if (camera_spec.technique_camera_paks[j] == NULL &&
@@ -2096,7 +2097,7 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
             /* Still validate that NULL donor fields have no stray non-zero sizes. */
             for (j = 0; j < 3; ++j)
                 if (spec->technique_camera_sizes[j] != 0u) return 0;
-            if (spec->ultimate_loop_camera_size != 0u) return 0;
+            if (!spec->ultimate_is_rush && spec->ultimate_loop_camera_size != 0u) return 0;
         }
     }
 
