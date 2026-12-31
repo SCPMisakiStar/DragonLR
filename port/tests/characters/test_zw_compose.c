@@ -757,6 +757,8 @@ int main(void) {
         CHECK(PortZwCompose_TransformPlannedMesh(mesh, sizeof(mesh), &output_model, sources, &plan));
         CHECK(read_le_float(mesh + 0x188u) == 10.0f);
         CHECK(read_le_float(mesh + 0x18cu) == 2.0f);
+        CHECK(read_le_float(mesh + 0xe0u) == 9.0f);
+        CHECK(read_le_float(mesh + 0xf0u) == 9.0f);
         CHECK(read_le_float(mesh + 0x110u) == 10.0f);
         CHECK(read_le_float(mesh + 0x120u) == 0.0f);
         CHECK(read_le_float(mesh + 0x11cu) == 1.0f);
