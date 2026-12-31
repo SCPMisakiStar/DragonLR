@@ -10,6 +10,7 @@ static uint16_t read_le16(const unsigned char *p) {
 }
 
 static uint32_t read_le32(const unsigned char *p);
+static float read_le_float(const unsigned char *p);
 
 static uint32_t read_texture_key(const unsigned char *h) {
     uint64_t value = (uint64_t)read_le32(h + 16u) | ((uint64_t)read_le32(h + 20u) << 32);
