@@ -146,5 +146,51 @@ int main(void) {
     CHECK(PortZwCompose_FitPart(&body, &donor, 19, &fit));
     CHECK(fit.length_scale == 1.0f && fit.thickness_scale == 1.0f);
 
+    {
+        PortZwBatchFit batch;
+        PortZwSkeletonInfo line;
+        float input[4] = {1.0f, 2.0f, 3.0f, 0.25f};
+        float output[3];
+        memset(&batch, 0, sizeof(batch));
+        memset(&line, 0, sizeof(line));
+        batch.length_scale_a = batch.length_scale_b = batch.thickness_scale = 1.0f;
+        batch.delta_a[0] = 4.0f;
+        batch.delta_b[1] = 2.0f;
+        CHECK(PortZwCompose_MoveVertex(&batch, &line, input, output));
+        CHECK(output[0] == 2.0f && output[1] == 3.5f && output[2] == 3.0f);
+
+        memset(&batch, 0, sizeof(batch));
+        batch.even = 1;
+        batch.length_scale_a = 2.0f;
+        input[0] = 2.0f; input[1] = 0.0f; input[2] = 0.0f; input[3] = 0.5f;
+        CHECK(PortZwCompose_MoveVertex(&batch, &line, input, output));
+        CHECK(output[0] == 4.0f && output[1] == 0.0f && output[2] == 0.0f);
+
+        memset(&batch, 0, sizeof(batch));
+        batch.length_scale_a = 2.0f;
+        batch.length_scale_b = 1.0f;
+        batch.thickness_scale = 1.0f;
+        batch.axis_a[1] = batch.axis_b[1] = 1.0f;
+        input[0] = 0.0f; input[1] = 3.0f; input[2] = 0.0f; input[3] = 0.5f;
+        CHECK(PortZwCompose_MoveVertex(&batch, &line, input, output));
+        CHECK(output[1] > 4.49f && output[1] < 4.51f);
+
+        memset(&batch, 0, sizeof(batch));
+        batch.length_scale_a = batch.length_scale_b = 1.0f;
+        batch.thickness_scale = 2.0f;
+        line.segment_count = 1;
+        line.segments[0].start[0] = 0.0f;
+        line.segments[0].start[1] = 0.0f;
+        line.segments[0].start[2] = 0.0f;
+        line.segments[0].end[0] = 0.0f;
+        line.segments[0].end[1] = 10.0f;
+        line.segments[0].end[2] = 0.0f;
+        input[0] = 0.0f; input[1] = 0.0f; input[2] = 2.0f; input[3] = 0.5f;
+        CHECK(PortZwCompose_MoveVertex(&batch, &line, input, output));
+        CHECK(output[2] > 3.99f && output[2] < 4.01f);
+        line.segment_count = 12;
+        CHECK(!PortZwCompose_MoveVertex(&batch, &line, input, output));
+    }
+
     return 0;
 }
