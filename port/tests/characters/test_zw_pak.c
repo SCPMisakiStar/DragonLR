@@ -80,7 +80,7 @@ int main(void) {
     put_le32(texture_table + 0x20u, 0xffffffffu);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
     put_le32(texture_table + 0x20u, 0x28u);
-    put_le32(texture_table + 0x24u, 0u); /* no packet offset with a nonzero palette size */
+    put_le32(texture_table + 0x24u, 0xffffffffu);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
     put_le32(texture_table + 0x24u, 0x48u);
     CHECK(PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
