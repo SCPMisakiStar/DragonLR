@@ -126,3 +126,11 @@ The local native layouts in `include/sys/gfxm_e.h` match the Z Warriors parser:
 `MdlTex_RebaseChain` explicitly scans for `0x6C058000` and rewrites the two TEX0 values at word offsets 5/6 and 9/10. This is the same batch structure parsed by Fusion's Z Warriors mesh and texture-key readers. The existing native fighter renderer can therefore consume the original VIF chains; no new VU1 renderer or `Vu1Node` conversion is required.
 
 The remaining integration work is to port the Z Warriors composition step that produces the complete `ObjMdlFile` mesh part, preserve all 252 PAK part indices and their expected payloads, ensure the texture and chain tables are valid, and supply compatible animation/voice/effect files. The existing `PortZwModel_ExpandBatchTriangles` helper remains useful for analysis and tests, but it must not replace the native VIF chains.
+
+## 11. Native mesh-part pool is shared across every battle object
+
+`BtlObjMdl_AllocParts` allocates one element from the global 512-entry `BtlObjPoolE0` pool for every mesh record, including disabled records. The pool is shared by both fighters and any other battle objects using this path; it is not 512 entries per character. The allocator dereferences the returned part without checking for exhaustion.
+
+The Z Warriors parser permits up to 320 mesh records. One model fits that limit, but two large custom models can request more than 512 parts in total, before accounting for other objects. The eventual loader integration must preflight the global free-part count before `BtlObjMdl_AllocParts` runs, or otherwise make allocation failure safe. Do not treat the parser's 320-record limit as proof that two-player loading is safe.
+
+Also, the native model header's bit 31 at +0x0C is `ObjMdlFile.bound`. `BtlObjMdl_BindFiles` only rebases VIF TEX0 addresses on the first bind; a file already marked bound skips that pass. Fusion's native-model texture validator now rejects an already-bound model part so runtime VRAM addresses from a previous load cannot be reused as source-file addresses.
