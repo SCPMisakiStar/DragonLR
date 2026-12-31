@@ -386,3 +386,30 @@ the later special donor IDs into the exact ranges listed in section 18.
 Pose editing/retargeting, resource-slot registration, battle-loader integration,
 and the UI remain separate work. The base fighter's animation/chain pairing
 must be retained until skeleton compatibility is proven.
+
+
+## 20. Z Warriors animation-category adapter
+
+```c
+PortZwAnimWarriorSpec spec;
+spec.category_paks[PORT_ZW_ANIM_MOVE] = move_pak;
+spec.category_sizes[PORT_ZW_ANIM_MOVE] = move_size;
+/* Populate the other category banks as available. */
+spec.overrides = selected_special_ranges;
+spec.override_count = selected_special_range_count;
+PortZwAnim_BuildWarriorPak(base_anim_pak, base_size, &spec,
+                           scratch, scratch_size, &out, &out_size, &info);
+```
+
+The adapter now translates the original fixed category destinations into generic donor ranges:
+- move: 0x0E..0x25, 0x28..0x33, and 0x18C;
+- charge: 0x34..0x36;
+- melee: 0x37..0x72 and 0x8D..0x93;
+- ki: 0x7A..0x8C;
+- grab: 0x94..0x9D, 0x186..0x18A, and 0x198;
+- guard: 0xEC..0xFD;
+- intro, victory, taunt: parts 385, 387, and 389.
+
+Each category bank is optional and copies its selected parts to identical destination indices. The caller supplies the resolved special-move ranges for blast slots, finisher groups, stance motions, technique banks, and the ultimate opening pose through `overrides`; these are applied after category ranges so they preserve the source builder's override precedence. This isolates the generic file composer from WarriorSpec-specific donor selection.
+
+This is an adapter boundary, not yet the complete game-facing WarriorSpec resolver: the character-creation data model still needs to identify which donor PAK and source part each selected skill/stance/finisher uses. The adapter has a focused test for ordered override plumbing, but the test suite has not been run in this environment.
