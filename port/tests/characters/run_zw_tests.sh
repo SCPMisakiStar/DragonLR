@@ -12,6 +12,8 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
     -lm -o "$OUT/test_zw_pak"
 "$OUT/test_zw_pak"
 "$CC" $CFLAGS \
+    "$ROOT/port/src/plat_pak_inspector.c" \
+    "$ROOT/port/src/plat_zw_pak.c" \
     "$ROOT/port/src/plat_zw_compose.c" \
     "$ROOT/port/tests/characters/test_zw_compose.c" \
     -lm -o "$OUT/test_zw_compose"
