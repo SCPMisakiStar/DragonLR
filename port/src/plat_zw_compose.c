@@ -1232,6 +1232,60 @@ int PortZwCompose_BuildRecordPlanEx(
         }
     }
 
+    /* Add each selected extended layer as a sibling mesh on its mapped body nodes. */
+    if (extra_layers != NULL) {
+        uint32_t layer_index;
+        for (layer_index = 0; layer_index < PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT; ++layer_index) {
+            const PortZwComposeExtraLayer *layer = &extra_layers[layer_index];
+            const PortZwModelInfo *layer_model = layer->model;
+            uint32_t body_index;
+            int origin = (int)(PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE + layer_index);
+            if (!layer->selected) continue;
+            if (layer->slot < 0 || layer->slot >= PORT_ZW_SLOT_COUNT ||
+                !compose_validate_plan_model(layer_model)) return 0;
+            for (body_index = 0; body_index < body->record_count; ++body_index) {
+                const PortZwModelRecord *body_record = &body->records[body_index];
+                int16_t primary_index;
+                int layer_record_index;
+                uint32_t insert_at, k;
+                PortZwComposeRecordPlanEntry layer_entry;
+                if (body_record->node >= 0x47u ||
+                    PortZwCompose_SlotForNode(body_record->node) != layer->slot) continue;
+                layer_record_index = find_record_by_node(layer_model, body_record->node);
+                if (layer_record_index < 0 ||
+                    layer_model->records[layer_record_index].size <= PORT_ZW_MODEL_RECORD_DATA_OFFSET) continue;
+                primary_index = body_to_plan[body_index];
+                if (primary_index < 0 || (uint32_t)primary_index >= plan.record_count) return 0;
+                if (plan.record_count >= PORT_ZW_COMPOSE_MAX_PLAN_RECORDS) return 0;
+                insert_at = (uint32_t)primary_index + 1u;
+                while (insert_at < plan.record_count &&
+                       plan.entries[insert_at].depth > plan.entries[primary_index].depth) ++insert_at;
+                for (k = 0; k < plan.record_count; ++k) {
+                    if (plan.entries[k].parent_plan_index >= (int16_t)insert_at)
+                        plan.entries[k].parent_plan_index++;
+                }
+                for (k = 0; k < body->record_count; ++k) {
+                    if (body_to_plan[k] >= (int16_t)insert_at) body_to_plan[k]++;
+                }
+                memmove(&plan.entries[insert_at + 1u], &plan.entries[insert_at],
+                        (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
+                memset(&layer_entry, 0, sizeof(layer_entry));
+                layer_entry.header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                layer_entry.geometry_origin = (int16_t)origin;
+                layer_entry.skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                layer_entry.parent_plan_index = plan.entries[primary_index].parent_plan_index;
+                layer_entry.source_record_index = (uint16_t)body_index;
+                layer_entry.geometry_record_index = (uint16_t)layer_record_index;
+                layer_entry.source_node = body_record->node;
+                layer_entry.node = body_record->node;
+                layer_entry.depth = body_record->depth;
+                layer_entry.flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER;
+                plan.entries[insert_at] = layer_entry;
+                plan.record_count++;
+            }
+        }
+    }
+
     /* Preserve body IDs; donor chain IDs that collide are assigned the next free native node. */
     for (i = 0; i < plan.record_count; ++i) {
         const PortZwComposeRecordPlanEntry *entry = &plan.entries[i];
