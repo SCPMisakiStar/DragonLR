@@ -2896,6 +2896,8 @@ public class LauncherActivity extends Activity {
             addMiscEngineToggle(content, "Skip Logo", "skip_logos");
             addMiscEngineToggle(content, "Skip Video", "skip_intro");
             addMiscEngineToggle(content, "Skip Copyright", "skip_copyright");
+        } else if (panel == 9) {
+            addCharacterExtractor(content);
         }
 
         if (content.getChildCount() > 0 && submenuArtworkView != null) {
@@ -3643,6 +3645,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Historial", true);
         addMenuOption(currentMenuColumn, "Diagnóstico", true);
         addMenuOption(currentMenuColumn, "Experimental", true);
+        addMenuOption(currentMenuColumn, "Personajes", true);
         currentMenuRoot = root;
         menuScreen = 3;
         activePanel = 0;
@@ -4045,6 +4048,7 @@ public class LauncherActivity extends Activity {
             else if ("Historial".contentEquals(selectedText)) showSidePanel(5);
             else if ("Diagnóstico".contentEquals(selectedText)) showSidePanel(7);
             else if ("Experimental".contentEquals(selectedText)) showSidePanel(8);
+            else if ("Personajes".contentEquals(selectedText)) showSidePanel(9);
         }
     }
 
