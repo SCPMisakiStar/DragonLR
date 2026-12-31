@@ -25,7 +25,7 @@ The native skeleton/bounds records are parent-first and carry a relative `next` 
 
 ## 3. The native model binder expects a specific resource-entry layout
 
-`BtlObj_Setup` calls the external `BtlObjMdl_Create(type, obj, res)`; the visible native binding logic is documented in `src/battle/bobj_a.c`'s `BtlObj_BindTables`. It obtains many resources by fixed entry number from the model file and the third resource file:
+`BtlObj_Setup` calls `BtlObjMdl_Create(type, obj, res)`, implemented in `src/sys/gfxm_e_b.c`. Its initialization calls `BtlObj_BindTables` from `src/battle/bobj_a.c`, which obtains resources by fixed entry number from the model file and the third resource file:
 - model-file entries 1, 2, 3, 0xC, 0xD, 0x12..0x19, 0x1B, 0x1C, 0x1D..0x24, 0x25..0x28, 0x29..0x2B, 0x2D plus progress offset, 0x35 onward for lip data, and 0xE..0x11 for mouth sets;
 - animation-file entries 1..0x19E;
 - third-file entries 1..6.
@@ -45,15 +45,15 @@ The verified fighter batch contract in `docs/systems/vu1/prog0_prog1.md` is:
 
 This matches the Z Warriors format parsed by `PortZwModel_InspectMesh`: batch marker `0x6C058000`, five-quadword header, vertex count in header word 13, vertex data beginning at word +22, 12 words per vertex, and a trailing `MSCNT` word. The same VIF chain is consumed by the native fighter renderer, so preserve it byte-for-byte when possible. Do not replace it with the CPU triangle-list output; `PortZwModel_ExpandBatchTriangles` is only a geometry-analysis helper.
 
-The remaining native bridge work is to construct the native `BtlObjBound` / `BObjNode` hierarchy, matrices, and model/material bindings around these records while keeping each original VIF chain attached to its node. The stage-only `Vu1Node` / program-8 path is not the fighter renderer.
+The existing loader constructs the native node parts and binds their matrices from these records; the Z Warriors composer must emit the native `ObjMdlFile` / `ObjMdlMesh` layout that the loader already consumes. The stage-only `Vu1Node` / program-8 path is not the fighter renderer.
 
 ## 5. Safe integration sequence
 
 1. Keep the 252-entry PAK wrapper and exact native part indices intact; finish and test the Z Warriors mesh/texture parsers independently.
 2. Validate node IDs against the 162-entry native lookup table and separately enforce the 71-node native animation limit.
 3. Specify the native model-resource entries required by `BtlObj_BindTables`; classify each as required, optional, or synthesized, with format-level tests.
-4. Build the native `BtlObjBound` / `BObjNode` hierarchy and matrices in parent-first order, preserving pop counts, last markers, and each original +0x60 VIF chain for VU1 programs 0/1.
-5. Only then prototype an opt-in adapter at the resource binding/rebind boundary. Keep the original character IDs for gameplay tables and do not alter the normal loader until a custom model can pass validation.
+4. Port the Z Warriors composition step so it emits the native `ObjMdlFile` header and parent-first `ObjMdlMesh` records, preserving `next`, `pop`, `last`, node IDs, bounds, and each original +0x60 VIF chain.
+5. Connect the generated 252-part model PAK and its animation/voice/effect companions to the existing resource-slot loader. Keep original character IDs for gameplay tables and add file-size and global part-pool preflight before enabling custom fighters.
 
 No runtime integration or APK build is implied by this document.
 
