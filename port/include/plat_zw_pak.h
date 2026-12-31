@@ -274,11 +274,12 @@ int PortZwPak_ValidateAnimationPayloads(const void *bytes, size_t size,
 typedef struct PortZwAnimDonorRange {
     const void *pak_bytes;
     size_t pak_size;
-    uint16_t first_part;
+    uint16_t source_first_part;
+    uint16_t destination_first_part;
     uint16_t part_count;
 } PortZwAnimDonorRange;
 
-/* Copies selected packed animation parts from donors over a base companion PAK.
+/* Copies selected packed animation parts from donors to destination ranges in a base companion PAK.
    Ranges are applied in array order, so later ranges have the same override
    precedence as the native Z Warriors builder. All PAKs must have identical
    part counts. Output is published only after every resulting animation entry
