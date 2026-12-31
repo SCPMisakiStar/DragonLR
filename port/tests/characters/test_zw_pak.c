@@ -40,8 +40,10 @@ int main(void) {
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
     unsigned char texture_table[0xa0] = {0};
+    unsigned char chain_table[PORT_ZW_CHAIN_PARAM_SIZE] = {0};
     uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
+    PortZwChainInfo chain_info;
 
     memset(parts, 0, sizeof(parts));
     memcpy(metadata, "BT3WARRI", 8);
@@ -117,6 +119,10 @@ int main(void) {
     parts[2].size = sizeof(mesh);
     parts[11].bytes = texture_table;
     parts[11].size = sizeof(texture_table);
+    chain_table[0] = 0x47u;
+    chain_table[0x2f0u] = 0x48u;
+    parts[22].bytes = chain_table;
+    parts[22].size = sizeof(chain_table);
 
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
@@ -133,6 +139,16 @@ int main(void) {
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
+    CHECK(PortZwPak_InspectChainPart(pak, pak_size, &chain_info));
+    CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
+    CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
+    chain_table[1] = 0x46u; /* chain slots must be empty or point at a secondary-motion node */
+    CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
+    chain_table[1] = 0u;
+    put_le32(chain_table + 0x10u, 0x7fc00000u); /* NaN in axisX */
+    CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
+    put_le32(chain_table + 0x10u, 0u);
+    CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info);
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.records[2].parent == 0);
     CHECK(model_info.batch_count == 1u);
