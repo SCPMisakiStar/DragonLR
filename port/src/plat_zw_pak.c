@@ -2146,3 +2146,165 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     if (out_info != NULL) *out_info = validated;
     return 1;
 }
+
+
+enum {
+    ZW_LAB_DAMAGE = 0, ZW_LAB_COST, ZW_LAB_HITS, ZW_LAB_SHOTS,
+    ZW_LAB_SIZE, ZW_LAB_SPEED, ZW_LAB_HOMING, ZW_LAB_TIME,
+    ZW_LAB_PUSH, ZW_LAB_CHARGE, ZW_LAB_RECOIL, ZW_LAB_UNBLOCK,
+    ZW_LAB_LIKE, ZW_LAB_HEAL, ZW_LAB_KI
+};
+
+static int32_t zw_lab_read_i32(const unsigned char *p) {
+    int32_t value;
+    memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+static void zw_lab_write_i32(unsigned char *p, int32_t value) {
+    memcpy(p, &value, sizeof(value));
+}
+
+static float zw_lab_read_float(const unsigned char *p) {
+    float value;
+    memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+static void zw_lab_write_float(unsigned char *p, float value) {
+    memcpy(p, &value, sizeof(value));
+}
+
+static int8_t zw_lab_s8(int value) {
+    return (int8_t)(value < -128 ? -128 : value > 127 ? 127 : value);
+}
+
+int PortZwLab_Apply(const void *super_bytes, size_t super_size,
+                    const void *skill_bytes, size_t skill_size,
+                    const PortZwLabSpec *spec,
+                    void **out_super, size_t *out_super_size,
+                    void **out_skill, size_t *out_skill_size) {
+    unsigned char *super_copy = NULL, *skill_copy = NULL;
+    int t;
+    const uint32_t allowed_mask = (1u << 15) - 1u;
+
+    if (out_super == NULL || out_super_size == NULL ||
+        out_skill == NULL || out_skill_size == NULL) return 0;
+    *out_super = NULL;
+    *out_super_size = 0u;
+    *out_skill = NULL;
+    *out_skill_size = 0u;
+    if (spec == NULL || super_bytes == NULL || skill_bytes == NULL ||
+        super_size < 0x244u || skill_size < 0xC8u) return 0;
+
+    for (t = 0; t < 5; ++t) {
+        if ((spec->set[t] & ~allowed_mask) != 0u) return 0;
+        if (t >= 2 && (spec->set[t] & (1u << ZW_LAB_LIKE)) != 0u) return 0;
+    }
+    super_copy = (unsigned char *)malloc(super_size);
+    skill_copy = (unsigned char *)malloc(skill_size);
+    if (super_copy == NULL || skill_copy == NULL) {
+        free(super_copy);
+        free(skill_copy);
+        return 0;
+    }
+    memcpy(super_copy, super_bytes, super_size);
+    memcpy(skill_copy, skill_bytes, skill_size);
+
+    for (t = 2; t < 5; ++t) {
+        int column = t - 2;
+        uint32_t flags = spec->set[t];
+        const int32_t *v = spec->values[t];
+        unsigned char *sup = super_copy;
+        int32_t old_value;
+        float old_float, now_float;
+        if (flags == 0u) continue;
+
+        if ((flags & (1u << ZW_LAB_DAMAGE)) != 0u) {
+            int32_t old_damage = zw_lab_read_i32(sup + 0x184u + (size_t)column * 4u);
+            int32_t guard_damage = zw_lab_read_i32(sup + 0x190u + (size_t)column * 4u);
+            zw_lab_write_i32(sup + 0x184u + (size_t)column * 4u, v[ZW_LAB_DAMAGE]);
+            zw_lab_write_i32(sup + 0x190u + (size_t)column * 4u,
+                old_damage > 0 ? (int32_t)((int64_t)guard_damage * v[ZW_LAB_DAMAGE] / old_damage)
+                               : v[ZW_LAB_DAMAGE] / 4);
+        }
+        if ((flags & (1u << ZW_LAB_COST)) != 0u)
+            zw_lab_write_i32(sup + 0x19Cu + (size_t)column * 4u, v[ZW_LAB_COST]);
+        if ((flags & (1u << ZW_LAB_HITS)) != 0u)
+            sup[0x9Cu + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_HITS] - 1);
+        if ((flags & (1u << ZW_LAB_SHOTS)) != 0u)
+            sup[0x93u + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_SHOTS]);
+        if ((flags & (1u << ZW_LAB_SIZE)) != 0u)
+            zw_lab_write_float(sup + 0x3Cu + (size_t)column * 4u, (float)v[ZW_LAB_SIZE] / 100.0f);
+        if ((flags & (1u << ZW_LAB_SPEED)) != 0u)
+            zw_lab_write_float(sup + 0x54u + (size_t)column * 4u, (float)v[ZW_LAB_SPEED]);
+        if ((flags & (1u << ZW_LAB_HOMING)) != 0u)
+            zw_lab_write_float(sup + 0x60u + (size_t)column * 4u, (float)v[ZW_LAB_HOMING]);
+        if ((flags & (1u << ZW_LAB_TIME)) != 0u)
+            zw_lab_write_float(sup + 0x24u + (size_t)column * 4u, (float)v[ZW_LAB_TIME] / 100.0f);
+        if ((flags & (1u << ZW_LAB_PUSH)) != 0u) {
+            old_float = zw_lab_read_float(sup + 0x16Cu + (size_t)column * 4u);
+            now_float = (float)v[ZW_LAB_PUSH] / 10.0f;
+            old_value = (int32_t)0;
+            zw_lab_write_float(sup + 0x16Cu + (size_t)column * 4u, now_float);
+            zw_lab_write_float(sup + 0x178u + (size_t)column * 4u,
+                               old_float > 0.0f
+                                   ? zw_lab_read_float(sup + 0x178u + (size_t)column * 4u) * now_float / old_float
+                                   : now_float);
+            (void)old_value;
+        }
+        if ((flags & (1u << ZW_LAB_CHARGE)) != 0u)
+            zw_lab_write_float(sup + 0x1D8u + (size_t)column * 4u, (float)v[ZW_LAB_CHARGE] / 100.0f);
+        if ((flags & (1u << ZW_LAB_RECOIL)) != 0u)
+            zw_lab_write_i32(sup + 0x1A8u + (size_t)column * 4u, v[ZW_LAB_RECOIL]);
+        if ((flags & (1u << ZW_LAB_UNBLOCK)) != 0u) {
+            uint32_t word = (uint32_t)zw_lab_read_i32(sup + 0x0Cu + (size_t)column * 4u);
+            word = v[ZW_LAB_UNBLOCK] ? (word | 1u) : (word & ~1u);
+            zw_lab_write_i32(sup + 0x0Cu + (size_t)column * 4u, (int32_t)word);
+        }
+    }
+
+    for (t = 0; t < 2; ++t) {
+        uint32_t flags = spec->set[t];
+        const int32_t *v = spec->values[t];
+        unsigned char *ski = skill_copy;
+        int column = t;
+        if (flags == 0u) continue;
+
+        if ((flags & (1u << ZW_LAB_DAMAGE)) != 0u) {
+            int32_t old_damage = zw_lab_read_i32(ski + 0x84u + (size_t)column * 4u);
+            int32_t guard_damage = zw_lab_read_i32(ski + 0x8Cu + (size_t)column * 4u);
+            zw_lab_write_i32(ski + 0x84u + (size_t)column * 4u, v[ZW_LAB_DAMAGE]);
+            zw_lab_write_i32(ski + 0x8Cu + (size_t)column * 4u,
+                old_damage > 0 ? (int32_t)((int64_t)guard_damage * v[ZW_LAB_DAMAGE] / old_damage)
+                               : v[ZW_LAB_DAMAGE] / 4);
+        }
+        if ((flags & (1u << ZW_LAB_COST)) != 0u)
+            ski[0x94u + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_COST]);
+        if ((flags & (1u << ZW_LAB_ATTACK)) != 0u)
+            ski[0x96u + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_ATTACK] - 100);
+        if ((flags & (1u << ZW_LAB_DEFENSE)) != 0u)
+            ski[0x9Au + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_DEFENSE] - 100);
+        if ((flags & (1u << ZW_LAB_KIBOOST)) != 0u)
+            ski[0x98u + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_KIBOOST] - 100);
+        if ((flags & (1u << ZW_LAB_BLAST)) != 0u)
+            ski[0x9Cu + column] = (uint8_t)zw_lab_s8(v[ZW_LAB_BLAST] - 100);
+        if ((flags & (1u << ZW_LAB_TIME)) != 0u)
+            zw_lab_write_float(ski + 0xA0u + (size_t)column * 4u, (float)v[ZW_LAB_TIME] / 100.0f);
+        if ((flags & (1u << ZW_LAB_HEAL)) != 0u)
+            zw_lab_write_i32(ski + 0xA8u + (size_t)column * 4u, v[ZW_LAB_HEAL]);
+        if ((flags & (1u << ZW_LAB_KI)) != 0u)
+            zw_lab_write_i32(ski + 0xB0u + (size_t)column * 4u, v[ZW_LAB_KI]);
+        if ((flags & (1u << ZW_LAB_UNBLOCK)) != 0u) {
+            uint32_t word = (uint32_t)zw_lab_read_i32(ski + 0x08u + (size_t)column * 4u);
+            word = v[ZW_LAB_UNBLOCK] ? (word | 0x200u) : (word & ~0x200u);
+            zw_lab_write_i32(ski + 0x08u + (size_t)column * 4u, (int32_t)word);
+        }
+    }
+
+    *out_super = super_copy;
+    *out_super_size = super_size;
+    *out_skill = skill_copy;
+    *out_skill_size = skill_size;
+    return 1;
+}
