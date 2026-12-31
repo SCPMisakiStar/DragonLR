@@ -284,3 +284,72 @@ The body origin's mesh bytes must exactly match part 2 of the supplied base PAK;
 Chain reconstruction was also tightened: every planned chain binding must resolve to an actual A- or B-family entry in its declared source table. Missing donor motion data and exhausted destination slots now reject the composition instead of silently producing a mesh with a chain node that has no motion parameters. Regression coverage checks missing-source rejection in addition to the existing A/B-family remap cases.
 
 This completes the native **mesh + texture + chain + PAK assembly path** for an already-built record plan. It does not yet provide the character creator UI, asset browser, save-slot format, companion animation generation, or battle-runtime character registration. The new end-to-end orchestrator and regression tests have not been compiled or executed in this environment.
+
+
+## 18. Animation companion composition: source behavior and safe port boundary
+
+The original Z Warriors builder's `warrior_anims()` was inspected in
+`dfdx047/Tenkaichi3DecompAndroid/port/src/plat_mods.c`. Fusion currently has
+`PortZwAnim_Inspect()` and `PortZwPak_ValidateAnimationPayloads()`, which
+validate decoded animation records, but it does **not** yet compose a new
+animation companion PAK.
+
+The source algorithm is a part-level merge, not a retargeting pass over
+individual keyframes:
+
+- The moves fighter supplies the base companion PAK. Its part count must be at
+  least `0x19E`; every donor PAK used by the merge must have exactly the same
+  part count.
+- The source copies the base part pointers/sizes, then replaces selected
+  compressed parts with the corresponding donor part bytes. It does not
+  decode/re-encode parts merely to transfer them.
+- Nine action categories are independently selectable:
+  - move: `0x0E..0x25`, `0x28..0x33`, `0x18C`;
+  - charge: `0x34..0x36`;
+  - melee: `0x37..0x72`, `0x8D..0x93`;
+  - ki: `0x7A..0x8C`;
+  - grab: `0x94..0x9D`, `0x186..0x18A`, `0x198`;
+  - guard: `0xEC..0xFD`;
+  - intro, victory and taunt: parts `385`, `387`, and `389` respectively.
+- The source then applies explicit overrides, in order: Blast 1 motion slots
+  `0x103` and `0x104`; finisher groups
+  `{0x41,9}`, `{0x56,6}`, `{0x90,4}`, `{0x199,3}`; standing motions
+  `{0,2}`, `{7,1}`, `{0x26,2}`, `{0x18B,1}`; and three technique banks
+  of `0x22` parts beginning at `0x105 + 0x22 * slot`. The Ultimate's opening
+  pose part `0x16B` has an additional special case.
+- The final part table is written with the native PAK count/offset layout and
+  0x40-byte alignment. The original PC builder also has a game-buffer size
+  ceiling; the Android port must use the actual DragonLR resource-buffer limit,
+  not copy a desktop constant blindly.
+
+Important native compatibility constraint: DragonLR's ordinary keyframed
+`BobjAnim` has 71 tracks (node IDs 0..70), while Z Warriors model records
+address 162 nodes (0..161). The extra node IDs are not ordinary animation
+tracks; they are handled by chain/secondary-motion configuration. Animation
+composition must therefore retain the moves/base fighter's compatible
+skeleton and chain setup. It must not widen or index the 71-track table using
+the 162-node model limit.
+
+### Port implementation requirements
+
+1. Add an animation donor specification with explicit source IDs for the
+   moves base, nine action categories, two Blast 1 slots, finishers, stance,
+   and three technique slots. An unset donor means retain the base part.
+2. Inspect every source companion PAK before copying any part. Require equal
+   part counts and validate every selected source range against that count.
+3. Copy selected packed entries byte-for-byte, preserving empty entries and
+   the base entries not selected by a donor.
+4. Rebuild the PAK offset table with checked arithmetic and 0x40 alignment;
+   enforce the Android animation resource ceiling before allocation/publication.
+5. Decode and run `PortZwAnim_Inspect()` over every non-empty output entry
+   using caller-owned scratch storage. Publish output only after all entries
+   pass; failure must leave output pointers and sizes cleared.
+6. Keep the existing base animation/chain pairing unless a later verified
+   retargeting path proves that a donor's animation node layout is compatible.
+   In particular, do not merge arbitrary animation tracks by array index.
+7. Add tests for category boundaries, override precedence, empty entries,
+   mismatched part counts, malformed selected donor PAKs, overflow/size-limit
+   rejection, and transactional failure.
+
+This section records source-derived requirements only. No animation composer,
+animation PAK, runtime loader change, or APK build is claimed by this note.
