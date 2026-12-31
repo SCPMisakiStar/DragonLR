@@ -93,3 +93,11 @@ The native type-B chain builder in `src/battle/bobj_b_b.c` keeps a 32-element `i
 The same native builders allocate fixed link stacks of 16 type-A and 8 type-B links. The validator now rejects duplicate node IDs in the model hierarchy and duplicate chain IDs within or across the A/B parameter tables. This ensures each active chain parameter maps to one actual model node and cannot overrun the native link arrays through duplicate records.
 
 Regression cases were added for duplicate A/B slots and a 32-record hierarchy whose final record reaches depth 31. These tests are committed but have not yet been executed in this environment.
+
+## 9. Model-file capacity is a separate Android integration blocker
+
+Dragon Rage's current mod manager marks model files larger than `OLD_MODEL_SIZE = 0xCE000` as large. DragonLR's fixed fighter resource slots allocate each active/spare model buffer at `BTL_RES_MODEL_SIZE = 0xCE000`. The fixed-slot path in `BtlRes_Request` queues reads directly into those preallocated buffers; unlike `BtlRes_PreloadChara`, the ordinary fixed request path does not currently reject a model whose file size exceeds that capacity.
+
+The 252-part writer can produce a file larger than 0xCE000, and its current API does not impose a total output-size ceiling. Therefore, before the creator's output is connected to the fighter loader, Fusion needs an explicit large-model policy: either safely support dynamically sized model buffers through initial load, character reload, swap, and teardown, or reject oversize files before any fixed-buffer read. Merely checking the PAK's internal offsets is not enough to prevent a buffer overrun.
+
+This is not changed in the current work. Do not feed an unbounded generated model PAK into the existing fixed-slot request path until this is resolved.
