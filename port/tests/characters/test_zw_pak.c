@@ -148,7 +148,6 @@ int main(void) {
     put_le_float(mesh + 0xf8u + 32u * 4u, 0.0f);
     put_le32(mesh + 0xf8u + 35u * 4u, PORT_ZW_MODEL_VIF_END); /* native VIF chain terminator */
     put_le32(mesh + 0x190u, 0x40u);
-    mesh[0x190u + 0x0au] = 0x48u;
     mesh[0x190u + 4u] = 1u;
     mesh[0x190u + 0x0au] = 0x48u;
     put_le32(mesh + 0x1d0u, 0x40u);
