@@ -205,3 +205,12 @@ The native texture path is also bounded before binding: each nonzero pixel/CLUT 
 The renderer's `ObjSeamSec` at model-header `seamOfs` contains four signed 32-bit fields: vertex count, triangle count, model-relative vertex offset and model-relative triangle offset. Vertices are 0x70 bytes and triangles 0x20 bytes. The renderer skins every seam vertex using its referenced native node and part pivot, then draws each triangle using the first triangle's base TEX0 and shading-ramp TEX0.
 
 The mesh inspector now validates this optional section when `seamOfs != 0`: the section must follow the mesh records; both arrays must be aligned, in bounds and non-overlapping; counts must be positive; each seam node must be a present common-skeleton node below 0x47; all input position/normal/UV floats must be finite; and every triangle index must address a seam vertex. The consolidated native model gate also resolves the seam's base picture and shading ramp against the texture table. A zero `seamOfs` remains valid and means the model has no seam pass.
+
+
+## Animation companion validation
+
+The native animation loader calls `Bpe_Decode` into one of two fixed 0xC000-byte work layers, then interprets a 0x94-byte `BobjAnim` header with 71 track offsets and a variable event table. The BPE header's packed-size field includes its own eight-byte header; each compressed block stores a signed 16-bit input-byte count.
+
+`PortZwPak_ValidateAnimationPayloads` now safely decodes each non-empty animation entry into caller-owned 0xC000 scratch memory before the native decoder can see it. It bounds the packed and raw sizes, validates each BPE dictionary/block read and expansion stack, and requires the decoded byte count to match the header. `PortZwAnim_Inspect` then validates the event table, 71 track offsets, key/time arrays, event frame ordering, hit-shape offsets and finite shape dimensions. Shared identical track/shape offsets are allowed; partial overlaps and out-of-range pointers are rejected. Empty PAK entries remain valid and are skipped.
+
+This is an offline preflight API only; the live `BtlObjAnim_Load` path has not been modified. The resource-set adapter must run this validation before binding the animation PAK to `BtlResSlot.file[1]`.
