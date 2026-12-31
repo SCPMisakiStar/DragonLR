@@ -109,6 +109,24 @@ static void normalize_axis(float axis[3]) {
     for (q = 0; q < 3u; ++q) axis[q] /= length;
 }
 
+static void line_bone_pair(uint16_t node, uint16_t *a, uint16_t *b) {
+    *a = 16;
+    *b = 46;
+    switch (node) {
+    case 9: case 13: case 19: case 33:
+    case 10: case 14: case 20: case 34:
+        *a = node;
+        *b = (uint16_t)(node + 1u);
+        break;
+    case 11: case 15: case 21: case 35:
+        *a = (uint16_t)(node - 1u);
+        *b = node;
+        break;
+    default:
+        break;
+    }
+}
+
 static void fit_bone_pair(uint16_t node, uint16_t *a, uint16_t *b) {
     *a = 16;
     *b = 46;
@@ -142,7 +160,7 @@ int PortZwCompose_GetBoneLine(const PortZwModelInfo *model, uint16_t node,
 
     if (model == NULL || origin == NULL || direction == NULL ||
         model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
-    fit_bone_pair(node, &a, &b);
+    line_bone_pair(node, &a, &b);
     ia = find_record_by_node(model, a);
     ib = find_record_by_node(model, b);
     for (q = 0; q < 3u; ++q) {
