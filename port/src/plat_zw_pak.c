@@ -803,6 +803,16 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
         !PortZwPak_InspectChainPart(data, size, chains) ||
         !PortZwPak_ValidateNativeTextureBinding(data, size)) return 0;
 
+    /* Native BObjChainB_Build uses a 32-entry hierarchy stack and writes the root at
+       index 1, so the largest safe zero-based record depth is 30. The native node
+       pointer table also assumes one record per node ID. */
+    for (i = 0; i < model->record_count; ++i) {
+        uint32_t j;
+        if (model->records[i].depth > PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH) return 0;
+        for (j = 0; j < i; ++j) {
+            if (model->records[j].node == model->records[i].node) return 0;
+        }
+    }
     for (i = 0; i < model->batch_count; ++i) {
         const PortZwModelBatch *batch = &model->batches[i];
         uint32_t resolved;
@@ -824,8 +834,24 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
             !model_has_node(model, chains->node_a[i])) return 0;
     }
     for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
+        uint32_t j;
         if (chains->node_b[i] != 0xffu && chains->node_b[i] >= 0x47u &&
             !model_has_node(model, chains->node_b[i])) return 0;
+        if (chains->node_b[i] >= 0x47u) {
+            for (j = 0; j < PORT_ZW_CHAIN_A_SLOTS; ++j) {
+                if (chains->node_a[j] == chains->node_b[i]) return 0;
+            }
+            for (j = 0; j < i; ++j) {
+                if (chains->node_b[j] == chains->node_b[i]) return 0;
+            }
+        }
+    }
+    for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
+        uint32_t j;
+        if (chains->node_a[i] < 0x47u || chains->node_a[i] == 0xffu) continue;
+        for (j = 0; j < i; ++j) {
+            if (chains->node_a[j] == chains->node_a[i]) return 0;
+        }
     }
     return 1;
 }
