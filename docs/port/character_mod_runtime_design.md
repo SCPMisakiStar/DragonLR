@@ -295,3 +295,12 @@ A hand-off defect was found and fixed: confirming an installed package previousl
 The battle loader already has conditional staging hooks in both `BtlLoad_StepInitial` and `BtlLoad_StepChara`. However, the menu intentionally keeps custom combat disabled at the stage-confirm step. That gate remains in place because the package-to-engine model/animation lifecycle has not yet been exercised in an Android battle, and a successful PAK parse alone does not prove the model can be safely created, animated, transformed, and destroyed by the renderer. The UI warning now describes this as a validation gate rather than claiming no loader hook exists.
 
 No test or Android build has been run in this session. The next safe milestone is to validate the complete model-object lifecycle and verify that every custom resource fits the exact fixed-slot capacities before enabling the gate.
+
+
+## Fusion update — binding lifetime and battle hand-off
+
+The installed-fighter selection path now writes the package's validated `base_character_id` into `CharSelSide.picked` when the player confirms a package. This is required because `CharSel_Run` later passes `picked` to `BattleSetup_SetMember`; the package's high-bit runtime ID remains in `PortCharacterRuntime` and is never used to index stock gameplay tables. The custom selection also resets the costume to the base costume and clears stock item-set overrides.
+
+A second lifecycle defect was fixed. `CharSel_Term` previously cleared both package bindings unconditionally, but `BattleSetup_Finish` only schedules the battle setup; the initial resource requests happen afterward. Successful selection now retains its two per-side bindings through the menu-to-battle transition. A cancelled selection explicitly clears them, and `BtlObj_Term` clears both bindings when the battle object/resource subsystem is torn down. A new character-select initialization also clears stale state defensively.
+
+These changes repair the identity and lifetime hand-off, but they do not enable custom combat. The stage-confirm safety gate remains active until Android runtime validation proves the native model object can be created, updated, drawn, rebound, transformed and destroyed with the composed resources. The battle loader's staging hooks still fall back to the stock resources if package validation fails. No native tests, Android build, or in-game test has been run.
