@@ -407,4 +407,20 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
                                   void **out_bytes, size_t *out_size,
                                   PortPakInfo *out_info);
 
+
+/* Technique Lab values: row 0/1 are Blast 1 skills; row 2/3/4 are Blast 2/Ultimate. */
+typedef struct PortZwLabSpec {
+    uint32_t set[5];
+    int32_t values[5][16];
+} PortZwLabSpec;
+
+/* Applies the native Technique Lab fields to model part 23 (super techniques) and
+   part 24 (Blast 1 skills). LIKE/borrowed-technique rows require a donor model and
+   are rejected until the donor-copy adapter is supplied. Outputs are caller-owned. */
+int PortZwLab_Apply(const void *super_bytes, size_t super_size,
+                    const void *skill_bytes, size_t skill_size,
+                    const PortZwLabSpec *spec,
+                    void **out_super, size_t *out_super_size,
+                    void **out_skill, size_t *out_skill_size);
+
 #endif
