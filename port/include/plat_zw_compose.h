@@ -68,6 +68,7 @@ typedef struct PortZwNodeSource {
 #define PORT_ZW_PLAN_CHAIN 0x0002u
 #define PORT_ZW_PLAN_SPECIAL_OBJECT 0x0004u
 #define PORT_ZW_PLAN_LAYER 0x0008u
+#define PORT_ZW_COMPOSE_LAYER_PUFF 0.03f
 
 /* Header, geometry, and skeleton origins are independent. parent_plan_index is -1 for roots;
    source_record_index identifies the header record, geometry_record_index the mesh source (UINT16_MAX if absent).
