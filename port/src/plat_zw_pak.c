@@ -199,17 +199,20 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
                 }
                 if (!isfinite(record->pivot_a[axis]) || !isfinite(record->pivot_b[axis]) ||
                     !isfinite(record->pivot_delta[axis]) ||
-                    (record_size >= 0x60u && (!isfinite(record->bounds_center[axis]) ||
-                                              !isfinite(record->bounds_half_size[axis]) ||
-                                              record->bounds_half_size[axis] < 0.0f))) goto fail;
+                    (record_size >= 0x60u && record->declared_vertex_count != 0u &&
+                     (!isfinite(record->bounds_center[axis]) ||
+                      !isfinite(record->bounds_half_size[axis]) ||
+                      record->bounds_half_size[axis] < 0.0f))) goto fail;
             }
             if (!isfinite(read_le_float(bytes + offset + 0x1cu)) ||
                 !isfinite(read_le_float(bytes + offset + 0x2cu)) ||
                 !isfinite(read_le_float(bytes + offset + 0x3cu))) goto fail;
-            if (record_size >= 0x60u && !isfinite(read_le_float(bytes + offset + 0x4cu))) goto fail;
+            if (record_size >= 0x60u && record->declared_vertex_count != 0u &&
+                (!isfinite(read_le_float(bytes + offset + 0x4cu)) ||
+                 !isfinite(read_le_float(bytes + offset + 0x5cu)) ||
+                 read_le_float(bytes + offset + 0x5cu) < 0.0f)) goto fail;
             if (record_size >= 0x60u) {
                 record->bounds_radius = read_le_float(bytes + offset + 0x5cu);
-                if (!isfinite(record->bounds_radius) || record->bounds_radius < 0.0f) goto fail;
             }
         }
         record->parent = depth > 0 ? (int16_t)stack[depth - 1] : -1;
