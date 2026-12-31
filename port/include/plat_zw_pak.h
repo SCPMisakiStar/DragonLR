@@ -167,6 +167,11 @@ typedef struct PortZwTextureRemapEntry {
 typedef struct PortZwTextureRemap {
     uint32_t picture_count;
     uint32_t ramp_count;
+    uint32_t has_face;
+    int16_t face_source_origin;
+    uint16_t reserved_face;
+    uint32_t face_source_index;
+    uint32_t face_output_index;
     PortZwTextureRemapEntry pictures[PORT_ZW_TEXTURE_MAX_ENTRIES];
     PortZwTextureRemapEntry ramps[16];
 } PortZwTextureRemap;
