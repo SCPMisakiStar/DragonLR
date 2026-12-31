@@ -489,15 +489,15 @@ The current Z Warriors model PAK keeps all 252 model parts and replaces only the
 
 ### Animation resource (file[1])
 
-The binder iterates `i = 0..0x19D` and calls `BObjFile_GetEntry(file, i + 1)`. The highest requested entry index is therefore `0x19E`, and the offset table must contain at least **0x19F entries** (indices 0 through 0x19E) for every lookup to be in range.
+The binder iterates `i = 0..0x19D` and calls `BObjFile_GetEntry(file, i + 1)`. The highest requested entry index is therefore `0x19E`, and the PAK must contain at least **0x19E parts**. The resource buffer begins at the PAK file image (whose first word is the part count), so the native lookup argument 1 maps to PAK part 0.
 
-**Correction to the earlier planning note:** it said the companion animation PAK needs at least 0x19E entries. The native loop shows that the safe minimum is 0x19F entries. This is an important boundary to enforce in the animation composer/validator before a package can be considered ready.
+**Correction to the earlier planning note:** it said the companion animation PAK needs at least 0x19E entries. The native loop's highest argument is 0x19E; with the file-header count word at buffer index 0, this maps to PAK part 0x19D and requires 0x19E parts. This is an important boundary to enforce in the animation composer/validator before a package can be considered ready.
 
 The binder also treats empty offset-table entries as NULL; it does not itself prove that every animation slot contains usable motion data. The existing animation payload validator must continue checking each non-empty payload, while the creator must preserve required stock fallback entries where a selected donor has no replacement.
 
 ### Effects resource (file[2])
 
-When present, the binder reads entries 1..5 and entry 6. The effects PAK therefore needs at least seven offset-table entries for these accesses to remain in range. The presence of a file alone is not enough; the individual entry ranges must also be valid.
+When present, the binder reads entries 1..5 and entry 6. The effects PAK's native requests 1..5 map to PAK parts 0..4, so the required base minimum is five parts. Part 5 is optional and is only consumed by the extended camera/common-pack path. The presence of a file alone is not enough; the individual entry ranges must also be valid.
 
 ### Integration consequence
 
@@ -510,15 +510,15 @@ No runtime tests, Android build or APK compilation were run for this investigati
 
 The static checks now enforce the exact lower bounds discovered in the native binder:
 
-- Animation companion: minimum **0x19F entries**, because the binder requests indices 1 through 0x19E.
-- Effects companion: minimum **7 entries**, because the binder requests indices 1 through 6 whenever the effects file is present.
+- Animation companion: minimum **0x19E parts**, because the binder requests one-based file arguments 1 through 0x19E.
+- Effects companion: minimum **5 parts**, matching the source creator's base effects requirement; the sixth part is optional and is only used by the extended camera/common-pack path.
 
 The constants are used by the common companion-file inspector, so the check applies both when validating a staged custom fighter and when composing a Warrior animation/effects package. Test fixtures were adjusted to use the newly established minimum counts and to keep the camera-effects base package valid.
 
 Changes:
-- `PORT_ZW_ANIM_MIN_PART_COUNT` raised from 0x19E to 0x19F.
-- `PORT_ZW_EFFECT_MIN_PART_COUNT` raised from 5 to 7.
-- Native effects base fixtures updated from six entries to seven; the five/six-entry donor fixtures remain valid as donor inputs because the donor-part reader validates their requested indices independently.
+- `PORT_ZW_ANIM_MIN_PART_COUNT` is **0x19E**; the later 0x19F increase was based on a mistaken zero-based interpretation.
+- `PORT_ZW_EFFECT_MIN_PART_COUNT` is **5**; the later increase to 7 was based on the same indexing mistake.
+- Native effects base fixture with an optional part 5 uses six parts; the minimum validator fixture uses five parts; the five/six-entry donor fixtures remain valid as donor inputs because the donor-part reader validates their requested indices independently.
 
 Commits:
 - [2503ff1 — animation table minimum](https://github.com/SCPMisakiStar/DragonLR/commit/2503ff11d63ff6a22c607d79267fba6cb357ad07)
@@ -561,30 +561,19 @@ The 252-part model PAK invariant remains unchanged. Next checks are to trace the
 This pass was source inspection/documentation only. No code behavior was changed, no tests were run, and no Android build or APK compilation was started.
 
 
-## Fusion update — confirmed zero-based native PAK lookup semantics
+## Fusion correction — native PAK lookup argument is one-based
 
-The implementation of `BObjFile_GetEntry` has now been located in `src/battle/bobj_a.c`:
+The previous note claiming that `BObjFile_GetEntry` receives a zero-based PAK part index was incorrect. The function body indexes `file->buf[n]` and `file->buf[n + 1]`; however, the resource loader assigns `file->buf` directly from `File_Request3`, which returns the PAK file image beginning with its part-count word. Thus argument `n = 1` addresses the first offset pair after the count word and maps to PAK part 0. The PAK inspector's own `PortPak_GetEntry` API is zero-based, so its equivalent index is `n - 1`.
 
-```c
-void *BObjFile_GetEntry(BObjFile *file, s32 n) {
-    u32 *buf = file->buf;
-    if (buf[n + 1] != buf[n]) {
-        return (u8 *)buf + (buf[n] >> 2 << 2);
-    }
-    return NULL;
-}
-```
+This interpretation also matches the original Z Warriors creator in `dfdx047/Tenkaichi3DecompAndroid/port/src/plat_mods.c`:
+- `warrior_anims()` rejects animation PAKs only when `base.n < 0x19E`, matching the native binder's highest argument `0x19E`.
+- `warrior_effects()` accepts a base effects PAK with five parts. It only accesses part 5 when the file has at least six parts, making that extra part optional.
 
-This confirms that `n` is a **zero-based** entry index: the routine compares offset-table elements `n` and `n+1`. The earlier uncertainty about whether the native function might use one-based indexing is resolved.
+The earlier changes to the companion minimums were therefore over-restrictive and have been corrected:
+- `PORT_ZW_ANIM_MIN_PART_COUNT` restored to `0x19E`.
+- `PORT_ZW_EFFECT_MIN_PART_COUNT` restored to `5`.
+- The effects fixture that explicitly contains part 5 now uses six total parts rather than seven.
 
-Consequences for the existing table-size requirements:
+The 252-part model invariant is consistent with the same mapping: native argument `0xFC` maps to zero-based PAK part `0xFB` (251), the final part in a 252-part model. No model part-count change is needed for the alternate-language lip lookup.
 
-- Model-file high-language lip lookup can request index `0xFC` (252). A table with 252 entries only has valid indices 0..251, so this access would be out of range if that path is executed against that model file.
-- Animation binding requests indices 1..0x19E; the highest index 414 requires at least 415 entries. The existing `0x19F` minimum is correct.
-- Effects binding requests indices 1..6; the highest index 6 requires at least 7 entries. The existing effects minimum is correct.
-
-The common lip binder still matters: `BtlObj_BindCommonTables` fills the same 100 lip pointers from the common resource. However, that does not by itself make the model lookup safe, because `BtlObj_BindTables` performs its model-file lookups before any later overwrite. The call order, language-specific path, and actual stock model PAK count must be verified before changing the builder.
-
-**No model PAK count change is made in this pass.** The next required evidence is the actual native model resource table length (or a verified original resource) and the model-creation call sequence around `BtlObj_BindTables` / `BtlObj_BindCommonTables`. Until then, keep the custom-fighter combat safety gate enabled.
-
-This was a source-inspection and documentation update only. No tests, Android build, or APK compilation were run.
+The source-level changes and fixtures are committed, but tests have **not** been executed in this environment. No Android build or APK compilation was started.
