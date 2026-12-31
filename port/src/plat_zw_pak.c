@@ -21,12 +21,12 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
     const PortZwModelRecord *record = &info->records[record_index];
     size_t cursor = (size_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
     size_t end = (size_t)record->offset + record->size;
-    if (record->size <= 0x40u) return 1;
+    if (record->size <= 0x60u) return 1;
     if (cursor > end || end > size) return 0;
     while (cursor < end) {
         uint32_t tag, qwc, dma_id, words, p = 0;
         size_t payload_size;
-        if (end - cursor < 16u) return 0;
+        if (end - cursor < 16u) return 1;
         tag = read_le32(bytes + cursor);
         qwc = tag & 0xffffu;
         dma_id = tag >> 28;
