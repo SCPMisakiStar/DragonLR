@@ -60,13 +60,14 @@ typedef struct PortZwNodeSource {
 #define PORT_ZW_PLAN_SPECIAL_OBJECT 0x0004u
 
 /* Header, geometry, and skeleton origins are independent. parent_plan_index is -1 for roots;
-   source_record_index/source_node retain donor identity when node is remapped for the output. */
+   source_record_index identifies the header record, geometry_record_index the mesh source (UINT16_MAX if absent). */
 typedef struct PortZwComposeRecordPlanEntry {
     int16_t header_origin;
     int16_t geometry_origin;
     int16_t skeleton_origin;
     int16_t parent_plan_index;
     uint16_t source_record_index;
+    uint16_t geometry_record_index;
     uint16_t source_node;
     uint16_t node;
     uint16_t depth;
