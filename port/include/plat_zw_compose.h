@@ -131,6 +131,14 @@ int PortZwCompose_BuildMeshStream(
 
 
 
+
+/* End-to-end texture packing for an emitted record plan; batch origins are derived internally. */
+int PortZwCompose_PackPlannedMeshTextures(
+    void *mesh_bytes, size_t mesh_size, const PortZwModelInfo *output_model,
+    const PortZwComposeRecordPlan *plan,
+    const PortZwTextureSource *texture_sources, uint32_t source_count,
+    PortZwTextureRemap *remap, void **out_texture_bytes, size_t *out_texture_size);
+
 /* Derives the source texture origin for each parsed output batch from its owning plan record. */
 int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
                                     const PortZwComposeRecordPlan *plan,
