@@ -416,6 +416,38 @@ int PortZwPak_InspectChainPart(const void *data, size_t size, PortZwChainInfo *o
     return PortZwChain_Inspect((const unsigned char *)data + chain.offset, chain.size, out);
 }
 
+int PortZwPak_ValidateNativeTextureBinding(const void *data, size_t size) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    PortZwPakInfo pak;
+    PortPakEntryInfo model, texture;
+    PortZwTextureInfo tex;
+    const unsigned char *model_bytes;
+    uint32_t first, count, skip, i;
+
+    if (bytes == NULL || !PortZwPak_InspectModel(data, size, &pak) ||
+        !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_MESH_PART, &model) ||
+        !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_TEXTURE_PART, &texture) ||
+        model.size < 0x58u || texture.size == 0u) return 0;
+
+    model_bytes = bytes + model.offset;
+    if (!PortZwTexture_Inspect(bytes + texture.offset, texture.size, &tex)) return 0;
+    first = model_bytes[0x4eu];
+    count = model_bytes[0x4fu];
+    skip = model_bytes[0x54u]; /* zero means no texture is exempt from CLUT alpha patching */
+    if (first > tex.entry_count || count > tex.entry_count - first) return 0;
+
+    for (i = first; i < first + count; ++i) {
+        const PortZwTextureEntry *entry = &tex.entries[i];
+        uint32_t slot = entry->unknown_2c & 0xffu;
+        if (slot >= 16u) return 0;
+        if (skip == 0u || skip != i) {
+            /* BtlObjMdl_InitAlphaSlots writes the 16 CLUT alpha bytes at clut + 0x60..0x9F. */
+            if (entry->palette_offset_words == 0u || entry->palette_size < 0xa0u) return 0;
+        }
+    }
+    return 1;
+}
+
 int PortZwPak_InspectMeshPart(const void *data, size_t size, PortZwModelInfo *out) {
     PortZwPakInfo pak;
     PortPakEntryInfo mesh;
