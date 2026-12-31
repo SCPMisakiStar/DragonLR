@@ -427,6 +427,35 @@ int PortZwPak_InspectChainPart(const void *data, size_t size, PortZwChainInfo *o
     return PortZwChain_Inspect((const unsigned char *)data + chain.offset, chain.size, out);
 }
 
+static int inspect_companion_file(const void *data, size_t size,
+                                   uint32_t min_parts, uint32_t max_parts,
+                                   size_t max_size, PortPakInfo *out) {
+    PortPakInfo info;
+    PortPakEntryInfo entry;
+    uint32_t i;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    if (data == NULL || size == 0u || size > max_size ||
+        !PortPak_InspectMemory(data, size, &info) ||
+        info.entry_count < min_parts || info.entry_count > max_parts) return 0;
+    for (i = 0; i < info.entry_count; ++i) {
+        if (!PortPak_GetEntry(data, size, &info, i, &entry) ||
+            (entry.offset & (PORT_ZW_MODEL_PART_ALIGNMENT - 1u)) != 0u) return 0;
+    }
+    *out = info;
+    return 1;
+}
+
+int PortZwPak_InspectAnimationFile(const void *data, size_t size, PortPakInfo *out) {
+    return inspect_companion_file(data, size, PORT_ZW_ANIM_MIN_PART_COUNT,
+                                  UINT32_MAX, PORT_ZW_ANIM_MAX_FILE_SIZE, out);
+}
+
+int PortZwPak_InspectEffectsFile(const void *data, size_t size, PortPakInfo *out) {
+    return inspect_companion_file(data, size, PORT_ZW_EFFECT_MIN_PART_COUNT,
+                                  PORT_ZW_EFFECT_MAX_PART_COUNT, PORT_ZW_EFFECT_MAX_FILE_SIZE, out);
+}
+
 int PortZwPak_ValidateNativeTextureBinding(const void *data, size_t size) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwPakInfo pak;
