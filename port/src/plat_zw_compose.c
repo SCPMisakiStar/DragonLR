@@ -1076,13 +1076,48 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
 }
 
 
+static int compose_seams_keep_body_only(const PortZwComposeModelSource *body_source,
+                                         const PortZwComposeRecordPlan *plan) {
+    const PortZwModelInfo *model = body_source->model;
+    const unsigned char *bytes = (const unsigned char *)body_source->bytes;
+    uint32_t i, j;
+    if (model->seams.offset == 0u) return 0;
+    if (model->seams.vertex_count == 0u || model->seams.triangle_count == 0u ||
+        model->seams.vertex_offset > body_source->size ||
+        (size_t)model->seams.vertex_count >
+            (body_source->size - model->seams.vertex_offset) / PORT_ZW_MODEL_SEAM_VERTEX_STRIDE) return 0;
+    for (i = 0; i < model->seams.vertex_count; ++i) {
+        const unsigned char *vertex = bytes + model->seams.vertex_offset +
+            (size_t)i * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+        uint32_t node = compose_read_le32(vertex + 0x1cu);
+        int retained = 0;
+        if (node >= 0x47u) return 0;
+        for (j = 0; j < plan->record_count; ++j) {
+            const PortZwComposeRecordPlanEntry *entry = &plan->entries[j];
+            if (entry->node != node) continue;
+            retained = entry->header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN &&
+                       entry->geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN &&
+                       entry->source_node == node &&
+                       (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u;
+            break;
+        }
+        if (!retained) return 0;
+    }
+    return 1;
+}
+
+static size_t compose_align16_size(size_t value) {
+    return (value + 15u) & ~(size_t)15u;
+}
+
 int PortZwCompose_BuildMeshStream(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size) {
     const PortZwComposeModelSource *body_source;
     const PortZwModelInfo *body_model;
     unsigned char *output = NULL;
-    size_t total, offset;
+    size_t total, offset, seam_offset = 0u, seam_vertex_offset = 0u, seam_triangle_offset = 0u;
+    int keep_seams;
     uint32_t i;
 
     if (out_bytes == NULL || out_size == NULL) return 0;
@@ -1103,6 +1138,7 @@ int PortZwCompose_BuildMeshStream(
         body_model->records_offset > body_source->size ||
         (body_model->records_offset & 0x0fu) != 0u) return 0;
 
+    keep_seams = compose_seams_keep_body_only(body_source, plan);
     total = body_model->records_offset;
     for (i = 0; i < plan->record_count; ++i) {
         const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
@@ -1150,6 +1186,16 @@ int PortZwCompose_BuildMeshStream(
         if (total > SIZE_MAX - copy_size || total + copy_size > UINT32_MAX) return 0;
         total += copy_size;
     }
+    if (keep_seams) {
+        size_t vertex_bytes = (size_t)body_model->seams.vertex_count * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+        size_t triangle_bytes = (size_t)body_model->seams.triangle_count * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+        seam_offset = compose_align16_size(total);
+        seam_vertex_offset = seam_offset + 0x10u;
+        seam_triangle_offset = compose_align16_size(seam_vertex_offset + vertex_bytes);
+        if (seam_triangle_offset > SIZE_MAX - triangle_bytes ||
+            seam_triangle_offset + triangle_bytes > UINT32_MAX) return 0;
+        total = seam_triangle_offset + triangle_bytes;
+    }
 
     output = (unsigned char *)calloc(1u, total);
     if (output == NULL) return 0;
@@ -1183,7 +1229,20 @@ int PortZwCompose_BuildMeshStream(
     }
 
     compose_write_le32(output + 8u, plan->record_count);
-    compose_write_le32(output + 0x70u, 0u); /* body seam table is invalid after donor geometry replacement */
+    if (keep_seams) {
+        size_t vertex_bytes = (size_t)body_model->seams.vertex_count * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+        size_t triangle_bytes = (size_t)body_model->seams.triangle_count * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+        const unsigned char *body_bytes = (const unsigned char *)body_source->bytes;
+        memcpy(output + seam_vertex_offset, body_bytes + body_model->seams.vertex_offset, vertex_bytes);
+        memcpy(output + seam_triangle_offset, body_bytes + body_model->seams.triangle_offset, triangle_bytes);
+        compose_write_le32(output + seam_offset, body_model->seams.vertex_count);
+        compose_write_le32(output + seam_offset + 4u, body_model->seams.triangle_count);
+        compose_write_le32(output + seam_offset + 8u, (uint32_t)seam_vertex_offset);
+        compose_write_le32(output + seam_offset + 12u, (uint32_t)seam_triangle_offset);
+        compose_write_le32(output + 0x70u, (uint32_t)seam_offset);
+    } else {
+        compose_write_le32(output + 0x70u, 0u);
+    }
     *out_bytes = output;
     *out_size = total;
     return 1;
