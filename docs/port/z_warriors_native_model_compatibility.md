@@ -48,3 +48,22 @@ This confirms that the native render path is organized around node chunks and th
 5. Only then prototype an opt-in adapter at the resource binding/rebind boundary. Keep the original character IDs for gameplay tables and do not alter the normal loader until a custom model can pass validation.
 
 No runtime integration or APK build is implied by this document.
+
+## 6. Z Warriors chain nodes and DragonLR's 24 secondary-motion slots
+
+The source Z Warriors implementation defines 162 possible node IDs (`WP_NODES = 162`). Its part composer treats IDs below `0x47` as the body skeleton and IDs from `0x47` upward as secondary chains (hair, tails, capes, and accessories). It preserves the body's skeleton order, replaces selected chain subtrees with donor chains, and keeps each chain attached to its original body anchor. This is why the 162-node count should not be interpreted as 162 ordinary animated bones.
+
+DragonLR's native secondary-motion parameter block (`BObjChainParam`, model-file entry `0x17`) has exactly:
+- 16 type-A slots, `nodeA[16]`, used by `BObjChainA_Build`;
+- 8 type-B slots, `nodeB[8]`, used by `BObjChainB_Build`.
+
+Both builders walk the model's bounds/skeleton records in order and match chain-node IDs against those parameter arrays. The Z Warriors implementation likewise composes the chain-parameter block by copying the donor's parameter data and remapping the donor's original chain ID to the chain's new ID. If no free slot exists, that donor chain cannot receive its copied parameter entry.
+
+Thus, the native design can represent chain node IDs in the larger node-pointer table, but native secondary motion is bounded by 24 configured chain slots, not by the 162 possible IDs. The port must:
+1. preserve chain hierarchy and each chain's body anchor;
+2. assign at most 16 A and 8 B parameter slots;
+3. remap parameter entries to the composed output node IDs;
+4. validate that every configured chain ID exists in the node table;
+5. safely leave excess/unconfigured chains static or omit them, rather than writing past the native parameter arrays.
+
+The source composer and `warrior_chain_params` are useful references for this mapping; their PC-side file and memory access code is not directly reusable on Android.
