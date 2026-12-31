@@ -327,6 +327,91 @@ int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo
     return 1;
 }
 
+
+int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                                  uint16_t node, int target_record_index, const float delta[3],
+                                  PortZwBatchFit *out) {
+    int donor_index;
+    const PortZwModelRecord *record;
+    int slot;
+    uint32_t q;
+
+    if (body == NULL || donor == NULL || out == NULL ||
+        body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        donor->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        target_record_index < -1) return 0;
+    donor_index = find_record_by_node(donor, node);
+    if (donor_index < 0 || donor->records[donor_index].size <= PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+    record = &donor->records[donor_index];
+    if (target_record_index >= 0 &&
+        ((uint32_t)target_record_index >= body->record_count ||
+         body->records[target_record_index].node != node)) return 0;
+
+    memset(out, 0, sizeof(*out));
+    out->length_scale_a = 1.0f;
+    out->length_scale_b = 1.0f;
+    out->thickness_scale = 1.0f;
+    out->axis_a[1] = out->axis_b[1] = 1.0f;
+    out->origin_a[0] = record->pivot_a[0];
+    out->origin_a[1] = record->pivot_a[1];
+    out->origin_a[2] = record->pivot_a[2];
+    memcpy(out->origin_b, out->origin_a, sizeof(out->origin_b));
+    memcpy(out->pivot_a, record->pivot_a, sizeof(out->pivot_a));
+    memcpy(out->pivot_b, record->pivot_b, sizeof(out->pivot_b));
+
+    if (target_record_index >= 0) {
+        const PortZwModelRecord *target = &body->records[target_record_index];
+        for (q = 0; q < 3u; ++q) {
+            out->delta_a[q] = target->pivot_a[q] - record->pivot_a[q];
+            out->delta_b[q] = target->pivot_b[q] - record->pivot_b[q];
+        }
+        slot = PortZwCompose_SlotForNode(node);
+        if (slot >= PORT_ZW_SLOT_CHEST && slot <= PORT_ZW_SLOT_FEET) {
+            PortZwPartFit fit;
+            if (!PortZwCompose_FitPart(body, donor, node, &fit)) return 0;
+            out->length_scale_a = fit.length_scale;
+            out->thickness_scale = fit.thickness_scale;
+            memcpy(out->axis_a, fit.donor_axis, sizeof(out->axis_a));
+            memcpy(out->origin_a, fit.donor_origin, sizeof(out->origin_a));
+        }
+    } else if (delta != NULL) {
+        memcpy(out->delta_a, delta, sizeof(out->delta_a));
+        memcpy(out->delta_b, delta, sizeof(out->delta_b));
+    }
+
+    if ((node == 11u || node == 15u ||
+         (node >= 21u && node <= 30u) || (node >= 35u && node <= 44u)) &&
+        (out->length_scale_a != 1.0f || out->thickness_scale != 1.0f)) {
+        out->length_scale_a = (out->length_scale_a + out->thickness_scale) * 0.5f;
+        out->thickness_scale = 1.0f;
+        out->even = 1;
+    }
+
+    memcpy(out->axis_b, out->axis_a, sizeof(out->axis_b));
+    memcpy(out->origin_b, out->origin_a, sizeof(out->origin_b));
+    out->length_scale_b = out->length_scale_a;
+    if (out->length_scale_a != 1.0f || out->thickness_scale != 1.0f) {
+        out->length_scale_b = 1.0f;
+        if (record->parent >= 0) {
+            uint16_t parent_node;
+            if ((uint32_t)record->parent >= (uint32_t)donor_index) return 0;
+            parent_node = donor->records[record->parent].node;
+            slot = PortZwCompose_SlotForNode(parent_node);
+            if (parent_node < 0x47u &&
+                slot >= PORT_ZW_SLOT_CHEST && slot <= PORT_ZW_SLOT_FEET) {
+                PortZwPartFit parent_fit;
+                if (!PortZwCompose_FitPart(body, donor, parent_node, &parent_fit)) return 0;
+                out->length_scale_b = parent_fit.length_scale;
+                memcpy(out->axis_b, parent_fit.donor_axis, sizeof(out->axis_b));
+                memcpy(out->origin_b, parent_fit.donor_origin, sizeof(out->origin_b));
+            } else if (!PortZwCompose_GetBoneLine(donor, parent_node, out->origin_b, out->axis_b)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
