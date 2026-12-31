@@ -341,8 +341,20 @@ typedef enum PortZwAnimCategory {
 typedef struct PortZwAnimWarriorSpec {
     const void *category_paks[PORT_ZW_ANIM_CATEGORY_COUNT];
     size_t category_sizes[PORT_ZW_ANIM_CATEGORY_COUNT];
-    /* Ordered explicit source-to-destination overrides for blast slots,
-       finishers, stances, techniques, and other WarriorSpec-selected motions. */
+    /* Blast 1 slot donors. Each source is the donor's slot 0 or 1. */
+    const void *skill_paks[2];
+    size_t skill_sizes[2];
+    uint16_t skill_from[2];
+    /* Optional finisher and stance donor banks; source/destination indices are identical. */
+    const void *finisher_pak;
+    size_t finisher_size;
+    const void *stance_pak;
+    size_t stance_size;
+    /* Technique slot donors. technique_from selects donor bank 0, 1, or 2. */
+    const void *technique_paks[3];
+    size_t technique_sizes[3];
+    uint16_t technique_from[3];
+    /* Optional final custom ranges, applied after the native selections above. */
     const PortZwAnimDonorRange *overrides;
     size_t override_count;
 } PortZwAnimWarriorSpec;
