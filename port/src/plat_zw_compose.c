@@ -1566,6 +1566,51 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
     return PortZwCompose_BuildRecordPlanEx(body, donors, NULL, out);
 }
 
+
+int PortZwCompose_FilterAndRewriteOverlayRecord(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    uint32_t record_index, int mode,
+    const void *face_model_bytes, size_t face_model_size, const PortZwModelInfo *face_model,
+    float face_threshold, void **out_record, size_t *out_record_size) {
+    uint32_t *hair_keys = NULL;
+    float *face_points = NULL;
+    uint8_t *keep_mask = NULL;
+    size_t hair_count = 0u, face_count = 0u;
+    int ok = 0;
+    if (out_record == NULL || out_record_size == NULL) return 0;
+    *out_record = NULL;
+    *out_record_size = 0u;
+    if (model_bytes == NULL || model == NULL || record_index >= model->record_count ||
+        mode < 0 || mode > 2 || !isfinite(face_threshold) || face_threshold < 0.0f ||
+        (mode == 2 && (face_model_bytes == NULL || face_model == NULL)) ||
+        (mode != 2 && face_threshold != 0.0f)) return 0;
+    keep_mask = (uint8_t *)calloc(model->batch_count ? model->batch_count : 1u, 1u);
+    if (keep_mask == NULL) goto done;
+    if (mode != 0) {
+        hair_keys = (uint32_t *)calloc(PORT_ZW_TEXTURE_MAX_ENTRIES, sizeof(uint32_t));
+        if (hair_keys == NULL ||
+            !PortZwCompose_CollectHairTextureKeys(model, hair_keys,
+                PORT_ZW_TEXTURE_MAX_ENTRIES, &hair_count)) goto done;
+    }
+    if (mode == 2) {
+        face_points = (float *)calloc(2048u * 3u, sizeof(float));
+        if (face_points == NULL ||
+            !PortZwCompose_CollectFacePoints(face_model_bytes, face_model_size,
+                face_model, face_points, 2048u, &face_count)) goto done;
+        if (face_count == 0u) face_threshold = 0.0f;
+    }
+    if (!PortZwCompose_FilterOverlayBatches(model_bytes, model_size, model,
+            record_index, mode, hair_keys, hair_count, face_points, face_count,
+            face_threshold, keep_mask, model->batch_count)) goto done;
+    ok = PortZwCompose_RewriteRecordBatches(model_bytes, model_size, model,
+            record_index, keep_mask, model->batch_count, out_record, out_record_size);
+done:
+    free(hair_keys);
+    free(face_points);
+    free(keep_mask);
+    return ok;
+}
+
 static int compose_seams_keep_body_only(const PortZwComposeModelSource *body_source,
                                          const PortZwComposeRecordPlan *plan) {
     const PortZwModelInfo *model = body_source->model;
