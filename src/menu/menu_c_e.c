@@ -1459,6 +1459,9 @@ void CharSel_Input(s32 *running) {
     s32 id;
     s32 chara;
     s32 r;
+#ifdef PORT
+    const PortCharacterInfo *modInfo;
+#endif
 
     if (!(gCharSel->flash[0].flags & MFLASH_PAD)) {
         return;
@@ -2044,8 +2047,15 @@ void CharSel_Input(s32 *running) {
                 Snd_PlaySe(2, 1);
             } else if (gPad[i].gamePressed & 0x200) {
                 if (sPortModTab[CS_N] == 0) {
-                    if (sPortModCount > 0 &&
+                    modInfo = (sPortModIndex[CS_N] >= 0 && sPortModIndex[CS_N] < sPortModCount)
+                                  ? PortCharacters_Get(sPortModIndex[CS_N]) : NULL;
+                    if (modInfo != NULL &&
                         PortCharacterRuntime_BindIndex(CS_N, sPortModIndex[CS_N])) {
+                        /* Keep the package identity in the port runtime, but hand the stock
+                           gameplay ID to BattleSetup so all native tables remain in range. */
+                        CS_SIDE->picked = modInfo->base_character_id;
+                        CS_SIDE->colorPlate = 0;
+                        memset(&CS_SIDE->items, 0, sizeof(CS_SIDE->items));
                         CS_SIDE->state = CHARSEL_ST_DONE;
                         sPortModBattleBlocked = 0;
                         Snd_PlaySe(1, 1);
