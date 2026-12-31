@@ -1645,9 +1645,33 @@ int PortZwCompose_FilterAndRewriteOverlayRecord(
     *out_record = NULL;
     *out_record_size = 0u;
     if (model_bytes == NULL || model == NULL || record_index >= model->record_count ||
+        model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
         mode < 0 || mode > 2 || !isfinite(face_threshold) || face_threshold < 0.0f ||
         (mode == 2 && (face_model_bytes == NULL || face_model == NULL)) ||
         (mode != 2 && face_threshold != 0.0f)) return 0;
+    {
+        const PortZwModelRecord *record = &model->records[record_index];
+        uint32_t i;
+        int has_batches = 0;
+        if (record->offset > model_size || record->size > model_size - record->offset)
+            return 0;
+        for (i = 0; i < model->batch_count; ++i) {
+            if (model->batches[i].record_index == record_index) {
+                has_batches = 1;
+                break;
+            }
+        }
+        if (!has_batches) {
+            void *copy = malloc(record->size ? record->size : 1u);
+            if (copy == NULL) return 0;
+            if (record->size != 0u)
+                memcpy(copy, (const unsigned char *)model_bytes + record->offset, record->size);
+            *out_record = copy;
+            *out_record_size = record->size;
+            return 1;
+        }
+    }
     keep_mask = (uint8_t *)calloc(model->batch_count ? model->batch_count : 1u, 1u);
     if (keep_mask == NULL) goto done;
     if (mode != 0) {
