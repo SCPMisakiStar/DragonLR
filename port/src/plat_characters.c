@@ -1,8 +1,9 @@
 /*
  * Character package registry.
  *
- * This is deliberately a metadata/resource validator only. It does not expose a
- * custom fighter to the stock character-select or battle tables yet.
+ * This module owns the installed-package registry and typed resource metadata.
+ * Character select retains a package runtime ID while passing its validated base ID
+ * to stock gameplay tables; battle loading consumes the package resources separately.
  */
 #include <ctype.h>
 #include <dirent.h>
