@@ -880,6 +880,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
         int keep_chain = 1;
         int geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
         int skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        int geometry_record_index = (int)i;
         int has_mesh = record->size > 0x60u;
 
         if (record->node >= 0xa2u || record->parent < -1 ||
@@ -911,12 +912,14 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
             geometry_origin = source.geometry_origin;
             skeleton_origin = source.skeleton_origin;
             has_mesh = source.has_mesh_record && record->size > 0x60u;
-            if (geometry_origin != PORT_ZW_COMPOSE_BODY_ORIGIN && donors != NULL &&
-                geometry_origin >= 0 && geometry_origin < PORT_ZW_SLOT_COUNT &&
-                donors[geometry_origin].model != NULL) {
-                int donor_record = find_record_by_node(donors[geometry_origin].model, record->node);
-                has_mesh = donor_record >= 0 &&
-                           donors[geometry_origin].model->records[donor_record].size > 0x60u;
+            if (geometry_origin != PORT_ZW_COMPOSE_BODY_ORIGIN) {
+                geometry_record_index = -1;
+                if (donors != NULL && geometry_origin >= 0 && geometry_origin < PORT_ZW_SLOT_COUNT &&
+                    donors[geometry_origin].model != NULL) {
+                    geometry_record_index = find_record_by_node(donors[geometry_origin].model, record->node);
+                }
+                has_mesh = geometry_record_index >= 0 &&
+                           donors[geometry_origin].model->records[geometry_record_index].size > 0x60u;
             }
         }
 
@@ -931,6 +934,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
         entry->skeleton_origin = (int16_t)skeleton_origin;
         entry->parent_plan_index = parent_plan;
         entry->source_record_index = (uint16_t)i;
+        entry->geometry_record_index = geometry_record_index >= 0 ? (uint16_t)geometry_record_index : UINT16_MAX;
         entry->source_node = record->node;
         entry->node = record->node;
         entry->depth = record->depth;
@@ -1007,6 +1011,7 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                     entry->skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
                     entry->parent_plan_index = parent_index;
                     entry->source_record_index = (uint16_t)a;
+                    entry->geometry_record_index = (uint16_t)a;
                     entry->source_node = source->node;
                     entry->node = source->node;
                     entry->depth = (uint16_t)(plan.entries[anchor_plan].depth + 1u +
