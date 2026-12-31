@@ -59,6 +59,50 @@ int PortZwCompose_CollectHairTextureKeys(
     return 1;
 }
 
+
+int PortZwCompose_CollectFacePoints(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    float *xyz, size_t capacity, size_t *out_count) {
+    const unsigned char *bytes = (const unsigned char *)model_bytes;
+    float *points;
+    size_t count = 0u;
+    uint32_t i;
+    if (out_count == NULL) return 0;
+    *out_count = 0u;
+    if (bytes == NULL || model == NULL || model_size == 0u ||
+        model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        (capacity != 0u && xyz == NULL) || capacity > 2048u) return 0;
+    points = (float *)calloc(capacity ? capacity * 3u : 1u, sizeof(float));
+    if (points == NULL) return 0;
+    for (i = 0; i < model->batch_count && count < capacity; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        uint32_t v;
+        if (batch->record_index >= model->record_count) { free(points); return 0; }
+        if (model->records[batch->record_index].node != 48u) continue;
+        if (batch->vertex_offset > model_size ||
+            batch->vertex_count > (model_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) {
+            free(points);
+            return 0;
+        }
+        for (v = 0; v < batch->vertex_count && count < capacity; ++v) {
+            const unsigned char *vertex = bytes + batch->vertex_offset +
+                                          (size_t)v * PORT_ZW_MODEL_VERTEX_STRIDE;
+            uint32_t axis;
+            for (axis = 0; axis < 3u; ++axis) {
+                float value = compose_read_le_float(vertex + axis * 4u);
+                if (!isfinite(value)) { free(points); return 0; }
+                points[count * 3u + axis] = value;
+            }
+            ++count;
+        }
+    }
+    if (count != 0u) memcpy(xyz, points, count * 3u * sizeof(float));
+    free(points);
+    *out_count = count;
+    return 1;
+}
+
 static int compose_texture_key_is_hair(uint32_t key, const uint32_t *keys, size_t count) {
     size_t i;
     for (i = 0; i < count; ++i) if (keys[i] == key) return 1;
