@@ -324,6 +324,63 @@ int main(void) {
             CHECK(!PortZwCompose_TransformBatchInPlace(mesh_bytes, sizeof(mesh_bytes), &model, 0, &batch, &line));
             CHECK(memcmp(snapshot, mesh_bytes, sizeof(snapshot)) == 0);
         }
+
+        {
+            unsigned char texture_mesh[0x80] = {0};
+            unsigned char texture_snapshot[0x80];
+            PortZwTextureRemap remap;
+            uint64_t picture_tex0, ramp_tex0;
+            memset(&remap, 0, sizeof(remap));
+            model.batch_count = 1;
+            model.batches[0].offset = 0u;
+            model.batches[0].vertex_offset = 0x58u;
+            model.batches[0].vertex_count = 0u;
+            model.batches[0].texture_key = 0x00020001u;
+            model.batches[0].shading_ramp_key = 0x33u;
+            write_le_float(texture_mesh + 20u, 0.0f); /* overwrite below as raw TEX0 words */
+            texture_mesh[20] = 0x01u;
+            texture_mesh[21] = 0x00u;
+            texture_mesh[22] = 0x00u;
+            texture_mesh[23] = 0x80u;
+            texture_mesh[24] = 0x02u;
+            texture_mesh[25] = 0x00u;
+            texture_mesh[26] = 0x00u;
+            texture_mesh[27] = 0x00u;
+            texture_mesh[36] = 0x03u;
+            texture_mesh[37] = 0x00u;
+            texture_mesh[38] = 0x00u;
+            texture_mesh[39] = 0x40u;
+            texture_mesh[40] = 0x33u;
+            texture_mesh[41] = 0x00u;
+            texture_mesh[42] = 0x00u;
+            texture_mesh[43] = 0x00u;
+            remap.picture_count = 1u;
+            remap.ramp_count = 1u;
+            remap.pictures[0].source_key = 0x00020001u;
+            remap.pictures[0].destination_key = 0x00070006u;
+            remap.ramps[0].source_key = 0x33u;
+            remap.ramps[0].destination_key = 0x44u;
+            CHECK(PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            picture_tex0 = (uint64_t)texture_mesh[20] | ((uint64_t)texture_mesh[21] << 8) |
+                           ((uint64_t)texture_mesh[22] << 16) | ((uint64_t)texture_mesh[23] << 24) |
+                           ((uint64_t)texture_mesh[24] << 32) | ((uint64_t)texture_mesh[25] << 40) |
+                           ((uint64_t)texture_mesh[26] << 48) | ((uint64_t)texture_mesh[27] << 56);
+            ramp_tex0 = (uint64_t)texture_mesh[36] | ((uint64_t)texture_mesh[37] << 8) |
+                        ((uint64_t)texture_mesh[38] << 16) | ((uint64_t)texture_mesh[39] << 24) |
+                        ((uint64_t)texture_mesh[40] << 32) | ((uint64_t)texture_mesh[41] << 40) |
+                        ((uint64_t)texture_mesh[42] << 48) | ((uint64_t)texture_mesh[43] << 56);
+            CHECK((picture_tex0 & 0x3fffu) == 6u);
+            CHECK(((picture_tex0 >> 37) & 0x3fffu) == 7u);
+            CHECK(((ramp_tex0 >> 37) & 0x3fffu) == 0x44u);
+            memcpy(texture_snapshot, texture_mesh, sizeof(texture_snapshot));
+            remap.ramp_count = 0u;
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
+            remap.ramp_count = 1u;
+            model.batches[0].offset = 0x7fu;
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
+        }
     }
 
     return 0;
