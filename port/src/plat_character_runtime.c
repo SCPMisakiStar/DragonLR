@@ -1,9 +1,9 @@
 /*
  * Per-side custom fighter identity bridge.
  *
- * This module deliberately does not alter BattleSide, stock character IDs, BtlRes slots,
- * or the game's File_Request path. It provides a validated binding that battle integration
- * can consume once the resource-format adapter is ready.
+ * This module keeps package identity separate from stock gameplay IDs and owns validated
+ * per-side bindings. The battle-loader adapter stages validated native package resources
+ * into the engine-owned BtlRes buffers; it does not change File_Request or stock ID tables.
  */
 #include <string.h>
 #include <stdint.h>
