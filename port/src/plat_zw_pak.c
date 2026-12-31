@@ -1911,9 +1911,10 @@ static int zw_effects_build_common_cameras(const unsigned char *common, size_t c
     if (spec->ultimate_loop_camera_from > 2u) return 0;
     if (!apply) return 1;
 
-    if (!PortPak_InspectMemory(common, common_size, &common_info) ||
-        common_info.entry_count <= 7u || common_info.entry_count > 16u ||
-        !zw_effects_get_pak_part(common, common_size, 7u,
+    if (!PortPak_InspectMemory(common, common_size, &common_info)) return 0;
+    /* The source skips camera reconstruction unless the base common pack has sub-part 7. */
+    if (common_info.entry_count <= 7u || common_info.entry_count > 16u) return 1;
+    if (!zw_effects_get_pak_part(common, common_size, 7u,
                                  &camera_pack, &camera_pack_size, NULL) ||
         camera_pack_size == 0u ||
         !PortPak_InspectMemory(camera_pack, camera_pack_size, &camera_info) ||
