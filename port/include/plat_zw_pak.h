@@ -31,6 +31,8 @@
 #define PORT_ZW_MODEL_VIF_END 0x70000000u
 #define PORT_ZW_MODEL_VERTEX_WORDS 12u
 #define PORT_ZW_MODEL_VERTEX_STRIDE 48u
+#define PORT_ZW_MODEL_SEAM_VERTEX_STRIDE 0x70u
+#define PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE 0x20u
 #define PORT_ZW_MODEL_MAX_DEPTH 64u
 #define PORT_ZW_MODEL_NODE_COUNT 162u
 #define PORT_ZW_MODEL_HEADER_MIN_SIZE 0x90u
@@ -91,11 +93,22 @@ typedef struct PortZwModelVertex {
     float reserved[2];
 } PortZwModelVertex;
 
+typedef struct PortZwSeamInfo {
+    uint32_t offset;
+    uint32_t vertex_offset;
+    uint32_t triangle_offset;
+    uint32_t vertex_count;
+    uint32_t triangle_count;
+    uint64_t base_tex0;
+    uint64_t shade_tex0;
+} PortZwSeamInfo;
+
 typedef struct PortZwModelInfo {
     uint32_t record_count;
     uint32_t records_offset;
     uint32_t batch_count;
     uint32_t vertex_count;
+    PortZwSeamInfo seams;
     PortZwModelBatch batches[PORT_ZW_MODEL_MAX_BATCHES];
     PortZwModelRecord records[PORT_ZW_MODEL_MAX_RECORDS];
 } PortZwModelInfo;
