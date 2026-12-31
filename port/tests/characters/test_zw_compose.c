@@ -46,6 +46,76 @@ static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, in
 
 
 
+
+static int test_rewrite_record_batches(void) {
+    unsigned char bytes[0x250] = {0};
+    PortZwModelInfo model;
+    uint8_t keep[1] = {1u};
+    void *rewritten = NULL;
+    size_t rewritten_size = 0u;
+    const unsigned char *out;
+    const uint32_t record_offset = 0x90u;
+    const uint32_t tag_offset = record_offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
+    const uint32_t batch_offset = tag_offset + 8u;
+    const uint32_t vertex_offset = batch_offset + 22u * 4u;
+    uint32_t v;
+    memset(&model, 0, sizeof(model));
+    model.record_count = 1u;
+    model.batch_count = 1u;
+    model.records[0].offset = record_offset;
+    model.records[0].size = 0x160u;
+    model.records[0].node = 48u;
+    model.records[0].enabled = 3u;
+    model.batches[0].record_index = 0u;
+    model.batches[0].offset = batch_offset;
+    model.batches[0].vertex_offset = vertex_offset;
+    model.batches[0].vertex_count = 3u;
+    write_le32(bytes + record_offset, 0x160u);
+    write_le32(bytes + tag_offset, 0x6000000fu);
+    write_le32(bytes + tag_offset + 4u, 0u);
+    write_le32(bytes + batch_offset, PORT_ZW_MODEL_VIF_BATCH);
+    write_le32(bytes + batch_offset + 13u * 4u, 3u);
+    for (v = 0; v < 3u; ++v) {
+        unsigned char *vertex = bytes + vertex_offset + (size_t)v * PORT_ZW_MODEL_VERTEX_STRIDE;
+        write_le_float(vertex, v == 0u ? -1.0f : v == 1u ? 1.0f : 0.0f);
+        write_le_float(vertex + 4u, v == 1u ? 2.0f : 0.0f);
+        write_le_float(vertex + 8u, 0.0f);
+    }
+    write_le32(bytes + batch_offset + 22u * 4u + 3u * PORT_ZW_MODEL_VERTEX_STRIDE,
+               0x17000000u);
+    write_le32(bytes + batch_offset + 59u * 4u, PORT_ZW_MODEL_VIF_END);
+    CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                              keep, 1u, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0x160u);
+    out = (const unsigned char *)rewritten;
+    CHECK(read_le32(out) == 0x160u);
+    CHECK(read_le32(out + 8u) == 3u);
+    CHECK(fabsf(read_le_float(out + 0x40u) - 0.0f) < 0.001f);
+    CHECK(fabsf(read_le_float(out + 0x44u) - 1.0f) < 0.001f);
+    CHECK(fabsf(read_le_float(out + 0x50u) - 1.0f) < 0.001f);
+    CHECK(fabsf(read_le_float(out + 0x54u) - 1.0f) < 0.001f);
+    CHECK(fabsf(read_le_float(out + 0x5cu) - 1.4142135f) < 0.001f);
+    free(rewritten);
+    rewritten = NULL;
+    keep[0] = 0u;
+    CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                              keep, 1u, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0xe0u);
+    out = (const unsigned char *)rewritten;
+    CHECK(read_le32(out) == 0xe0u);
+    CHECK(read_le32(out + 8u) == 0u);
+    CHECK((read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET) & 0xffffu) == 1u);
+    CHECK(read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET + 16u) == PORT_ZW_MODEL_VIF_END);
+    free(rewritten);
+    rewritten = NULL;
+    keep[0] = 1u;
+    write_le_float(bytes + vertex_offset, 1.0e30f);
+    CHECK(!PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                               keep, 1u, &rewritten, &rewritten_size));
+    CHECK(rewritten == NULL && rewritten_size == 0u);
+    return 0;
+}
+
 static int test_collect_face_points(void) {
     unsigned char bytes[0x200] = {0};
     PortZwModelInfo model;
@@ -171,6 +241,7 @@ static int test_overlay_batch_filter(void) {
 }
 
 int main(void) {
+    CHECK(test_rewrite_record_batches() == 0);
     CHECK(test_collect_face_points() == 0);
 
     CHECK(test_hair_texture_key_collection() == 0);
