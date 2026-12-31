@@ -639,7 +639,7 @@ int PortZwAnim_Inspect(const void *data, size_t size, PortZwAnimInfo *out) {
     PortZwAnimRange track_ranges[PORT_ZW_ANIM_TRACK_COUNT];
     PortZwAnimRange shape_ranges[255];
     uint32_t track_range_count = 0u, shape_range_count = 0u;
-    uint32_t event_count, length, event_end, i, begins = 0u, ends = 0u;
+    uint32_t event_count, length, event_end, i, begins = 0u, ends = 0u, prev_event_frame = 0u;
     PortZwAnimInfo info;
 
     if (out == NULL) return 0;
@@ -696,12 +696,10 @@ int PortZwAnim_Inspect(const void *data, size_t size, PortZwAnimInfo *out) {
         }
         if (count > 1u) {
             size_t times_offset = offset + 4u + (size_t)key_bytes;
+            previous_frame = 0u;
             for (j = 0; j < count; ++j) {
                 uint32_t frame = read_le16(bytes + times_offset + (size_t)j * 2u);
-                if (frame > length || (j != 0u && frame <= previous_frame)) {
-                    /* For full tracks, position frames and rotation times are separate arrays. */
-                    if (rotation_only || j == 0u) return 0;
-                }
+                if (frame > length || (j != 0u && frame <= previous_frame)) return 0;
                 previous_frame = frame;
             }
         }
@@ -709,14 +707,14 @@ int PortZwAnim_Inspect(const void *data, size_t size, PortZwAnimInfo *out) {
         if (count > info.max_track_keys) info.max_track_keys = (uint16_t)count;
     }
 
-    previous_frame = 0u;
+    prev_event_frame = 0u;
     for (i = 0; i < event_count; ++i) {
         const unsigned char *event = bytes + PORT_ZW_ANIM_HEADER_SIZE +
             (size_t)i * PORT_ZW_ANIM_EVENT_SIZE;
         uint64_t attr = read_le64(event);
         uint32_t frame = read_le16(event + 8u);
-        if (frame > length || (i != 0u && frame < previous_frame)) return 0;
-        previous_frame = frame;
+        if (frame > length || (i != 0u && frame < prev_event_frame)) return 0;
+        prev_event_frame = frame;
         if ((attr & 1u) != 0u) {
             uint32_t shape_offset = (uint32_t)read_le16(event + 0x0au) * 4u;
             uint32_t k;
@@ -772,7 +770,7 @@ int PortZwPak_ValidateAnimationPayloads(const void *data, size_t size,
         size_t raw_size;
         if (!PortPak_GetEntry(data, size, &pak, i, &entry)) return 0;
         if (entry.size == 0u) continue;
-        if (!bpe_decode_safe(entry.bytes, entry.size, scratch, scratch_size, &raw_size) ||
+        if (!bpe_decode_safe((const unsigned char *)data + entry.offset, entry.size, scratch, scratch_size, &raw_size) ||
             !PortZwAnim_Inspect(scratch, raw_size, &anim)) return 0;
         ++info.decoded_entries;
         info.total_tracks += anim.track_count;
