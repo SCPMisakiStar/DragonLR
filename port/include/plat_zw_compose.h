@@ -100,6 +100,11 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_bytes, size_t mesh_size,
                                         const PortZwSkeletonInfo *skeleton);
 
 
+
+/* Writes the texture ranges and face index produced by PortZwTexture_BuildPacked into a pmdl header. */
+int PortZwCompose_ApplyTextureHeader(void *model_bytes, size_t model_size,
+                                     const PortZwTextureRemap *remap);
+
 /* Atomically packs selected textures and applies the resulting TEX0 remap to a composed mesh buffer. */
 int PortZwCompose_PackTextures(void *mesh_bytes, size_t mesh_size,
                                const PortZwModelInfo *model,
