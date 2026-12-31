@@ -419,7 +419,7 @@ int main(void) {
 
     {
         unsigned char source_texture[0xd0u] = {0};
-        unsigned char mesh[0x80u] = {0};
+        unsigned char mesh[0x180u] = {0};
         unsigned char mesh_snapshot[sizeof(mesh)];
         PortZwTextureSource sources[1];
         PortZwTextureRemap remap;
@@ -461,14 +461,15 @@ int main(void) {
 
         memset(&model, 0, sizeof(model));
         model.batch_count = 1u;
-        model.batches[0].offset = 0u;
-        model.batches[0].vertex_offset = 0x58u;
+        model.batches[0].offset = 0xf8u;
+        model.batches[0].vertex_offset = 0x150u;
         model.batches[0].texture_key = 0x00020001u;
         model.batches[0].shading_ramp_key = 0x33u;
-        write_le32(mesh, PORT_ZW_MODEL_VIF_BATCH);
-        write_le32(mesh + 20u, 1u);
-        write_le32(mesh + 24u, 2u << 5);
-        write_le32(mesh + 40u, 0x33u << 5);
+        write_le32(mesh, 0x6c646d70u);
+        write_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
+        write_le32(mesh + 0xf8u + 20u, 1u);
+        write_le32(mesh + 0xf8u + 24u, 2u << 5);
+        write_le32(mesh + 0xf8u + 40u, 0x33u << 5);
 
         CHECK(PortZwCompose_PackTextures(mesh, sizeof(mesh), &model, sources, 1u,
                                           &remap, batch_origins,
@@ -478,9 +479,11 @@ int main(void) {
         CHECK(remap.ramps[0].destination_key == 0u);
         CHECK(PortZwTexture_Inspect(packed_texture, packed_texture_size, &packed_info));
         CHECK(packed_info.entry_count == 2u);
-        CHECK((read_le32(mesh + 20u) & 0x3fffu) == 0u);
-        CHECK(((read_le32(mesh + 24u) >> 5) & 0x3fffu) == 0u);
-        CHECK(((read_le32(mesh + 40u) >> 5) & 0x3fffu) == 0u);
+        CHECK((read_le32(mesh + 0xf8u + 20u) & 0x3fffu) == 0u);
+        CHECK(((read_le32(mesh + 0xf8u + 24u) >> 5) & 0x3fffu) == 0u);
+        CHECK(((read_le32(mesh + 0xf8u + 40u) >> 5) & 0x3fffu) == 0u);
+        CHECK(mesh[0x4cu] == 0u && mesh[0x4eu] == 0u);
+        CHECK(mesh[0x4fu] == 1u && mesh[0x50u] == 1u && mesh[0x51u] == 1u);
         free(packed_texture);
         packed_texture = NULL;
 
