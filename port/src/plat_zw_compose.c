@@ -1,6 +1,7 @@
 #include "plat_zw_compose.h"
 
 #include <math.h>
+#include <float.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1175,4 +1176,179 @@ int PortZwCompose_BuildMeshStream(
     *out_bytes = output;
     *out_size = total;
     return 1;
+}
+
+
+static int compose_find_plan_body_anchor(const PortZwComposeRecordPlan *plan,
+                                         uint32_t entry_index, uint32_t *anchor_plan_index) {
+    int16_t parent = plan->entries[entry_index].parent_plan_index;
+    uint32_t guard = 0u;
+    while (parent >= 0 && guard++ < plan->record_count) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[parent];
+        if (entry->header_origin == PORT_ZW_COMPOSE_BODY_ORIGIN && entry->node < 0x47u) {
+            *anchor_plan_index = (uint32_t)parent;
+            return 1;
+        }
+        parent = entry->parent_plan_index;
+    }
+    return 0;
+}
+
+static int compose_make_translation_fit(const PortZwModelInfo *body,
+                                        const PortZwModelInfo *donor,
+                                        const PortZwComposeRecordPlan *plan,
+                                        uint32_t entry_index, int donor_record_index,
+                                        PortZwBatchFit *fit) {
+    uint32_t anchor_plan_index, q;
+    int donor_anchor = donor_record_index;
+    int body_anchor;
+    const PortZwModelRecord *donor_record;
+
+    if (!compose_find_plan_body_anchor(plan, entry_index, &anchor_plan_index)) return 0;
+    if (donor_record_index < 0 || (uint32_t)donor_record_index >= donor->record_count) return 0;
+    donor_record = &donor->records[donor_record_index];
+    while (donor->records[donor_anchor].parent >= 0) {
+        int parent = donor->records[donor_anchor].parent;
+        if ((uint32_t)parent >= donor->record_count) return 0;
+        if (donor->records[parent].node < 0x47u) {
+            donor_anchor = parent;
+            break;
+        }
+        donor_anchor = parent;
+    }
+    if (donor->records[donor_anchor].node >= 0x47u) return 0;
+    body_anchor = find_record_by_node(body, plan->entries[anchor_plan_index].node);
+    if (body_anchor < 0) return 0;
+
+    memset(fit, 0, sizeof(*fit));
+    fit->length_scale_a = fit->length_scale_b = 1.0f;
+    fit->thickness_scale = 1.0f;
+    fit->axis_a[1] = fit->axis_b[1] = 1.0f;
+    for (q = 0; q < 3u; ++q) {
+        fit->delta_a[q] = body->records[body_anchor].pivot_a[q] -
+                          donor->records[donor_anchor].pivot_a[q];
+        fit->delta_b[q] = fit->delta_a[q];
+    }
+    return 1;
+}
+
+static int compose_rebuild_record_bounds(unsigned char *mesh_bytes, size_t mesh_size,
+                                         const PortZwModelInfo *model, uint32_t record_index) {
+    const PortZwModelRecord *record = &model->records[record_index];
+    float lo[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
+    float hi[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+    uint32_t i, q, found = 0u;
+    unsigned char *header;
+
+    if (record->offset > mesh_size || record->size > mesh_size - record->offset ||
+        record->size < 0x60u) return 0;
+    for (i = 0; i < model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &model->batches[i];
+        uint64_t bytes;
+        uint32_t v;
+        if (batch->record_index != record_index) continue;
+        bytes = (uint64_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
+        if (batch->vertex_offset > mesh_size || bytes > mesh_size - batch->vertex_offset) return 0;
+        for (v = 0; v < batch->vertex_count; ++v) {
+            const unsigned char *vertex = mesh_bytes + batch->vertex_offset +
+                                          (size_t)v * PORT_ZW_MODEL_VERTEX_STRIDE;
+            for (q = 0; q < 3u; ++q) {
+                float value = compose_read_le_float(vertex + q * 4u);
+                if (!isfinite(value)) return 0;
+                if (value < lo[q]) lo[q] = value;
+                if (value > hi[q]) hi[q] = value;
+            }
+            found++;
+        }
+    }
+    if (found == 0u) return 0;
+
+    header = mesh_bytes + record->offset;
+    {
+        float radius_sq = 0.0f;
+        for (q = 0; q < 3u; ++q) {
+            float center = (lo[q] + hi[q]) * 0.5f;
+            float extent = (hi[q] - lo[q]) * 0.5f;
+            compose_write_le_float(header + 0x40u + q * 4u, center);
+            compose_write_le_float(header + 0x50u + q * 4u, extent);
+            radius_sq += extent * extent;
+        }
+        compose_write_le_float(header + 0x4cu, 1.0f);
+        compose_write_le_float(header + 0x5cu, sqrtf(radius_sq));
+    }
+    return 1;
+}
+
+int PortZwCompose_TransformPlannedMesh(
+    void *mesh_data, size_t mesh_size, const PortZwModelInfo *output_model,
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan) {
+    unsigned char *bytes = (unsigned char *)mesh_data;
+    unsigned char *copy;
+    uint8_t transformed[PORT_ZW_MODEL_MAX_RECORDS] = {0};
+    const PortZwModelInfo *body;
+    PortZwSkeletonInfo skeleton;
+    uint32_t i, j;
+
+    if (bytes == NULL || output_model == NULL || sources == NULL || plan == NULL ||
+        plan->record_count == 0u || plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        output_model->record_count != plan->record_count ||
+        output_model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        mesh_size > UINT32_MAX) return 0;
+    body = sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model;
+    if (body == NULL || !PortZwCompose_ExtractSkeleton(body, &skeleton)) return 0;
+    copy = (unsigned char *)malloc(mesh_size);
+    if (copy == NULL) return 0;
+    memcpy(copy, bytes, mesh_size);
+
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        const PortZwModelInfo *donor;
+        PortZwBatchFit fit;
+        int donor_record, has_batch = 0;
+        const PortZwSkeletonInfo *fit_skeleton = NULL;
+
+        if ((entry->flags & PORT_ZW_PLAN_HAS_MESH) == 0u ||
+            entry->geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN) continue;
+        if (entry->geometry_origin < 0 ||
+            entry->geometry_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            entry->geometry_record_index == UINT16_MAX) goto fail;
+        donor = sources[entry->geometry_origin].model;
+        if (donor == NULL || entry->geometry_record_index >= donor->record_count ||
+            donor->records[entry->geometry_record_index].node != entry->source_node) goto fail;
+        donor_record = (int)entry->geometry_record_index;
+
+        if (entry->node < 0x47u && PortZwCompose_SlotForNode(entry->node) >= 0) {
+            if (entry->header_origin != PORT_ZW_COMPOSE_BODY_ORIGIN ||
+                entry->source_record_index >= body->record_count ||
+                body->records[entry->source_record_index].node != entry->node ||
+                !PortZwCompose_PrepareBatchFit(body, donor, entry->source_node,
+                                               entry->source_record_index, NULL, &fit)) goto fail;
+            fit_skeleton = &skeleton;
+        } else {
+            if (!compose_make_translation_fit(body, donor, plan, i, donor_record, &fit)) goto fail;
+        }
+
+        for (j = 0; j < output_model->batch_count; ++j) {
+            if (output_model->batches[j].record_index != i) continue;
+            has_batch = 1;
+            if (!PortZwCompose_TransformBatchInPlace(copy, mesh_size, output_model,
+                                                     j, &fit, fit_skeleton)) goto fail;
+        }
+        if (!has_batch) goto fail;
+        transformed[i] = 1u;
+    }
+
+    for (i = 0; i < plan->record_count; ++i) {
+        if (transformed[i] &&
+            !compose_rebuild_record_bounds(copy, mesh_size, output_model, i)) goto fail;
+    }
+    memcpy(bytes, copy, mesh_size);
+    free(copy);
+    return 1;
+
+fail:
+    free(copy);
+    return 0;
 }
