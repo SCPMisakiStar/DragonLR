@@ -1117,8 +1117,8 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     if (sources == NULL || remap == NULL || source_count == 0u ||
         source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
         remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
-        remap->ramp_count > 16u ||
-        remap->picture_count + remap->ramp_count == 0u ||
+        remap->ramp_count > 16u || remap->has_face > 1u ||
+        (remap->picture_count + remap->ramp_count == 0u && !remap->has_face) ||
         remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
 
     updated = *remap;
