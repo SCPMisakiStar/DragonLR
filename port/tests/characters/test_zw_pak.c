@@ -128,7 +128,7 @@ int main(void) {
     /* First node has one DMA packet containing a single VIF vertex batch. */
     put_le32(mesh + 0x90u, 0x100u);
     put_le32(mesh + 0x98u, 1u);
-    mesh[0x90u + 0x0au] = 1u;
+    mesh[0x90u + 0x0au] = 0x47u;
     put_le32(mesh + 0xf0u, 0x60000009u); /* DMA END, nine quadwords */
     put_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
     put_le32(mesh + 0xf8u + 5u * 4u, 0x00001234u);
@@ -148,6 +148,7 @@ int main(void) {
     put_le_float(mesh + 0xf8u + 32u * 4u, 0.0f);
     put_le32(mesh + 0xf8u + 35u * 4u, PORT_ZW_MODEL_VIF_END); /* native VIF chain terminator */
     put_le32(mesh + 0x190u, 0x40u);
+    mesh[0x190u + 0x0au] = 0x48u;
     mesh[0x190u + 4u] = 1u;
     mesh[0x190u + 0x0au] = 2u;
     put_le32(mesh + 0x1d0u, 0x40u);
@@ -188,10 +189,12 @@ int main(void) {
     put_le32(mesh + 0xf0u, 0x60000009u);
     CHECK(PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     {
-        PortPakEntryInfo model_part, texture_part;
+        PortPakEntryInfo model_part, texture_part, chain_part;
         unsigned char *pak_bytes = (unsigned char *)pak;
         CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_MESH_PART, &model_part));
         CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_TEXTURE_PART, &texture_part));
+        CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_CHAIN_PART, &chain_part));
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x4fu] = 3u;
         CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
         pak_bytes[model_part.offset + 0x4fu] = 2u;
@@ -202,6 +205,13 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
         pak_bytes[texture_part.offset + 0x4cu] = 0u;
         CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x9999u);
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x1234u);
+        pak_bytes[chain_part.offset] = 0x49u; /* a valid ID, but no corresponding mesh/hierarchy record */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[chain_part.offset] = 0x47u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
     }
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
     CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
