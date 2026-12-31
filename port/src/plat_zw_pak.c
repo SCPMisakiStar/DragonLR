@@ -22,12 +22,20 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
     const PortZwModelRecord *record = &info->records[record_index];
     size_t cursor = (size_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
     size_t end = (size_t)record->offset + record->size;
-    if (record->size <= 0x60u) return 1;
-    if (cursor > end || end > size) return 0;
+    int dma_end = 0, vif_end = 0;
+    size_t scan;
+    if (record->declared_vertex_count == 0u) return 1;
+    if (record->size <= 0x60u || cursor > end || end > size) return 0;
+    for (scan = cursor; scan + 4u <= end; scan += 4u) {
+        if (read_le32(bytes + scan) == PORT_ZW_MODEL_VIF_END) {
+            vif_end = 1;
+            break;
+        }
+    }
     while (cursor < end) {
         uint32_t tag, qwc, dma_id, words, p = 0;
         size_t payload_size;
-        if (end - cursor < 16u) return 1;
+        if (end - cursor < 16u) return 0;
         tag = read_le32(bytes + cursor);
         qwc = tag & 0xffffu;
         dma_id = tag >> 28;
@@ -59,9 +67,12 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             p += (uint32_t)needed;
         }
         cursor += 16u + payload_size;
-        if (dma_id == 6u) return 1;
+        if (dma_id == 6u) {
+            dma_end = 1;
+            break;
+        }
     }
-    return 1;
+    return dma_end && vif_end;
 }
 
 int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out) {
