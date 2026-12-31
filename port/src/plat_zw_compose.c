@@ -1793,7 +1793,8 @@ static int compose_build_mesh_stream_filtered(
         uint16_t source_index = use_geometry ? entry->geometry_record_index : entry->source_record_index;
         const PortZwComposeModelSource *source = &sources[source_origin];
         const PortZwModelRecord *record = &source->model->records[source_index];
-        size_t copy_size = use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE;
+        size_t copy_size = rewritten[i] != NULL ? rewritten_sizes[i] :
+                           (use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE);
         uint16_t next_depth = i + 1u < plan->record_count ? plan->entries[i + 1u].depth : 0u;
         uint16_t pop;
         unsigned char *dst = output + offset;
