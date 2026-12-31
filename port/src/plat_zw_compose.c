@@ -1263,9 +1263,9 @@ int PortZwCompose_BuildMeshStream(
         size_t copy_size;
 
         if (entry->depth > PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH ||
-            entry->header_origin < 0 || entry->header_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            entry->header_origin < 0 || entry->header_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
             entry->source_record_index == UINT16_MAX ||
-            source_origin < 0 || source_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            source_origin < 0 || source_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
             source_index == UINT16_MAX || entry->node >= PORT_ZW_MODEL_NODE_COUNT) return 0;
         header_source = &sources[entry->header_origin];
         if (header_source->bytes == NULL || header_source->model == NULL ||
@@ -1379,7 +1379,7 @@ int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
         entry = &plan->entries[batch->record_index];
         if ((entry->flags & PORT_ZW_PLAN_HAS_MESH) == 0u ||
             entry->geometry_origin < 0 ||
-            entry->geometry_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
+            entry->geometry_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT) return 0;
     }
     for (i = 0; i < output_model->batch_count; ++i) {
         batch_origins[i] = plan->entries[output_model->batches[i].record_index].geometry_origin;
@@ -1551,7 +1551,7 @@ int PortZwCompose_TransformPlannedMesh(
         if ((entry->flags & PORT_ZW_PLAN_HAS_MESH) == 0u ||
             entry->geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN) continue;
         if (entry->geometry_origin < 0 ||
-            entry->geometry_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            entry->geometry_origin >= (int)PORT_ZW_COMPOSE_ORIGIN_COUNT ||
             entry->geometry_record_index == UINT16_MAX) goto fail;
         donor = sources[entry->geometry_origin].model;
         if (donor == NULL || entry->geometry_record_index >= donor->record_count ||
