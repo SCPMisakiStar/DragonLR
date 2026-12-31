@@ -30,6 +30,10 @@
 #include "sys/file.h"
 #include "sys/heap.h"
 
+#ifdef PORT
+#include "plat_character_runtime.h"
+#endif
+
 extern void *memset(void *dst, s32 c, u32 n);
 extern void *memcpy(void *dst, const void *src, u32 n);
 extern f32 sqrtf(f32 x);
@@ -558,6 +562,11 @@ void BtlObj_Init(s32 prealloc) {
 
 /* Shuts the parts down and frees the work block. */
 void BtlObj_Term(void) {
+#ifdef PORT
+    /* Package identities are only valid for the battle whose resources were staged. */
+    PortCharacterRuntime_Clear(0);
+    PortCharacterRuntime_Clear(1);
+#endif
     BtlObj_TermDraw();
     BtlObj_TermNop();
     BtlRes_Term();
