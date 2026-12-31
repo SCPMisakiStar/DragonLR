@@ -158,6 +158,12 @@ typedef struct PortZwComposeModelSource {
 /* Emits a structurally valid pmdl record stream from a completed record plan.
    It copies native VIF chains unchanged, rebuilds parent/pop/terminal fields and drops
    body seam data because seams must be regenerated after geometry composition. */
+/* Derives the original head/hair filter modes from a completed record plan.
+   Output has one initialized filter per plan entry. */
+int PortZwCompose_BuildOverlayFilters(
+    const PortZwComposeRecordPlan *plan,
+    PortZwComposeOverlayFilter *filters, size_t capacity);
+
 int PortZwCompose_BuildMeshStreamFiltered(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan,
