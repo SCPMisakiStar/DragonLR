@@ -254,6 +254,30 @@ int main(void) {
             CHECK(PortZwModel_InspectMesh(mesh, mesh_size, &parsed));
             CHECK(parsed.record_count == 5u && parsed.records[3].node == 17u);
             free(mesh);
+
+            /* The four extended origins use the same sibling geometry path and independent source bank. */
+            {
+                PortZwComposeExtraLayer extras[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT] = {{0}};
+                donors[PORT_ZW_SLOT_CHEST].layer_selected = 0;
+                extras[0].model = &layer_model;
+                extras[0].selected = 1;
+                extras[0].slot = PORT_ZW_SLOT_CHEST;
+                extras[0].tail = 0;
+                CHECK(PortZwCompose_BuildRecordPlanEx(&body, donors, extras, &record_plan));
+                CHECK(record_plan.record_count == 5u);
+                CHECK(record_plan.entries[3].geometry_origin == PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE);
+                CHECK(record_plan.entries[3].node == 17u && record_plan.entries[3].parent_plan_index == 0);
+                sources[PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE].bytes = layer_bytes;
+                sources[PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE].size = sizeof(layer_bytes);
+                sources[PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE].model = &layer_model;
+                CHECK(PortZwCompose_BuildMeshStream(sources, &record_plan, &mesh, &mesh_size));
+                CHECK(mesh_size == 0x250u);
+                CHECK(read_le32((const unsigned char *)mesh + 0x190u + 0x0au) == 17u);
+                CHECK(PortZwModel_InspectMesh(mesh, mesh_size, &parsed));
+                CHECK(parsed.record_count == 5u && parsed.records[3].node == 17u);
+                free(mesh);
+                mesh = NULL;
+            }
         }
     }
 
