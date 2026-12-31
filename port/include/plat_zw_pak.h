@@ -379,11 +379,12 @@ typedef struct PortZwEffectsWarriorSpec {
     const void *technique_fx_paks[3];
     size_t technique_fx_sizes[3];
     uint16_t technique_fx_from[3];
-    /* Camera entries nested in common-effects part 5 -> sub-part 7. */
+    /* Camera entries nested in common-effects part 5 -> sub-part 7.
+       These donors are the selected technique motion donors, not technique_fx_paks. */
     const void *technique_camera_paks[3];
     size_t technique_camera_sizes[3];
     uint16_t technique_camera_from[3];
-    /* Optional Ultimate loop camera override; destination camera entry 2. */
+    /* Optional cam_ultimate_loop donor; destination camera entry 2. */
     const void *ultimate_loop_camera_pak;
     size_t ultimate_loop_camera_size;
     uint16_t ultimate_loop_camera_from;
