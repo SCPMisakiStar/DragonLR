@@ -399,7 +399,7 @@ int main(void) {
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x90u + 0x0au] = 0x47u;
         chain_table[0] = 0x47u;
-        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0xa1u; /* duplicate node IDs are invalid */
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x47u; /* duplicate node IDs are invalid */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x48u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
