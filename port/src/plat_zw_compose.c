@@ -1810,11 +1810,16 @@ static int compose_build_mesh_stream_filtered(
         if (filters != NULL && filters[i].mode != 0u) {
             const PortZwComposeModelSource *face_source = NULL;
             if (!use_geometry || !PortZwCompose_IsHeadNode(entry->node) ||
-                filters[i].mode > 2u ||
-                (filters[i].mode == 2u &&
-                 ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
-                  (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
-                   entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)))) goto fail;
+                filters[i].mode > 2u) goto fail;
+            if (filters[i].mode == 1u &&
+                (entry->geometry_origin == PORT_ZW_SLOT_HAIR ||
+                 entry->geometry_origin == PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR))
+                goto fail;
+            if (filters[i].mode == 2u &&
+                ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
+                 (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
+                  entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)))
+                goto fail;
             if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
             if (filters[i].mode == 2u) {
                 int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
