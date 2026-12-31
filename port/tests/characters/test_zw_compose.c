@@ -1,0 +1,77 @@
+#include "plat_zw_compose.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+
+static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, int16_t parent, uint16_t depth) {
+    model->records[index].node = node;
+    model->records[index].parent = parent;
+    model->records[index].depth = depth;
+}
+
+int main(void) {
+    static const struct {
+        uint16_t node;
+        int slot;
+    } slots[] = {
+        {46, PORT_ZW_SLOT_HEAD}, {47, PORT_ZW_SLOT_HEAD}, {48, PORT_ZW_SLOT_FACE},
+        {17, PORT_ZW_SLOT_CHEST}, {18, PORT_ZW_SLOT_CHEST}, {32, PORT_ZW_SLOT_CHEST},
+        {16, PORT_ZW_SLOT_WAIST}, {19, PORT_ZW_SLOT_UPPER_ARMS}, {33, PORT_ZW_SLOT_UPPER_ARMS},
+        {20, PORT_ZW_SLOT_FOREARMS}, {34, PORT_ZW_SLOT_FOREARMS},
+        {8, PORT_ZW_SLOT_HIPS}, {9, PORT_ZW_SLOT_HIPS}, {12, PORT_ZW_SLOT_HIPS}, {13, PORT_ZW_SLOT_HIPS},
+        {10, PORT_ZW_SLOT_SHINS}, {14, PORT_ZW_SLOT_SHINS}, {11, PORT_ZW_SLOT_FEET}, {15, PORT_ZW_SLOT_FEET},
+        {21, PORT_ZW_SLOT_HANDS}, {31, PORT_ZW_SLOT_HANDS}, {35, PORT_ZW_SLOT_HANDS}, {45, PORT_ZW_SLOT_HANDS},
+        {0, -1}, {7, -1}, {49, -1}, {161, -1}
+    };
+    PortZwModelInfo model;
+    uint32_t i;
+
+    for (i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
+        CHECK(PortZwCompose_SlotForNode(slots[i].node) == slots[i].slot);
+    }
+    CHECK(PortZwCompose_IsHeadNode(46));
+    CHECK(PortZwCompose_IsHeadNode(47));
+    CHECK(PortZwCompose_IsHeadNode(48));
+    CHECK(!PortZwCompose_IsHeadNode(49));
+
+    memset(&model, 0, sizeof(model));
+    model.record_count = 13;
+    set_record(&model, 0, 46, -1, 0);
+    set_record(&model, 1, 71, 0, 1);
+    set_record(&model, 2, 72, 1, 2);
+    set_record(&model, 3, 111, 0, 1);
+    set_record(&model, 4, 16, -1, 0);
+    set_record(&model, 5, 90, 4, 1);
+    set_record(&model, 6, 18, -1, 0);
+    set_record(&model, 7, 91, 6, 1);
+    set_record(&model, 8, 92, 7, 2);
+    set_record(&model, 9, 8, -1, 0);
+    set_record(&model, 10, 93, 9, 1);
+    set_record(&model, 11, 5, -1, 0);
+    set_record(&model, 12, 94, 11, 1);
+
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 2) == PORT_ZW_SLOT_HAIR);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 2) == -1);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 3) == PORT_ZW_SLOT_EXTRAS);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 3) == -1);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 5) == PORT_ZW_SLOT_EXTRAS);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 5) == PORT_ZW_SLOT_WAIST);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 8) == PORT_ZW_SLOT_EXTRAS);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 8) == PORT_ZW_SLOT_CHEST);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 10) == PORT_ZW_SLOT_EXTRAS);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 10) == PORT_ZW_SLOT_HIPS);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 12) == PORT_ZW_SLOT_EXTRAS);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 12) == PORT_ZW_SLOT_WAIST);
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 0) == -1);
+    CHECK(PortZwCompose_ChainPartForRecord(&model, 99) == -1);
+
+    model.records[2].parent = 99;
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 2) == -1);
+    model.records[2].parent = 1;
+    model.records[1].parent = 2; /* malformed cycle / non-parent-first link */
+    CHECK(PortZwCompose_ChainSlotForRecord(&model, 2) == -1);
+
+    return 0;
+}
