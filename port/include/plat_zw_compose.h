@@ -37,14 +37,15 @@ typedef struct PortZwSkeletonInfo {
     PortZwSkeletonSegment segments[11];
 } PortZwSkeletonInfo;
 
-#define PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE 12
-#define PORT_ZW_COMPOSE_BODY_ORIGIN 24
+#define PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE 12 /* twelve per-slot overlays follow the twelve primary donors */
+#define PORT_ZW_COMPOSE_BODY_ORIGIN 24 /* WP_BODY follows both 12-entry donor banks */
 #define PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE 25
 #define PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT 4u
 #define PORT_ZW_COMPOSE_SHADE_ORIGIN 29
 #define PORT_ZW_COMPOSE_ORIGIN_COUNT 30u
 #define PORT_ZW_COMPOSE_NO_ORIGIN (-1)
 
+/* A slot may supply a primary piece and a separate visual overlay model. */
 typedef struct PortZwComposeDonor {
     const PortZwModelInfo *model;
     int selected;
@@ -120,7 +121,8 @@ int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t
                                           int donor_slot, int layer_origin, int tail_layer,
                                           const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]);
 /* Selects body records and donor-owned chains, preserving depth-first parent indices.
-   Layers and vertex deformation are intentionally applied by later composition stages. */
+   Per-slot overlay records are added as sibling meshes after the complete body subtree.
+   Puff/lifting, hair filtering, extended layers, and paint/shading policy remain later stages. */
 int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out);
