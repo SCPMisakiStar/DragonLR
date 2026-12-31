@@ -223,3 +223,15 @@ Extended-layer chain subtrees are imported under the mapped body anchor. The exi
 A regression fixture covers extended origin 25, mapped chest overlay emission, hierarchy preservation, and reparsing. The full set of four layers, UI selection/configuration, and texture packing with real game assets remain unverified. Host tests have not been executed and no APK build was started.
 
 A follow-up commit, `ae44ab7`, applies the same ownership path to per-slot overlay chains. It imports only chains accepted by `PortZwCompose_ShouldIncludeDonorChain`, preserving the layer origin and body anchor; unrelated chain families are excluded. Regression fixtures now exercise both per-slot and extended-layer hair-chain subtrees, including parent links and source-origin ownership. These fixtures are committed but have not been executed.
+
+
+## 17. Hair texture classification and face-overlap filtering
+
+The composer now has two source-compatible analysis helpers:
+
+- `PortZwCompose_CollectHairTextureKeys` gathers texture keys used by hair-owned chain records, then removes any key also used by body/face skin records (body nodes below 46 and face node 48). This avoids classifying skin-painted accessories such as antennae as hair.
+- `PortZwCompose_FilterOverlayBatches` builds a per-batch keep mask. Mode 1 excludes hair-textured batches; mode 2 keeps only hair-textured batches. An optional face point cloud applies the original nearest-face distance rule: a batch is excluded when its mean nearest-vertex distance is below the supplied threshold (0.25 for the original head-overlay behavior).
+
+Both APIs validate ranges and finite coordinates; the keep-mask and collected-key outputs are committed only after successful validation. Regression fixtures cover skin-key subtraction, hair-only/non-hair selection, face overlap, and failure atomicity.
+
+Important integration boundary: these helpers currently calculate classification and selection masks; `PortZwCompose_BuildMeshStream` has not yet been changed to physically compact/rewrite DMA/VIF payloads using those masks. The next step is to apply the mask while rebuilding each record's DMA packets, then run the host test suite against real source models. No host tests or APK build have been run.
