@@ -96,6 +96,10 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         record->offset = offset; record->size = record_size; record->node = node;
         record->depth = (uint16_t)depth; record->pop = pop; record->terminal = terminal;
         record->declared_vertex_count = read_le32(bytes + offset + 8u);
+        /* Native BtlObjBound treats +0x08 as enabled and reads center/extent at +0x40/+0x50.
+           Empty hierarchy records may be 0x40 bytes, but an enabled mesh needs bounds and a VIF batch. */
+        if (record->declared_vertex_count > UINT16_MAX ||
+            (record_size < 0x60u && record->declared_vertex_count != 0u)) goto fail;
         {
             unsigned int axis;
             for (axis = 0; axis < 3u; ++axis) {
@@ -121,7 +125,11 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         next_depth = depth + 1 - (int)pop;
         if (next_depth < 0 || next_depth >= (int)PORT_ZW_MODEL_MAX_DEPTH) goto fail;
         stack[depth] = (int)count;
-        if (!inspect_record_batches(bytes, size, count, info)) goto fail;
+        {
+            uint32_t first_batch = info->batch_count;
+            if (!inspect_record_batches(bytes, size, count, info)) goto fail;
+            if (record->declared_vertex_count != 0u && info->batch_count == first_batch) goto fail;
+        }
         count++;
         if (terminal != 0u) { info->record_count = count; return 1; }
         depth = next_depth;
