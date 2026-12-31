@@ -185,6 +185,17 @@ int PortZwCompose_TransformPlannedMesh(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan);
 
+/* Selects whole VIF batches for a visual overlay. mode: 0=all, 1=exclude hair
+   textures, 2=hair textures only. Optional face_points is packed XYZ; batches whose
+   mean nearest-vertex distance is below face_threshold are excluded. keep_mask has
+   one byte per model batch and is written only after all inputs validate. */
+int PortZwCompose_FilterOverlayBatches(
+    const void *model_bytes, size_t model_size, const PortZwModelInfo *model,
+    uint32_t record_index, int mode,
+    const uint32_t *hair_texture_keys, size_t hair_texture_count,
+    const float *face_points, size_t face_point_count, float face_threshold,
+    uint8_t *keep_mask, size_t keep_capacity);
+
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 /* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
