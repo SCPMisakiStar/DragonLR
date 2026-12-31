@@ -604,13 +604,22 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
         const PortZwModelBatch *batch = &model->batches[i];
         uint32_t picture_key, ramp_key, mapped;
         size_t offset = batch->offset;
-        if (offset > mesh_size || mesh_size - offset < 44u ||
-            batch->vertex_offset < offset + 88u) return 0;
+        if (offset > mesh_size || mesh_size - offset < 88u ||
+            batch->vertex_offset != offset + 88u ||
+            compose_read_le32(bytes + offset) != PORT_ZW_MODEL_VIF_BATCH) return 0;
         if (batch->vertex_offset > mesh_size ||
             (size_t)batch->vertex_count >
                 (mesh_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
-        picture_key = batch->texture_key;
-        ramp_key = batch->shading_ramp_key;
+        {
+            uint64_t picture_tex0 = (uint64_t)compose_read_le32(bytes + offset + 20u) |
+                                    ((uint64_t)compose_read_le32(bytes + offset + 24u) << 32);
+            uint64_t ramp_tex0 = (uint64_t)compose_read_le32(bytes + offset + 36u) |
+                                 ((uint64_t)compose_read_le32(bytes + offset + 40u) << 32);
+            picture_key = (uint32_t)(picture_tex0 & 0x3fffu) |
+                          ((uint32_t)((picture_tex0 >> 37) & 0x3fffu) << 16);
+            ramp_key = (uint32_t)((ramp_tex0 >> 37) & 0x3fffu);
+            if (picture_key != batch->texture_key || ramp_key != batch->shading_ramp_key) return 0;
+        }
         if (picture_key != 0u &&
             !compose_find_texture_remap(remap->pictures, remap->picture_count, picture_key, &mapped)) return 0;
         if (ramp_key != 0u &&
