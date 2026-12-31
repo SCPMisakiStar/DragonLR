@@ -2848,6 +2848,8 @@ void McFlow_Init(s32 mode) {
     McFlowReplay *rep;
     s32 i, j;
 
+    (void)mode;
+
     gMcFlow = Heap_Alloc(0x39F90, 0x20, 0, 2);
     memset(gMcFlow, 0, 0x39F90);
     gMcFlow->pack = File_LoadSync(gProgress->fileBase + 0x1D, NULL, 0);
