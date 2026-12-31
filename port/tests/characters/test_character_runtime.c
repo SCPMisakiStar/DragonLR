@@ -8,24 +8,24 @@
 #include "plat_characters.h"
 #include "plat_zw_pak.h"
 
-/* This test exercises the runtime adapter's failure-atomicity contract. The native
-   PAK validators are linked as fail-closed stubs here; their parser suites are tested
-   separately by the Z Warriors/PAK test targets. */
+/* This test exercises the runtime adapter's copy/rollback contract. The native PAK
+   validators are controlled fail-closed stubs here; parser suites are tested separately. */
+static int sAcceptNativeResources;
 int PortZwPak_ValidateNativeModel(const void *bytes, size_t size,
                                   PortZwModelInfo *model, PortZwTextureInfo *textures,
                                   PortZwChainInfo *chains) {
     (void)bytes; (void)size; (void)model; (void)textures; (void)chains;
-    return 0;
+    return sAcceptNativeResources;
 }
 int PortZwPak_ValidateAnimationPayloads(const void *bytes, size_t size,
                                         void *scratch, size_t scratch_size,
                                         PortZwAnimPakInfo *out) {
     (void)bytes; (void)size; (void)scratch; (void)scratch_size; (void)out;
-    return 0;
+    return sAcceptNativeResources;
 }
 int PortZwPak_InspectEffectsFile(const void *bytes, size_t size, PortPakInfo *out) {
     (void)bytes; (void)size; (void)out;
-    return 0;
+    return sAcceptNativeResources;
 }
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
@@ -181,6 +181,20 @@ int main(void) {
     battle_buffers.effects = battle_model;
     CHECK(!PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
                                                       battle_scratch, sizeof(battle_scratch)));
+
+    /* Once all three validators accept, the complete sector-rounded resources publish together. */
+    battle_buffers.effects = battle_effects;
+    sAcceptNativeResources = 1;
+    CHECK(PortCharacterRuntime_StageBattleResources(0, &battle_buffers,
+                                                     battle_scratch, sizeof(battle_scratch)));
+    CHECK(battle_buffers.model_size == strlen("model-bytes"));
+    CHECK(battle_buffers.animation_size == strlen("animation-a"));
+    CHECK(battle_buffers.effects_size == strlen("animation-b"));
+    CHECK(memcmp(battle_model, "model-bytes", strlen("model-bytes")) == 0);
+    CHECK(memcmp(battle_animation, "animation-a", strlen("animation-a")) == 0);
+    CHECK(memcmp(battle_effects, "animation-b", strlen("animation-b")) == 0);
+    CHECK(battle_model[2047] == 0 && battle_animation[2047] == 0 && battle_effects[2047] == 0);
+    sAcceptNativeResources = 0;
     CHECK(!PortCharacterRuntime_LoadAsset(2, "effects/test.bin", &asset));
     CHECK(asset.bytes == NULL);
     CHECK(!PortCharacterRuntime_LoadAsset(0, "../outside.bin", &asset));
