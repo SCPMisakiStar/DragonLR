@@ -114,6 +114,9 @@ int main(void) {
     unsigned char companion[0x1000];
     unsigned char move_companion[0x1000];
     unsigned char skill_companion[0x1000];
+    unsigned char base_effects[0x1000];
+    unsigned char skill_effects[0x1000];
+    unsigned char tech_effects[0x1000];
     unsigned char anim_raw[0x200];
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
@@ -139,8 +142,12 @@ int main(void) {
     size_t composed_anim_size = 0u;
     PortZwAnimDonorRange anim_range;
     PortZwAnimWarriorSpec warrior_anim_spec;
+    PortZwEffectsWarriorSpec effects_spec;
     PortPakInfo composed_anim_info;
     PortPakEntryInfo source_anim_entry, output_anim_entry;
+    size_t base_effects_size, skill_effects_size, tech_effects_size;
+    void *composed_effects = NULL;
+    size_t composed_effects_size = 0u;
 
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT);
     CHECK(companion_size != 0u);
@@ -154,6 +161,48 @@ int main(void) {
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MIN_PART_COUNT - 1u);
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
+
+    /* Compose two Blast 1 effects and one technique effect into the base effects PAK. */
+    base_effects_size = make_empty_pak(base_effects, sizeof(base_effects), 6u);
+    skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
+                                               1u, tiny, sizeof(tiny));
+    tech_effects_size = make_pak_with_entry_at(tech_effects, sizeof(tech_effects), 5u,
+                                              3u, anim_raw, 8u);
+    CHECK(base_effects_size != 0u && skill_effects_size != 0u && tech_effects_size != 0u);
+    memset(&effects_spec, 0, sizeof(effects_spec));
+    effects_spec.skill_fx_paks[0] = skill_effects;
+    effects_spec.skill_fx_sizes[0] = skill_effects_size;
+    effects_spec.skill_fx_from[0] = 1u;
+    effects_spec.technique_fx_paks[1] = tech_effects;
+    effects_spec.technique_fx_sizes[1] = tech_effects_size;
+    effects_spec.technique_fx_from[1] = 1u;
+    CHECK(PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
+                                        &composed_effects, &composed_effects_size,
+                                        &companion_info));
+    CHECK(composed_effects != NULL && composed_effects_size != 0u);
+    CHECK(PortPak_InspectMemory(skill_effects, skill_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(skill_effects, skill_effects_size, &composed_anim_info,
+                           1u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           0u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(skill_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    CHECK(PortPak_InspectMemory(tech_effects, tech_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(tech_effects, tech_effects_size, &composed_anim_info,
+                           3u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
+                           3u, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(tech_effects + source_anim_entry.offset,
+                 (const unsigned char *)composed_effects + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
+    free(composed_effects);
+    composed_effects = NULL;
+    composed_effects_size = 0u;
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MAX_PART_COUNT + 1u);
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
