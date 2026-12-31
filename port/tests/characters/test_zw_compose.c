@@ -207,6 +207,19 @@ static int test_rewrite_record_multiple_dma_packets(void) {
     CHECK(read_le32((const unsigned char *)rewritten + 0x88u) == PORT_ZW_MODEL_VIF_END);
     CHECK(read_le32((const unsigned char *)rewritten + 8u) == 0u);
     free(rewritten);
+    rewritten = NULL;
+
+    /* A malformed later DMA packet must reject the complete rewrite. */
+    {
+        unsigned char snapshot[sizeof(bytes)];
+        memcpy(snapshot, bytes, sizeof(snapshot));
+        write_le32(bytes + second_tag, 0x6000ffffu);
+        CHECK(!PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                                   keep, 2u, &rewritten, &rewritten_size));
+        CHECK(rewritten == NULL && rewritten_size == 0u);
+        write_le32(bytes + second_tag, 0x60000009u);
+        CHECK(memcmp(bytes, snapshot, sizeof(snapshot)) == 0);
+    }
     return 0;
 }
 
