@@ -1,10 +1,19 @@
 #include "plat_zw_compose.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
+
+
+static void write_le32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
 
 static void write_le_float(unsigned char *p, float value) {
     uint32_t bits;
@@ -401,6 +410,82 @@ int main(void) {
             CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
         }
+    }
+
+    {
+        unsigned char source_texture[0xd0u] = {0};
+        unsigned char mesh[0x80u] = {0};
+        unsigned char mesh_snapshot[sizeof(mesh)];
+        PortZwTextureSource sources[1];
+        PortZwTextureRemap remap;
+        PortZwModelInfo model;
+        PortZwTextureInfo packed_info;
+        int16_t batch_origins[1] = {0};
+        void *packed_texture = NULL;
+        size_t packed_texture_size = 0u;
+
+        write_le32(source_texture + 0x00u, 2u);
+        write_le32(source_texture + 0x04u, 8u);
+        write_le32(source_texture + 0x20u, 0x28u);
+        write_le32(source_texture + 0x24u, 0x2cu);
+        write_le32(source_texture + 0x28u, 0x10u);
+        write_le32(source_texture + 0x2cu, 0x10u);
+        write_le32(source_texture + 0x30u, 0x10u);
+        write_le32(source_texture + 0x34u, 0x08u);
+        write_le32(source_texture + 0x40u, 0x01u);
+        write_le32(source_texture + 0x44u, 0x02u);
+        write_le32(source_texture + 0x60u, 0x30u);
+        write_le32(source_texture + 0x68u, 0x10u);
+        write_le32(source_texture + 0x70u, 0x04u);
+        write_le32(source_texture + 0x80u, 0x33u);
+        memset(source_texture + 0xa0u, 0x11, 0x10u);
+        memset(source_texture + 0xb0u, 0x22, 0x10u);
+        memset(source_texture + 0xc0u, 0x33, 0x10u);
+        sources[0].bytes = source_texture;
+        sources[0].size = sizeof(source_texture);
+        sources[0].picture_count = 1u;
+        sources[0].ramp_count = 1u;
+
+        memset(&remap, 0, sizeof(remap));
+        remap.picture_count = 1u;
+        remap.pictures[0].source_origin = 0;
+        remap.pictures[0].source_key = 0x00020001u;
+        remap.ramp_count = 1u;
+        remap.ramps[0].source_origin = 0;
+        remap.ramps[0].source_key = 0x33u;
+
+        memset(&model, 0, sizeof(model));
+        model.batch_count = 1u;
+        model.batches[0].offset = 0u;
+        model.batches[0].vertex_offset = 0x58u;
+        model.batches[0].texture_key = 0x00020001u;
+        model.batches[0].shading_ramp_key = 0x33u;
+        write_le32(mesh, PORT_ZW_MODEL_VIF_BATCH);
+        write_le32(mesh + 20u, 1u);
+        write_le32(mesh + 24u, 2u << 5);
+        write_le32(mesh + 40u, 0x33u << 5);
+
+        CHECK(PortZwCompose_PackTextures(mesh, sizeof(mesh), &model, sources, 1u,
+                                          &remap, batch_origins,
+                                          &packed_texture, &packed_texture_size));
+        CHECK(packed_texture != NULL && packed_texture_size > 0u);
+        CHECK(remap.pictures[0].destination_key == 0u);
+        CHECK(remap.ramps[0].destination_key == 0u);
+        CHECK(PortZwTexture_Inspect(packed_texture, packed_texture_size, &packed_info));
+        CHECK(packed_info.entry_count == 2u);
+        CHECK(((uint64_t)read_le_float(mesh + 20u) == 0u));
+        CHECK((mesh[20] & 0x3fu) == 0u && (mesh[24] & 0xe0u) == 0u);
+        CHECK((mesh[40] & 0xe0u) == 0u);
+
+        memcpy(mesh_snapshot, mesh, sizeof(mesh));
+        batch_origins[0] = 1;
+        CHECK(!PortZwCompose_PackTextures(mesh, sizeof(mesh), &model, sources, 1u,
+                                          &remap, batch_origins,
+                                          &packed_texture, &packed_texture_size));
+        CHECK(packed_texture == NULL && packed_texture_size == 0u);
+        CHECK(memcmp(mesh_snapshot, mesh, sizeof(mesh)) == 0);
+        CHECK(remap.pictures[0].destination_key == 0u && remap.ramps[0].destination_key == 0u);
+        free(packed_texture);
     }
 
     return 0;
