@@ -543,3 +543,19 @@ A second pass over the complete `BtlObj_BindTables` body mapped the model-file l
 The model composer currently requires exactly 252 PAK entries (indices 0–251). The high-language lip lookup arithmetic reaches index 0xFC (252) if interpreted as a zero-based PAK entry index. The `BObjFile_GetEntry` routine itself is external to the decompiled C body; its symbol note only says it returns an entry pointer or NULL for an empty entry. Therefore I am **not** changing the model part count based on arithmetic alone. Before altering the 252-part invariant, the exact index convention and real stock PAK table length must be checked against the original binary/known-good resource. The progress-dependent lookup also needs its runtime range bounded against the actual PAK.
 
 This is now an explicit compatibility check to resolve, not an assumed-safe condition. The 252-part model builder remains unchanged until the original file-table semantics are confirmed.
+
+
+
+## Fusion update — lip-table ownership and model PAK boundary re-evaluation
+
+The native binder audit found an additional detail that changes how the earlier 252-entry concern should be interpreted:
+
+- `BtlObj_BindTables` initially assigns the 100 `mdl->lip[]` pointers from the character model resource, using indices beginning at `0x35` or `0x99`.
+- The same source file also defines `BtlObj_BindCommonTables`. That routine fills all 100 `mdl->lip[]` pointers from the shared common resource (`gCommonRes->file3`), using a language-dependent offset into that common file's offset table.
+- `BtlObj_CopyLipTables` can copy all 100 pointers from another object.
+
+Therefore, the high-language model-file lip lookup reaching arithmetic index `0xFC` is **not yet proof** that the model PAK must contain 253 entries. The common-table routine may replace the model lip pointers, but the exact call order and whether every fighter takes that path must be established before treating those model-file lip lookups as dead or harmless. The function body is present; its caller/order has not yet been located in the available C sources.
+
+The 252-part model PAK invariant remains unchanged. Next checks are to trace the model-creation path that invokes `BtlObj_BindTables`, determine when `BtlObj_BindCommonTables` runs relative to it, and verify whether the common lip table is guaranteed to be available for both language modes. The progress-dependent model lookup at `gProgress->unk00 + 0x2D` remains a separate range requirement.
+
+This pass was source inspection/documentation only. No code behavior was changed, no tests were run, and no Android build or APK compilation was started.
