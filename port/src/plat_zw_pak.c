@@ -85,7 +85,7 @@ static int inspect_seam_section(const unsigned char *bytes, size_t size,
     uint64_t vtx_bytes, tri_bytes, vtx_end, tri_end;
     uint32_t i, axis;
     if (seam_ofs == 0u) return 1;
-    if ((seam_ofs & 0x0fu) != 0u || seam_ofs < info->records_offset ||
+    if (seam_ofs > INT32_MAX || (seam_ofs & 0x0fu) != 0u || seam_ofs < info->records_offset ||
         seam_ofs > size || size - seam_ofs < 0x10u) return 0;
     for (i = 0; i < info->record_count; ++i) {
         uint32_t end = info->records[i].offset + info->records[i].size;
@@ -562,6 +562,14 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
             !PortZwTexture_FindPicture(textures, batch->texture_key, &resolved)) return 0;
         if (batch->shading_ramp_key != 0u &&
             !PortZwTexture_FindRamp(textures, batch->shading_ramp_key, &resolved)) return 0;
+    }
+    if (model->seams.offset != 0u) {
+        uint32_t resolved;
+        uint32_t base_key = (uint32_t)(model->seams.base_tex0 & 0x3fffu) |
+            ((uint32_t)((model->seams.base_tex0 >> 37) & 0x3fffu) << 16);
+        uint32_t shade_key = (uint32_t)((model->seams.shade_tex0 >> 37) & 0x3fffu);
+        if (base_key != 0u && !PortZwTexture_FindPicture(textures, base_key, &resolved)) return 0;
+        if (shade_key != 0u && !PortZwTexture_FindRamp(textures, shade_key, &resolved)) return 0;
     }
     for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
         if (chains->node_a[i] != 0xffu && chains->node_a[i] >= 0x47u &&
