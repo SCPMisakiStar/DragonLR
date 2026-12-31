@@ -184,21 +184,34 @@ int main(void) {
 
     {
         PortZwModelInfo strip_info;
+        PortZwModelVertex strip_vertices[5];
         uint32_t strip_indices[9];
         size_t strip_count = 0;
         memset(&strip_info, 0, sizeof(strip_info));
+        memset(strip_vertices, 0, sizeof(strip_vertices));
         strip_info.batch_count = 1u;
         strip_info.batches[0].vertex_count = 5u;
-        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 9u, &strip_count));
+        strip_vertices[0].position[0] = 0.0f;
+        strip_vertices[1].position[0] = 1.0f;
+        strip_vertices[2].position[0] = 2.0f;
+        strip_vertices[3].position[0] = 3.0f;
+        strip_vertices[4].position[0] = 4.0f;
+        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_vertices, 5u,
+                                               strip_indices, 9u, &strip_count));
         CHECK(strip_count == 9u);
         CHECK(strip_indices[0] == 0u && strip_indices[1] == 1u && strip_indices[2] == 2u);
         CHECK(strip_indices[3] == 2u && strip_indices[4] == 1u && strip_indices[5] == 3u);
         CHECK(strip_indices[6] == 2u && strip_indices[7] == 3u && strip_indices[8] == 4u);
-        CHECK(!PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 8u, &strip_count));
+        CHECK(!PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_vertices, 5u,
+                                                strip_indices, 8u, &strip_count));
         CHECK(strip_count == 0u);
-        strip_info.batches[0].vertex_count = 4u;
-        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 6u, &strip_count));
-        CHECK(strip_count == 6u);
+        strip_vertices[2].position[0] = 1.0f; /* duplicate position: degenerate strip triangles */
+        strip_vertices[3].position[0] = 1.0f;
+        strip_vertices[3].position[1] = 1.0f;
+        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_vertices, 5u,
+                                               strip_indices, 9u, &strip_count));
+        CHECK(strip_count == 3u);
+        CHECK(strip_indices[0] == 2u && strip_indices[1] == 3u && strip_indices[2] == 4u);
     }
 
     for (i = 1; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
