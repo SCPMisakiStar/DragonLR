@@ -350,8 +350,8 @@ int main(void) {
             texture_mesh[37] = 0x00u;
             texture_mesh[38] = 0x00u;
             texture_mesh[39] = 0x40u;
-            texture_mesh[40] = 0x33u;
-            texture_mesh[41] = 0x00u;
+            texture_mesh[40] = 0x60u;
+            texture_mesh[41] = 0x06u;
             texture_mesh[42] = 0x00u;
             texture_mesh[43] = 0x00u;
             remap.picture_count = 1u;
