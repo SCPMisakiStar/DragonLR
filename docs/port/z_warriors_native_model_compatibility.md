@@ -139,7 +139,8 @@ Also, the native model header's bit 31 at +0x0C is `ObjMdlFile.bound`. `BtlObjMd
 
 Fusion now has a standalone `plat_zw_compose` module with the source-compatible 12-slot node map and the two hierarchy-based chain classifiers:
 - `PortZwCompose_SlotForNode` maps the body skeleton IDs to hair/head/face/chest/waist/arms/hands/hips/shins/feet/accessories.
+- `PortZwCompose_ExtractSkeleton` extracts the same 11 joint-to-joint segments used by the original fitting algorithm, directly from the parsed pivot-A coordinates.
 - `PortZwCompose_ChainSlotForRecord` follows parent links to the chain root and its body anchor, classifying head-attached chains as hair except special root 111 (halo), which remains an accessory.
 - `PortZwCompose_ChainPartForRecord` determines whether a chain belongs to a replaceable body part (for example, waist tails or chest capes), or should remain an independent hair/accessory chain.
 
-The module validates parent-first indices while walking the hierarchy and does not mutate model data. Regression cases cover the node map, nested chains, special node 111, body-part attachment, and malformed parent links. This is the first reusable composition layer; it does not yet copy geometry, merge textures, or build the final model PAK. The focused host test runner is `sh port/tests/characters/run_zw_tests.sh`; it has been added but not executed in this environment.
+The module validates parent-first indices while walking the hierarchy and does not mutate model data. Regression cases cover the node map, nested chains, special node 111, body-part attachment, malformed parent links, and extraction of all 11 fitting segments (including missing-segment behavior). This is the first reusable composition layer; it does not yet copy geometry, merge textures, or build the final model PAK. The focused host test runner is `sh port/tests/characters/run_zw_tests.sh`; it has been added but not executed in this environment.
