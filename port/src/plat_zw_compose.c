@@ -803,10 +803,12 @@ int PortZwCompose_ApplyTextureHeader(void *model_data, size_t model_size,
         remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
         remap->ramp_count > 16u ||
         remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
-        remap->has_face > 1u) return 0;
+        remap->has_face > 1u || remap->has_fade > 1u) return 0;
     if (remap->has_face && remap->face_output_index >= remap->picture_count) return 0;
+    if (remap->has_fade && remap->fade_output_index >= remap->picture_count) return 0;
 
     bytes[0x4cu] = (unsigned char)(remap->has_face ? remap->face_output_index : 0u);
+    bytes[0x4du] = (unsigned char)(remap->has_fade ? remap->fade_output_index : 0u);
     bytes[0x4eu] = 0u;
     bytes[0x4fu] = (unsigned char)remap->picture_count;
     bytes[0x50u] = (unsigned char)remap->picture_count;
