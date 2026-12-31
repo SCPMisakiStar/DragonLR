@@ -644,7 +644,14 @@ int main(void) {
 
         body_chain[0] = 0x47u; /* replaced body-owned hair strand */
         body_chain[1] = 0x48u; /* retained body-owned accessory */
+        body_chain[0x2f0u] = 0x4au; /* replaced body-owned B-family chain */
         donor_chain[0] = 0x49u;
+        donor_chain[0x2f0u] = 0x51u;
+        donor_chain[0x2f8u] = 0x61u;
+        put_le_float(donor_chain + 0x300u, 2.5f);
+        put_le_float(donor_chain + 0x320u, 3.5f);
+        donor_chain[0x340u] = 0x62u;
+        donor_chain[0x348u] = 0x63u;
         put_le_float(donor_chain + 0x10u, 1.25f);
         donor_chain[0x0d0u] = 0x5au;
         chain_sources[0].bytes = body_chain;
@@ -659,23 +666,32 @@ int main(void) {
         bindings[1].source_origin = 1;
         bindings[1].source_node = 0x49u;
         bindings[1].reserved = 0u;
+        bindings[2].output_node = 0x52u;
+        bindings[2].source_origin = 1;
+        bindings[2].source_node = 0x51u;
+        bindings[2].reserved = 0u;
         CHECK(PortZwChain_BuildComposed(body_chain, sizeof(body_chain),
                                         chain_sources, 2u, 0u,
-                                        bindings, 2u,
+                                        bindings, 3u,
                                         &merged_chain, &merged_chain_size));
         CHECK(merged_chain_size == sizeof(body_chain));
         CHECK(PortZwChain_Inspect(merged_chain, merged_chain_size, &merged_info));
         CHECK(merged_info.node_a[0] == 0x50u && merged_info.node_a[1] == 0x48u);
-        CHECK(merged_info.active_a == 2u);
+        CHECK(merged_info.active_a == 2u && merged_info.active_b == 1u);
+        CHECK(merged_info.node_b[0] == 0x52u);
         CHECK(memcmp((unsigned char *)merged_chain + 0x10u, donor_chain + 0x10u, 4u) == 0);
         CHECK(((unsigned char *)merged_chain)[0x14u] == 0u);
         CHECK(((unsigned char *)merged_chain)[0x0d0u] == 0x5au);
+        CHECK(((unsigned char *)merged_chain)[0x2f8u] == 0x61u);
+        CHECK(memcmp((unsigned char *)merged_chain + 0x300u, donor_chain + 0x300u, 4u) == 0);
+        CHECK(((unsigned char *)merged_chain)[0x340u] == 0x62u);
+        CHECK(((unsigned char *)merged_chain)[0x348u] == 0x63u);
         free(merged_chain);
         merged_chain = NULL;
         bindings[1].output_node = bindings[0].output_node;
         CHECK(!PortZwChain_BuildComposed(body_chain, sizeof(body_chain),
                                          chain_sources, 2u, 0u,
-                                         bindings, 2u,
+                                         bindings, 3u,
                                          &merged_chain, &merged_chain_size));
         CHECK(merged_chain == NULL && merged_chain_size == 0u);
     }
