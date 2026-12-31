@@ -118,6 +118,7 @@ int main(void) {
     void *composed_anim = NULL;
     size_t composed_anim_size = 0u;
     PortZwAnimDonorRange anim_range;
+    PortZwAnimWarriorSpec warrior_anim_spec;
     PortPakInfo composed_anim_info;
     PortPakEntryInfo source_anim_entry, output_anim_entry;
 
@@ -192,6 +193,29 @@ int main(void) {
     CHECK(!PortZwAnim_BuildComposedPak(companion, companion_size,
                                        &anim_range, 1u, anim_scratch, sizeof(anim_scratch),
                                        &composed_anim, &composed_anim_size, &anim_pak_info));
+    CHECK(composed_anim == NULL && composed_anim_size == 0u);
+
+    /* The WarriorSpec adapter applies explicit skill/stance overrides after its
+       nine optional category banks, retaining the generic source->destination map. */
+    memset(&warrior_anim_spec, 0, sizeof(warrior_anim_spec));
+    anim_range.pak_bytes = companion;
+    anim_range.pak_size = companion_size;
+    anim_range.source_first_part = 0u;
+    anim_range.destination_first_part = 1u;
+    anim_range.part_count = 1u;
+    warrior_anim_spec.overrides = &anim_range;
+    warrior_anim_spec.override_count = 1u;
+    CHECK(PortZwAnim_BuildWarriorPak(companion, companion_size, &warrior_anim_spec,
+                                     anim_scratch, sizeof(anim_scratch),
+                                     &composed_anim, &composed_anim_size, &anim_pak_info));
+    CHECK(composed_anim != NULL && composed_anim_size != 0u);
+    free(composed_anim);
+    composed_anim = NULL;
+    composed_anim_size = 0u;
+    warrior_anim_spec.override_count = PORT_ZW_ANIM_MAX_WARRIOR_RANGES + 1u;
+    CHECK(!PortZwAnim_BuildWarriorPak(companion, companion_size, &warrior_anim_spec,
+                                      anim_scratch, sizeof(anim_scratch),
+                                      &composed_anim, &composed_anim_size, &anim_pak_info));
     CHECK(composed_anim == NULL && composed_anim_size == 0u);
 
     put_le16(anim_raw + 6u, 0xffffu); /* track pointer outside the decoded animation */
