@@ -320,3 +320,50 @@ The fixed buffer capacities were cross-checked against `BtlRes_Init`:
 The battle bridge passes those exact capacities to the staging API. The runtime loader's package-role limits use the same values and account for 2048-byte sector rounding. These checks reduce the risk of overflowing the preallocated fighter slots, but they do not establish renderer compatibility.
 
 The model lifecycle remains the unresolved boundary. `BtlObj_Setup` calls `BtlObjMdl_Destroy`, then `BtlObjMdl_Create`, then initializes chain state; the actual implementations of those model create/destroy routines are not present in the source files available in this repository snapshot. Until that engine boundary can be inspected or exercised on Android, custom battle entry remains gated. No tests or APK build have been run.
+
+
+## Fusion update — native model-object lifecycle trace
+
+A further pass through `include/battle/btl_obj.h`, `src/battle/btl_obj.c` and
+`src/battle/battle_load.c` establishes the exact C-side hand-off around the opaque model
+routines:
+
+1. Initial loading finishes the three stock requests and creates the fighter object from the
+   selected `BtlResSlot`.
+2. `BtlObj_Setup` first calls `BtlObjMdl_Destroy(obj)`, then
+   `BtlObjMdl_Create(type, obj, res)`, assigns the active/object IDs and derives
+   `obj->chara` from `(res->file[0].id - 0x590) / 10`, then calls
+   `BtlObj_InitChains(obj)`.
+3. A character change follows the same setup path through `BtlObj_Rebind`, after
+   `BtlRes_CommitReload2` has promoted the spare model buffer into the slot.
+4. The C-side object layout consumes fields written by the opaque create routine:
+   `obj->mdl.model` at object offset `0x40`, `obj->mdl.bounds` at `0x44`,
+   and `obj->mdl.anims` at `0xB0`. Bounds update dereferences the model bounds
+   chain and resolves each bound's node through `BtlObj_GetNode`; animation and pose
+   passes also operate on the created object. The renderer-facing draw state is therefore
+   not simply a pointer to the PAK bytes.
+
+This confirms why retaining the stock resource file IDs is essential even when package bytes
+replace the contents: the engine derives its base character table identity from the model
+slot's ID. The current staging bridge changes the buffers and their exact sizes, not those IDs.
+That preserves the intended base-fighter identity for stock parameter, action and chain lookup.
+
+The fixed slot layout was also rechecked in `include/battle/btl_obj.h`: each slot has three
+`BtlResFile` records (model, animation A, effects/animation B), followed by flags and its
+slot number. The two fixed fighter slots and spare reload records are part of the same
+`BtlResWork`; character changes are explicitly committed before the object is rebound.
+The current adapter's three destinations correspond to those three file records.
+
+**Remaining unknown:** the bodies of `BtlObjMdl_Create` and `BtlObjMdl_Destroy` are
+external engine routines, not C definitions in the inspected source. Their internal parsing,
+relocation, material/texture binding, node allocation, failure behavior and cleanup semantics
+cannot be proven from the call sites. The source also does not establish whether every
+composed model variant's hierarchy and animation table satisfy those routines' assumptions.
+No safe C-side shim can be written around these unknowns without either the routine
+implementation/disassembly or an instrumented Android run.
+
+**Next validation target:** inspect the engine symbols/disassembly for those two routines and
+the associated model draw/animation entry points; then compare their expected model header,
+node/bounds tables, material references and ownership rules against the composed PAK output.
+Until that comparison is complete, the stage-confirm safety gate must remain enabled. No
+tests, Android build or in-game validation have been performed.
