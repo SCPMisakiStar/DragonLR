@@ -342,8 +342,7 @@ int PortZwPak_InspectTexturePart(const void *data, size_t size, PortZwTextureInf
     return PortZwTexture_Inspect((const unsigned char *)data + texture.offset, texture.size, out);
 }
 static int chain_node_valid(uint8_t node) {
-    return node == 0u || node == 0xffu ||
-           (node >= 0x47u && node < PORT_ZW_MODEL_NODE_COUNT);
+    return node == 0xffu || node < PORT_ZW_MODEL_NODE_COUNT;
 }
 
 static int chain_float_array_valid(const unsigned char *bytes, size_t offset, size_t count) {
