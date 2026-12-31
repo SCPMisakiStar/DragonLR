@@ -13,6 +13,9 @@
 #define PORT_ZW_METADATA_RANGE_SIZE 8u
 #define PORT_ZW_MODEL_MAX_RECORDS 320u
 #define PORT_ZW_MODEL_MAX_BATCHES 6000u
+#define PORT_ZW_TEXTURE_MAX_ENTRIES 128u
+#define PORT_ZW_TEXTURE_ENTRY_SIZE 0x40u
+#define PORT_ZW_TEXTURE_DATA_BASE 0x60u
 #define PORT_ZW_MODEL_VIF_BATCH 0x6c058000u
 #define PORT_ZW_MODEL_VERTEX_WORDS 12u
 #define PORT_ZW_MODEL_VERTEX_STRIDE 48u
@@ -76,6 +79,30 @@ typedef struct PortZwModelInfo {
     PortZwModelRecord records[PORT_ZW_MODEL_MAX_RECORDS];
 } PortZwModelInfo;
 
+typedef struct PortZwTextureEntry {
+    uint32_t pixel_offset_words;
+    uint32_t palette_offset_words;
+    uint32_t pixel_size;
+    uint32_t palette_size;
+    uint32_t pixel_block_step;
+    uint32_t palette_block_step;
+    uint32_t pixel_blit;
+    uint32_t palette_blit;
+    uint32_t pixel_block_offset;
+    uint32_t palette_block_offset;
+    uint32_t unknown_28;
+    uint32_t unknown_2c;
+    uint64_t tex0;
+} PortZwTextureEntry;
+
+typedef struct PortZwTextureInfo {
+    uint32_t entry_count;
+    uint32_t entries_offset;
+    uint32_t base_pixel_block;
+    uint32_t base_palette_block;
+    PortZwTextureEntry entries[PORT_ZW_TEXTURE_MAX_ENTRIES];
+} PortZwTextureInfo;
+
 typedef struct PortZwModelPart {
     const void *bytes;
     uint32_t size;
@@ -84,6 +111,8 @@ typedef struct PortZwModelPart {
 int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out);
 /* Inspects the model mesh record stream (normally PAK part 2), including hierarchy. */
 int PortZwModel_InspectMesh(const void *bytes, size_t size, PortZwModelInfo *out);
+/* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
+int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Validates a Z Warriors PAK and inspects its native mesh payload (part 2). */
 int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
