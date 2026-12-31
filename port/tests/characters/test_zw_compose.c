@@ -45,6 +45,43 @@ static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, in
 
 
 
+
+static int test_collect_face_points(void) {
+    unsigned char bytes[0x200] = {0};
+    PortZwModelInfo model;
+    float points[9] = {9.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f, 9.0f};
+    size_t count = 77u;
+    memset(&model, 0, sizeof(model));
+    model.record_count = 2u;
+    model.batch_count = 2u;
+    set_record(&model, 0u, 47u, -1, 0u);
+    set_record(&model, 1u, 48u, -1, 0u);
+    model.batches[0].record_index = 0u;
+    model.batches[0].vertex_offset = 0x100u;
+    model.batches[0].vertex_count = 1u;
+    model.batches[1].record_index = 1u;
+    model.batches[1].vertex_offset = 0x130u;
+    model.batches[1].vertex_count = 2u;
+    write_le_float(bytes + 0x100u, 99.0f);
+    write_le_float(bytes + 0x104u, 99.0f);
+    write_le_float(bytes + 0x108u, 99.0f);
+    write_le_float(bytes + 0x130u, 1.0f);
+    write_le_float(bytes + 0x134u, 2.0f);
+    write_le_float(bytes + 0x138u, 3.0f);
+    write_le_float(bytes + 0x160u, 4.0f);
+    write_le_float(bytes + 0x164u, 5.0f);
+    write_le_float(bytes + 0x168u, 6.0f);
+    CHECK(PortZwCompose_CollectFacePoints(bytes, sizeof(bytes), &model, points, 3u, &count));
+    CHECK(count == 2u);
+    CHECK(points[0] == 1.0f && points[1] == 2.0f && points[2] == 3.0f);
+    CHECK(points[3] == 4.0f && points[4] == 5.0f && points[5] == 6.0f);
+    points[0] = 9.0f;
+    count = 77u;
+    CHECK(!PortZwCompose_CollectFacePoints(bytes, sizeof(bytes), &model, points, 0u, &count));
+    CHECK(count == 0u && points[0] == 9.0f);
+    return 0;
+}
+
 static int test_hair_texture_key_collection(void) {
     PortZwModelInfo model;
     uint32_t keys[2] = {0xaaaaaaaau, 0xbbbbbbbbu};
@@ -134,6 +171,8 @@ static int test_overlay_batch_filter(void) {
 }
 
 int main(void) {
+    CHECK(test_collect_face_points() == 0);
+
     CHECK(test_hair_texture_key_collection() == 0);
 
     CHECK(test_overlay_batch_filter() == 0);
