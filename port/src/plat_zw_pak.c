@@ -165,7 +165,7 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
     info = out;
     offset = read_le32(bytes + 0x6cu);
     if (offset < PORT_ZW_MODEL_HEADER_MIN_SIZE || offset > size ||
-        size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+        (offset & 0x0fu) != 0u || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
     info->records_offset = offset;
     while (count < PORT_ZW_MODEL_MAX_RECORDS) {
         uint32_t record_size;
@@ -179,7 +179,8 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
         terminal = read_le16(bytes + offset + 6u);
         node = read_le16(bytes + offset + PORT_ZW_MODEL_RECORD_NODE_OFFSET);
         if (record_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE || record_size > size - offset ||
-            node >= PORT_ZW_MODEL_NODE_COUNT || pop > (uint16_t)(depth + 1)) goto fail;
+            (record_size & 0x0fu) != 0u || node >= PORT_ZW_MODEL_NODE_COUNT ||
+            pop > (uint16_t)(depth + 1)) goto fail;
         record = &info->records[count];
         record->offset = offset; record->size = record_size; record->node = node;
         record->depth = (uint16_t)depth; record->pop = pop; record->terminal = terminal;
