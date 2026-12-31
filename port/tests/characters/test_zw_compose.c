@@ -43,7 +43,70 @@ static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, in
     model->records[index].depth = depth;
 }
 
+
+static int test_overlay_batch_filter(void) {
+    unsigned char bytes[0x240] = {0};
+    PortZwModelInfo model;
+    uint32_t hair_keys[1] = {0x111u};
+    float face[3] = {0.0f, 0.0f, 0.0f};
+    uint8_t keep[3] = {9u, 9u, 9u};
+    memset(&model, 0, sizeof(model));
+    model.record_count = 1u;
+    model.batch_count = 3u;
+    model.batches[0].record_index = 0u;
+    model.batches[0].vertex_offset = 0x100u;
+    model.batches[0].vertex_count = 2u;
+    model.batches[0].texture_key = 0x111u;
+    model.batches[1].record_index = 0u;
+    model.batches[1].vertex_offset = 0x160u;
+    model.batches[1].vertex_count = 2u;
+    model.batches[1].texture_key = 0x222u;
+    model.batches[2].record_index = 0u;
+    model.batches[2].vertex_offset = 0x1c0u;
+    model.batches[2].vertex_count = 2u;
+    model.batches[2].texture_key = 0x222u;
+    write_le_float(bytes + 0x100u, 0.01f);
+    write_le_float(bytes + 0x104u, 0.0f);
+    write_le_float(bytes + 0x108u, 0.0f);
+    write_le_float(bytes + 0x130u, 0.02f);
+    write_le_float(bytes + 0x134u, 0.0f);
+    write_le_float(bytes + 0x138u, 0.0f);
+    write_le_float(bytes + 0x160u, 0.01f);
+    write_le_float(bytes + 0x164u, 0.0f);
+    write_le_float(bytes + 0x168u, 0.0f);
+    write_le_float(bytes + 0x190u, 0.02f);
+    write_le_float(bytes + 0x194u, 0.0f);
+    write_le_float(bytes + 0x198u, 0.0f);
+    write_le_float(bytes + 0x1c0u, 1.0f);
+    write_le_float(bytes + 0x1c4u, 0.0f);
+    write_le_float(bytes + 0x1c8u, 0.0f);
+    write_le_float(bytes + 0x1f0u, 1.1f);
+    write_le_float(bytes + 0x1f4u, 0.0f);
+    write_le_float(bytes + 0x1f8u, 0.0f);
+
+    CHECK(PortZwCompose_FilterOverlayBatches(bytes, sizeof(bytes), &model, 0u, 0,
+                                               hair_keys, 1u, face, 1u, 0.25f,
+                                               keep, 3u));
+    CHECK(keep[0] == 0u && keep[1] == 0u && keep[2] == 1u);
+    CHECK(PortZwCompose_FilterOverlayBatches(bytes, sizeof(bytes), &model, 0u, 1,
+                                               hair_keys, 1u, NULL, 0u, 0.0f,
+                                               keep, 3u));
+    CHECK(keep[0] == 0u && keep[1] == 1u && keep[2] == 1u);
+    CHECK(PortZwCompose_FilterOverlayBatches(bytes, sizeof(bytes), &model, 0u, 2,
+                                               hair_keys, 1u, NULL, 0u, 0.0f,
+                                               keep, 3u));
+    CHECK(keep[0] == 1u && keep[1] == 0u && keep[2] == 0u);
+    keep[0] = keep[1] = keep[2] = 7u;
+    CHECK(!PortZwCompose_FilterOverlayBatches(bytes, sizeof(bytes), &model, 0u, 2,
+                                                hair_keys, 1u, face, 1u, -1.0f,
+                                                keep, 3u));
+    CHECK(keep[0] == 7u && keep[1] == 7u && keep[2] == 7u);
+    return 0;
+}
+
 int main(void) {
+    CHECK(test_overlay_batch_filter() == 0);
+
     static const struct {
         uint16_t node;
         int slot;
