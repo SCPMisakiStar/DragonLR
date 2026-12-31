@@ -2,6 +2,7 @@
 #include "menu/menu_g.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#include "sys/mcflow_a.h"
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
@@ -10,6 +11,52 @@ extern void Port_MenuDuelSettings(int on);
 #endif
 
 DuelMenu *gDuelMenu = NULL; /* 0x3B38E8 */
+
+/* The saved rules are kept as the baseline; a failed/refused save remains pending across menu visits. */
+static s32 sDuelRuleSnapshot[6];
+static s32 sDuelRuleSnapshotValid;
+static s32 sDuelRuleSavePending;
+static s32 sDuelRuleSaveActive;
+
+static void DuelMenu_RulesSaved(s32 arg) {
+    s32 i;
+
+    for (i = 0; i < 6; i++) {
+        sDuelRuleSnapshot[i] = gSaveData->rule[i];
+    }
+    sDuelRuleSnapshotValid = 1;
+    sDuelRuleSavePending = 0;
+}
+
+static void DuelMenu_RulesSnapshot(void) {
+    s32 i;
+
+    if (sDuelRuleSavePending || sDuelRuleSnapshotValid) {
+        return;
+    }
+    for (i = 0; i < 6; i++) {
+        sDuelRuleSnapshot[i] = gSaveData->rule[i];
+    }
+    sDuelRuleSnapshotValid = 1;
+}
+
+static void DuelMenu_SaveRulesIfChanged(void) {
+    s32 i;
+
+    DuelMenu_RulesSnapshot();
+    if (!sDuelRuleSavePending) {
+        for (i = 0; i < 6; i++) {
+            if (sDuelRuleSnapshot[i] != gSaveData->rule[i]) {
+                sDuelRuleSavePending = 1;
+                break;
+            }
+        }
+    }
+    if (sDuelRuleSavePending && !sDuelRuleSaveActive) {
+        McFlow_Start(MCFLOW_MODE_SAVE_ALT);
+        sDuelRuleSaveActive = 1;
+    }
+}
 
 /*
  * DuelMenu, 0x352EC0..0x3562B8: the duel mode's menu (progress mode 38). Two guide characters (Vegeta and
@@ -280,6 +327,10 @@ void DuelMenu_Init(s32 section) {
     DM->setText = MPACK_AT(DM->res, 27);
     Dialog_Init(MPACK_AT(DM->res, 25), DM->setText, 0);
     Dialog_SetLayout(0);
+    McFlow_Init();
+    McFlow_SetDoneCb(0, DuelMenu_RulesSaved, 0);
+    DuelMenu_RulesSnapshot();
+    sDuelRuleSaveActive = 0;
     for (i = 0; i < 2; i++) {
         DM->blink[i] = Rand_Range(0x20);
     }
@@ -293,6 +344,7 @@ void DuelMenu_Init(s32 section) {
 void DuelMenu_Term(void) {
     s32 i;
 
+    McFlow_Term();
     Dialog_Term();
     MsgWin_Term();
     IconWin_Term();
@@ -829,6 +881,7 @@ void DuelMenu_Input(s32 *result) {
             MsgWin_SetText(DM->msgText);
             DM_SAY(0, DM->sel[DUEL_LEVEL_TOP] + 1);
             Snd_PlaySe(1, 2);
+            DuelMenu_SaveRulesIfChanged();
         }
         break;
     case DUEL_LEVEL_VALUE:
@@ -1004,7 +1057,13 @@ s32 DuelMenu_Run(s32 section) {
             DuelMenu_UpdateStart();
         }
         DuelMenu_Draw();
-        DuelMenu_UpdateReset();
+        if (sDuelRuleSaveActive) {
+            if (McFlow_Update() == 0) {
+                sDuelRuleSaveActive = 0;
+            }
+        } else {
+            DuelMenu_UpdateReset();
+        }
         ColorFade_Draw();
         Gfx_EndFrame(1);
         Dma_Flush();
@@ -1035,7 +1094,7 @@ s32 DuelMenu_Run(s32 section) {
                 DUEL_PROG->battleType = gDuelMenu->sel[1];
                 DUEL_PROG->dpLimit = gDuelMenu->sel[2];
             }
-        } else if (gDuelMenu->startState == 0 && gDuelMenu->reset.state == 0) {
+        } else if (!sDuelRuleSaveActive && gDuelMenu->startState == 0 && gDuelMenu->reset.state == 0) {
             DuelMenu_Input(&result);
         }
     }
