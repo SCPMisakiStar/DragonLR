@@ -2604,3 +2604,96 @@ int PortZwCompose_BuildModelMesh(
 }
 
 
+
+
+int PortZwCompose_BuildNativeModel(
+    const void *body_pak, size_t body_pak_size,
+    const PortZwComposeModelSource model_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwTextureSource texture_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwChainSource chain_sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    uint32_t source_count, uint32_t body_origin,
+    const PortZwComposeRecordPlan *plan,
+    PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size) {
+    PortZwComposeOverlayFilter *filters = NULL;
+    PortZwModelInfo *output_model = NULL;
+    PortZwChainBinding *bindings = NULL;
+    PortZwChainSource resolved_chains[PORT_ZW_TEXTURE_MAX_ORIGINS];
+    PortZwPakInfo body_info;
+    PortPakEntryInfo body_chain_entry;
+    PortZwTextureRemap remap_copy;
+    void *mesh_bytes = NULL, *texture_bytes = NULL, *chain_bytes = NULL, *pak_bytes = NULL;
+    size_t mesh_size = 0u, texture_size = 0u, chain_size = 0u, pak_size = 0u;
+    size_t binding_count = 0u;
+    int ok = 0;
+
+    if (out_pak_bytes == NULL || out_pak_size == NULL) return 0;
+    *out_pak_bytes = NULL;
+    *out_pak_size = 0u;
+    if (body_pak == NULL || model_sources == NULL || texture_sources == NULL ||
+        chain_sources == NULL || texture_remap == NULL || plan == NULL ||
+        source_count == 0u || source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
+        body_origin >= source_count || plan->record_count == 0u ||
+        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        !PortZwPak_InspectModel(body_pak, body_pak_size, &body_info) ||
+        !PortPak_GetEntry(body_pak, body_pak_size, &body_info.pak,
+                          PORT_ZW_MODEL_CHAIN_PART, &body_chain_entry) ||
+        body_chain_entry.size < PORT_ZW_CHAIN_PARAM_SIZE ||
+        body_chain_entry.offset > body_pak_size ||
+        body_chain_entry.size > body_pak_size - body_chain_entry.offset)
+        return 0;
+
+    memcpy(resolved_chains, chain_sources, sizeof(resolved_chains));
+    /* The body chain source is authoritative from the actual base PAK being rebuilt. */
+    resolved_chains[body_origin].bytes =
+        (const unsigned char *)body_pak + body_chain_entry.offset;
+    resolved_chains[body_origin].size = body_chain_entry.size;
+
+    filters = (PortZwComposeOverlayFilter *)calloc(plan->record_count, sizeof(*filters));
+    output_model = (PortZwModelInfo *)malloc(sizeof(*output_model));
+    bindings = (PortZwChainBinding *)malloc(PORT_ZW_MODEL_NODE_COUNT * sizeof(*bindings));
+    if (filters == NULL || output_model == NULL || bindings == NULL) goto cleanup;
+
+    if (!PortZwCompose_BuildOverlayFilters(plan, filters, plan->record_count) ||
+        !PortZwCompose_BuildModelMeshFiltered(model_sources, plan, filters,
+                                               plan->record_count, output_model,
+                                               &mesh_bytes, &mesh_size))
+        goto cleanup;
+
+    remap_copy = *texture_remap;
+    if (!PortZwCompose_PackPlannedMeshTextures(mesh_bytes, mesh_size, output_model,
+                                                plan, texture_sources, source_count,
+                                                &remap_copy, &texture_bytes, &texture_size))
+        goto cleanup;
+
+    if (!PortZwCompose_BuildChainBindings(plan, bindings, PORT_ZW_MODEL_NODE_COUNT,
+                                           &binding_count) ||
+        !PortZwChain_BuildComposed(resolved_chains[body_origin].bytes,
+                                   resolved_chains[body_origin].size,
+                                   resolved_chains, source_count, body_origin,
+                                   bindings, binding_count, &chain_bytes, &chain_size))
+        goto cleanup;
+
+    if (!PortZwPak_BuildComposedModelWithChains(body_pak, body_pak_size,
+                                                 mesh_bytes, mesh_size,
+                                                 texture_bytes, texture_size,
+                                                 chain_bytes, chain_size,
+                                                 &pak_bytes, &pak_size))
+        goto cleanup;
+
+    *texture_remap = remap_copy;
+    *out_pak_bytes = pak_bytes;
+    *out_pak_size = pak_size;
+    pak_bytes = NULL;
+    ok = 1;
+
+cleanup:
+    free(filters);
+    free(output_model);
+    free(bindings);
+    free(mesh_bytes);
+    free(texture_bytes);
+    free(chain_bytes);
+    free(pak_bytes);
+    return ok;
+}
