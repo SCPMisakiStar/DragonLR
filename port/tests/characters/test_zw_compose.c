@@ -284,7 +284,7 @@ int main(void) {
     donor.record_count = 0;
     CHECK(PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
     CHECK(node_source.geometry_origin == PORT_ZW_SLOT_UPPER_ARMS);
-    CHECK(node_source.skeleton_origin == PORT_ZW_SLOT_UPPER_ARMS && !node_source.has_mesh_record);
+    CHECK(node_source.skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN && !node_source.has_mesh_record);
     donor.record_count = 9;
     CHECK(PortZwCompose_ResolveBodyNode(&body, 71, donors, &node_source));
     CHECK(node_source.geometry_origin == PORT_ZW_COMPOSE_NO_ORIGIN);
