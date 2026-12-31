@@ -1097,23 +1097,39 @@ int PortZwCompose_BuildMeshStream(
         int use_geometry = (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u;
         int source_origin = use_geometry ? entry->geometry_origin : entry->header_origin;
         uint16_t source_index = use_geometry ? entry->geometry_record_index : entry->source_record_index;
+        const PortZwComposeModelSource *header_source;
         const PortZwComposeModelSource *source;
+        const PortZwModelRecord *header_record;
         const PortZwModelRecord *record;
         size_t copy_size;
 
         if (entry->depth > PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH ||
+            entry->header_origin < 0 || entry->header_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            entry->source_record_index == UINT16_MAX ||
             source_origin < 0 || source_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
-            source_index == UINT16_MAX) return 0;
+            source_index == UINT16_MAX || entry->node >= PORT_ZW_MODEL_NODE_COUNT) return 0;
+        header_source = &sources[entry->header_origin];
+        if (header_source->bytes == NULL || header_source->model == NULL ||
+            header_source->size < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
+            header_source->size > UINT32_MAX ||
+            compose_read_le32((const unsigned char *)header_source->bytes) != 0x6c646d70u ||
+            entry->source_record_index >= header_source->model->record_count ||
+            header_source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+        header_record = &header_source->model->records[entry->source_record_index];
+        if (header_record->node != entry->source_node ||
+            header_record->offset > header_source->size ||
+            PORT_ZW_MODEL_RECORD_HEADER_SIZE > header_source->size - header_record->offset) return 0;
         source = &sources[source_origin];
         if (source->bytes == NULL || source->model == NULL ||
-            source->size > UINT32_MAX ||
+            source->size < PORT_ZW_MODEL_HEADER_MIN_SIZE || source->size > UINT32_MAX ||
+            compose_read_le32((const unsigned char *)source->bytes) != 0x6c646d70u ||
             source_index >= source->model->record_count ||
             source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
         record = &source->model->records[source_index];
         copy_size = use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE;
         if (record->offset > source->size || copy_size > source->size - record->offset ||
             copy_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE || (copy_size & 0x0fu) != 0u ||
-            record->node != entry->source_node || entry->node >= PORT_ZW_MODEL_NODE_COUNT) return 0;
+            record->node != entry->source_node) return 0;
         if (entry->parent_plan_index < -1 ||
             (entry->parent_plan_index >= 0 &&
              ((uint32_t)entry->parent_plan_index >= i ||
