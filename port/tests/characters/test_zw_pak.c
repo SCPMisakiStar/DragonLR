@@ -22,6 +22,16 @@ static void put_le_float(unsigned char *p, float value) {
     put_le32(p, bits);
 }
 
+static size_t make_empty_pak(unsigned char *buffer, size_t capacity, uint32_t count) {
+    size_t header = (4u + 4u * ((size_t)count + 1u) + 0x3fu) & ~(size_t)0x3fu;
+    uint32_t i;
+    if (header > capacity) return 0u;
+    memset(buffer, 0, capacity);
+    put_le32(buffer, count);
+    for (i = 0; i <= count; ++i) put_le32(buffer + 4u + (size_t)i * 4u, (uint32_t)header);
+    return header;
+}
+
 static void make_mesh_header(unsigned char *mesh, size_t size, uint32_t first_record) {
     memset(mesh, 0, size);
     put_le32(mesh, 0x6c646d70u); /* pmdl */
@@ -33,6 +43,9 @@ int main(void) {
     unsigned char metadata[24] = {0};
     unsigned char tiny[3] = {1, 2, 3};
     PortZwPakInfo info;
+    PortPakInfo companion_info;
+    unsigned char companion[0x700];
+    size_t companion_size;
     void *pak = NULL;
     size_t pak_size = 0;
     uint32_t i;
@@ -44,6 +57,22 @@ int main(void) {
     uint32_t resolved_entry = 99u;
     PortZwTextureInfo texture_info;
     PortZwChainInfo chain_info;
+
+    companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT);
+    CHECK(companion_size != 0u);
+    CHECK(PortZwPak_InspectAnimationFile(companion, companion_size, &companion_info));
+    companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_ANIM_MIN_PART_COUNT - 1u);
+    CHECK(companion_size != 0u);
+    CHECK(!PortZwPak_InspectAnimationFile(companion, companion_size, &companion_info));
+    companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MIN_PART_COUNT);
+    CHECK(companion_size != 0u);
+    CHECK(PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
+    companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MIN_PART_COUNT - 1u);
+    CHECK(companion_size != 0u);
+    CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
+    companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MAX_PART_COUNT + 1u);
+    CHECK(companion_size != 0u);
+    CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
 
     memset(parts, 0, sizeof(parts));
     memcpy(metadata, "BT3WARRI", 8);
