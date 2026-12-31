@@ -688,7 +688,7 @@ int main(void) {
 
 
     {
-        unsigned char body_bytes[0x1a0u] = {0};
+        unsigned char body_bytes[0x1b0u] = {0};
         unsigned char donor_bytes[0x110u] = {0};
         PortZwModelInfo body_model;
         PortZwModelInfo donor_model;
@@ -716,18 +716,18 @@ int main(void) {
         body_model.records[1].depth = 1u;
         write_le32(body_bytes + 0x90u, 0x40u);
         write_le32(body_bytes + 0xd0u, 0x40u);
-        write_le32(body_bytes + 0x70u, 0x100u);
-        write_le32(body_bytes + 0x100u, 1u);
-        write_le32(body_bytes + 0x104u, 1u);
-        write_le32(body_bytes + 0x108u, 0x110u);
-        write_le32(body_bytes + 0x10cu, 0x180u);
-        write_le32(body_bytes + 0x110u + 0x1cu, 16u);
-        write_le32(body_bytes + 0x180u, 0u);
-        write_le32(body_bytes + 0x184u, 0u);
-        write_le32(body_bytes + 0x188u, 0u);
-        body_model.seams.offset = 0x100u;
-        body_model.seams.vertex_offset = 0x110u;
-        body_model.seams.triangle_offset = 0x180u;
+        write_le32(body_bytes + 0x70u, 0x110u);
+        write_le32(body_bytes + 0x110u, 1u);
+        write_le32(body_bytes + 0x114u, 1u);
+        write_le32(body_bytes + 0x118u, 0x120u);
+        write_le32(body_bytes + 0x11cu, 0x190u);
+        write_le32(body_bytes + 0x120u + 0x1cu, 16u);
+        write_le32(body_bytes + 0x190u, 0u);
+        write_le32(body_bytes + 0x194u, 0u);
+        write_le32(body_bytes + 0x198u, 0u);
+        body_model.seams.offset = 0x110u;
+        body_model.seams.vertex_offset = 0x120u;
+        body_model.seams.triangle_offset = 0x190u;
         body_model.seams.vertex_count = 1u;
         body_model.seams.triangle_count = 1u;
 
