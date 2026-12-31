@@ -445,3 +445,28 @@ this hook; they remain stock resources until that fighter becomes the active tar
 normal reload path stages it. No change to the safety gate is justified yet.
 
 No runtime tests, Android build or APK compilation were run for this trace.
+
+
+## Fusion update — model node, bounds and texture-binding contract
+
+A further comparison of the native C-side consumers with the package validator confirms:
+
+- The native object setup calls the external `BtlObjMdl_Destroy` then `BtlObjMdl_Create`, sets the fighter identity from the resource file ID, and immediately calls `BtlObj_InitChains`. There is no C implementation of the constructor in this tree, so its internal allocations and relocation behavior remain unknown.
+- The battle bounds pass walks a linked list of `BtlObjBound` records until a record's `last` flag is set. For each enabled bound it indexes the object node table by the bound's node ID, checks whether that node's geometry is shown, transforms the bound center and all eight extent corners by that node's matrix, and unions the corners into the fighter AABB.
+- The node table has 162 possible model node IDs. This is distinct from the ordinary animation player's 71 keyframe tracks; the latter must not be used as the bound/node array limit.
+- The current mesh inspector already checks node IDs <162, hierarchy stack/pop consistency, native hierarchy depth <=30, finite pivots, finite non-negative enabled-bound extents/radius, and that enabled geometry records contain both a bounds payload and at least one valid VIF batch.
+- The native texture-binding validator checks that the model is not already marked as runtime-bound, validates the texture table, verifies the model's first/count texture range, constrains alpha slots to 0..15, and checks the CLUT payload is large enough for the native alpha-slot patch. The composed-model validator also resolves every batch picture/ramp key and seam material key against the final texture table.
+- The native chain validator ensures active chain nodes exist, avoids duplicate active chain-node ownership, validates the chain parameter floats, and ensures the hierarchy depth is safe for the native chain builder.
+
+### Remaining native-model risks
+
+These checks establish structural consistency, not full engine compatibility. In particular:
+
+1. The external constructor's interpretation of the model header, bounds list construction, material upload, and memory ownership is not visible in the decompiled C.
+2. A valid node ID and finite bound do not prove the corresponding node matrix is initialized or that the native renderer accepts every emitted VIF/DMA packet.
+3. The draw routine and model lifecycle are still external engine entry points; no end-to-end preview or battle render has been executed.
+4. The current validator does not prove animation pose compatibility for all 162 model nodes. The standard animation system has its separate 71-track limit, while secondary motion is driven by the chain tables.
+
+Accordingly, the existing custom-fighter battle gate remains required. The next implementation step should be a native-runtime instrumentation/validation path for model creation, bound-list traversal, texture binding and draw submission, rather than weakening the gate based on file parsing alone.
+
+No runtime tests, Android build or APK compilation were run for this documentation update.
