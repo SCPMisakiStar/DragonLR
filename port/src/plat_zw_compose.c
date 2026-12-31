@@ -1190,6 +1190,30 @@ int PortZwCompose_BuildMeshStream(
 }
 
 
+
+int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
+                                    const PortZwComposeRecordPlan *plan,
+                                    int16_t *batch_origins, size_t capacity) {
+    uint32_t i;
+    if (output_model == NULL || plan == NULL ||
+        output_model->record_count != plan->record_count ||
+        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        output_model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
+        output_model->batch_count > capacity ||
+        (output_model->batch_count != 0u && batch_origins == NULL)) return 0;
+    for (i = 0; i < output_model->batch_count; ++i) {
+        const PortZwModelBatch *batch = &output_model->batches[i];
+        const PortZwComposeRecordPlanEntry *entry;
+        if (batch->record_index >= plan->record_count) return 0;
+        entry = &plan->entries[batch->record_index];
+        if ((entry->flags & PORT_ZW_PLAN_HAS_MESH) == 0u ||
+            entry->geometry_origin < 0 ||
+            entry->geometry_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
+        batch_origins[i] = entry->geometry_origin;
+    }
+    return 1;
+}
+
 static int compose_find_plan_body_anchor(const PortZwComposeRecordPlan *plan,
                                          uint32_t entry_index, uint32_t *anchor_plan_index) {
     int16_t parent = plan->entries[entry_index].parent_plan_index;
