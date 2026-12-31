@@ -160,7 +160,9 @@ int main(void) {
     parts[11].bytes = texture_table;
     parts[11].size = sizeof(texture_table);
     chain_table[0] = 0x47u;
+    chain_table[1] = 0xffu; /* unused chain slot */
     chain_table[0x2f0u] = 0x48u;
+    chain_table[0x2f1u] = 0xffu;
     parts[22].bytes = chain_table;
     parts[22].size = sizeof(chain_table);
 
@@ -217,7 +219,9 @@ int main(void) {
     CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
     chain_table[1] = 0xa2u; /* node IDs outside the 162-node model domain are invalid */
     CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
-    chain_table[1] = 0u;
+    chain_table[1] = 0xffu;
+    CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
+    CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
     put_le32(chain_table + 0x10u, 0x7fc00000u); /* NaN in axisX */
     CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     put_le32(chain_table + 0x10u, 0u);
