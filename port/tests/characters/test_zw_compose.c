@@ -227,7 +227,15 @@ int main(void) {
             write_le32(body_bytes + 0x6cu, 0x90u);
             write_le32(layer_bytes, 0x6c646d70u);
             write_le32(layer_bytes + 0x6cu, 0x90u);
-            for (i = 0; i < 4u; ++i) write_le32(body_bytes + offsets[i], i == 1u ? 0x80u : 0x40u);
+            body.records_offset = 0x90u;
+            layer_model.records_offset = 0x90u;
+            for (i = 0; i < 4u; ++i) {
+                body.records[i].offset = offsets[i];
+                body.records[i].size = i == 1u ? 0x80u : 0x40u;
+                write_le32(body_bytes + offsets[i], body.records[i].size);
+            }
+            layer_model.records[0].offset = 0x90u;
+            layer_model.records[0].size = 0x80u;
             write_le32(layer_bytes + 0x90u, 0x80u);
             write_le_float(layer_bytes + 0x90u + 0x10u, 9.0f);
             memset(sources, 0, sizeof(sources));
