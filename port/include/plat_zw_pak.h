@@ -149,6 +149,7 @@ typedef struct PortZwTextureInfo {
 #define PORT_ZW_TEXTURE_PALETTE_BLOCK_LIMIT 0x100u
 #define PORT_ZW_TEXTURE_RAMP_BLOCK_LIMIT 0x40u
 
+/* A texture-file origin; picture_count/ramp_count are read from its source model header. */
 typedef struct PortZwTextureSource {
     const void *bytes;
     size_t size;
@@ -157,6 +158,7 @@ typedef struct PortZwTextureSource {
 } PortZwTextureSource;
 
 
+/* source_key is a picture (TBP | CBP<<16) or ramp TBP; destination_key is filled by the packer. */
 typedef struct PortZwTextureRemapEntry {
     int16_t source_origin;
     uint16_t reserved;
@@ -164,6 +166,8 @@ typedef struct PortZwTextureRemapEntry {
     uint32_t destination_key;
 } PortZwTextureRemapEntry;
 
+/* Set has_face and the source origin/index when the face texture must retain its original GS addresses.
+   face_output_index is written by the packer; UINT32_MAX means no face was included. */
 typedef struct PortZwTextureRemap {
     uint32_t picture_count;
     uint32_t ramp_count;
