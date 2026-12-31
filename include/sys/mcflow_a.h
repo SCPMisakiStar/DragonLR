@@ -143,7 +143,6 @@ void McFlow_Init(s32 mode);
 void McFlow_Term(void);
 void McFlow_Start(s32 mode);
 void McFlow_RegisterDoneCallback(s32 idx, McFlowCb cb, s32 arg);
-void McFlow_SetDoneCb(s32 idx, McFlowCb cb, s32 arg); /* legacy game symbol */
 void McFlow_SetModeCb(s32 mode, s32 idx, McFlowCb cb, s32 arg);
 void McFlow_SetSlot(s32 slot);
 s32 McFlow_PollCard(void);
