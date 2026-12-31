@@ -383,6 +383,7 @@ int main(void) {
     /* Hair-slot skull/head/face meshes are imported as hair-only sibling layers. */
     {
         PortZwModelInfo head_body, hair_model;
+        PortZwComposeOverlayFilter filters[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS];
         memset(&head_body, 0, sizeof(head_body));
         head_body.record_count = 3u;
         set_record(&head_body, 0u, 46u, -1, 0u);
@@ -426,6 +427,15 @@ int main(void) {
               record_plan.entries[4].depth == 2u);
         CHECK(record_plan.entries[7].parent_plan_index == -1 &&
               record_plan.entries[7].depth == 0u);
+        CHECK(PortZwCompose_BuildOverlayFilters(&record_plan, filters,
+                                                 PORT_ZW_COMPOSE_MAX_PLAN_RECORDS));
+        CHECK(filters[0].mode == 1u && filters[1].mode == 1u && filters[2].mode == 1u);
+        CHECK(filters[3].mode == 2u && filters[3].face_threshold == 0.25f);
+        CHECK(filters[4].mode == 2u && filters[4].face_threshold == 0.25f);
+        CHECK(filters[5].mode == 2u && filters[5].face_threshold == 0.0f);
+        CHECK(filters[6].mode == 2u && filters[6].face_threshold == 0.0f);
+        CHECK(filters[7].mode == 2u && filters[7].face_threshold == 0.25f);
+        CHECK(filters[8].mode == 2u && filters[8].face_threshold == 0.0f);
     }
 
     memset(donors, 0, sizeof(donors));
