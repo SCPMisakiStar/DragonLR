@@ -21,6 +21,7 @@ static s32 sDuelRuleSaveActive;
 static void DuelMenu_RulesSaved(s32 arg) {
     s32 i;
 
+    (void)arg;
     for (i = 0; i < 6; i++) {
         sDuelRuleSnapshot[i] = gSaveData->rule[i];
     }
