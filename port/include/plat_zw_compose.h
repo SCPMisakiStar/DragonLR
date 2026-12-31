@@ -95,6 +95,12 @@ typedef struct PortZwComposeRecordPlanEntry {
     uint16_t flags;
 } PortZwComposeRecordPlanEntry;
 
+typedef struct PortZwComposeOverlayFilter {
+    uint8_t mode; /* 0 unchanged, 1 exclude hair batches, 2 keep hair batches and reject face overlap */
+    int16_t face_origin; /* -1 uses the geometry origin; used only for mode 2 */
+    float face_threshold; /* 0.25 matches the original hair-over-face distance test */
+} PortZwComposeOverlayFilter;
+
 typedef struct PortZwComposeRecordPlan {
     uint32_t record_count;
     PortZwComposeRecordPlanEntry entries[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS];
@@ -152,6 +158,12 @@ typedef struct PortZwComposeModelSource {
 /* Emits a structurally valid pmdl record stream from a completed record plan.
    It copies native VIF chains unchanged, rebuilds parent/pop/terminal fields and drops
    body seam data because seams must be regenerated after geometry composition. */
+int PortZwCompose_BuildMeshStreamFiltered(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan,
+    const PortZwComposeOverlayFilter *filters, size_t filter_count,
+    void **out_bytes, size_t *out_size);
+
 int PortZwCompose_BuildMeshStream(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
     const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size);
