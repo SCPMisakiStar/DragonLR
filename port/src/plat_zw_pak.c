@@ -276,6 +276,15 @@ int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
 }
 
 
+int PortZwPak_InspectTexturePart(const void *data, size_t size, PortZwTextureInfo *out) {
+    PortZwPakInfo pak;
+    PortPakEntryInfo texture;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!PortZwPak_InspectModel(data, size, &pak) ||
+        !PortPak_GetEntry(data, size, &pak.pak, 3u, &texture) || texture.size == 0u) return 0;
+    return PortZwTexture_Inspect((const unsigned char *)data + texture.offset, texture.size, out);
+}
 int PortZwPak_InspectMeshPart(const void *data, size_t size, PortZwModelInfo *out) {
     PortZwPakInfo pak;
     PortPakEntryInfo mesh;
