@@ -11,6 +11,13 @@
 #define PORT_ZW_METADATA_MAX_RANGES 32u
 #define PORT_ZW_METADATA_HEADER_SIZE 16u
 #define PORT_ZW_METADATA_RANGE_SIZE 8u
+#define PORT_ZW_MODEL_MAX_RECORDS 320u
+#define PORT_ZW_MODEL_MAX_DEPTH 64u
+#define PORT_ZW_MODEL_NODE_COUNT 162u
+#define PORT_ZW_MODEL_HEADER_MIN_SIZE 0x90u
+#define PORT_ZW_MODEL_RECORD_HEADER_SIZE 0x40u
+#define PORT_ZW_MODEL_RECORD_NODE_OFFSET 0x0Au
+#define PORT_ZW_MODEL_RECORD_DATA_OFFSET 0x60u
 
 typedef struct PortZwMotionRange {
     uint16_t first_motion;
@@ -31,12 +38,28 @@ typedef struct PortZwPakInfo {
     int has_tail_clip;
 } PortZwPakInfo;
 
+typedef struct PortZwModelRecord {
+    uint32_t offset;
+    uint32_t size;
+    uint16_t node;
+    uint16_t depth;
+    int16_t parent;
+} PortZwModelRecord;
+
+typedef struct PortZwModelInfo {
+    uint32_t record_count;
+    uint32_t records_offset;
+    PortZwModelRecord records[PORT_ZW_MODEL_MAX_RECORDS];
+} PortZwModelInfo;
+
 typedef struct PortZwModelPart {
     const void *bytes;
     uint32_t size;
 } PortZwModelPart;
 
 int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out);
+/* Inspects the model mesh record stream (normally PAK part 2), including hierarchy. */
+int PortZwModel_InspectMesh(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size);
 
