@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "plat_pak_inspector.h"
 
-#define PORT_ZW_MODEL_PART_COUNT 57u
+#define PORT_ZW_MODEL_PART_COUNT 252u
 #define PORT_ZW_MODEL_PART_ALIGNMENT 0x40u
 #define PORT_ZW_MODEL_METADATA_PART 25u
 #define PORT_ZW_METADATA_MAX_RANGES 32u
@@ -132,7 +132,7 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
                                      size_t *out_index_count);
 /* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
-/* Reads the texture table from part 3 of a validated Z Warriors model PAK. */
+/* Reads the texture table from part 11 of a validated Z Warriors model PAK. */
 int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Resolves a batch picture key (TBP | CBP<<16) to a texture-table index. */
 int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index);
