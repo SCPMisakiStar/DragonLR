@@ -692,6 +692,22 @@ int main(void) {
         plan.entries[1].depth = 2u;
         CHECK(!PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
         CHECK(stream == NULL && stream_size == 0u);
+
+        plan.entries[1].depth = 1u;
+        plan.entries[1].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[1].geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+        plan.entries[1].geometry_record_index = 1u;
+        plan.entries[1].flags = 0u;
+        {
+            PortZwModelInfo parsed_model;
+            void *built_mesh = NULL;
+            size_t built_mesh_size = 0u;
+            CHECK(PortZwCompose_BuildModelMesh(sources, &plan, &parsed_model,
+                                               &built_mesh, &built_mesh_size));
+            CHECK(built_mesh != NULL && built_mesh_size == 0x110u);
+            CHECK(parsed_model.record_count == 2u && parsed_model.batch_count == 0u);
+            free(built_mesh);
+        }
     }
 
 
