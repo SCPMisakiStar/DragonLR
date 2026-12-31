@@ -950,16 +950,19 @@ int PortZwAnim_BuildComposedPak(const void *base_bytes, size_t base_size,
     for (r = 0; r < range_count; ++r) {
         PortPakInfo donor_info;
         const unsigned char *donor = (const unsigned char *)ranges[r].pak_bytes;
-        uint32_t end = (uint32_t)ranges[r].first_part + ranges[r].part_count;
+        uint32_t source_end = (uint32_t)ranges[r].source_first_part + ranges[r].part_count;
+        uint32_t destination_end = (uint32_t)ranges[r].destination_first_part + ranges[r].part_count;
         uint32_t j;
         if (donor == NULL || ranges[r].part_count == 0u ||
-            end > base_info.entry_count ||
+            source_end > base_info.entry_count || destination_end > base_info.entry_count ||
             !PortZwPak_InspectAnimationFile(donor, ranges[r].pak_size, &donor_info) ||
             donor_info.entry_count != base_info.entry_count) goto done;
-        for (j = ranges[r].first_part; j < end; ++j) {
-            if (!PortPak_GetEntry(donor, ranges[r].pak_size, &donor_info, j, &entry)) goto done;
-            parts[j] = donor + entry.offset;
-            sizes[j] = entry.size;
+        for (j = 0; j < ranges[r].part_count; ++j) {
+            uint32_t source_index = (uint32_t)ranges[r].source_first_part + j;
+            uint32_t destination_index = (uint32_t)ranges[r].destination_first_part + j;
+            if (!PortPak_GetEntry(donor, ranges[r].pak_size, &donor_info, source_index, &entry)) goto done;
+            parts[destination_index] = donor + entry.offset;
+            sizes[destination_index] = entry.size;
         }
     }
 
