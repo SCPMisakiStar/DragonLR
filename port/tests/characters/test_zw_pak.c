@@ -83,6 +83,7 @@ int main(void) {
     CHECK(model_info.batch_count == 1u);
     CHECK(model_info.vertex_count == 1u);
     CHECK(model_info.batches[0].record_index == 0u);
+    CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
     CHECK(model_info.batches[0].texture_key == 0x00101234u);
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
