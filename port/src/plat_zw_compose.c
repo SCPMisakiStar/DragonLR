@@ -2336,17 +2336,23 @@ int PortZwCompose_PackPlannedMeshTextures(
 
 
 
-int PortZwCompose_BuildModelMesh(
+static int compose_build_model_mesh_filtered(
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
-    const PortZwComposeRecordPlan *plan, PortZwModelInfo *out_model,
-    void **out_mesh_bytes, size_t *out_mesh_size) {
+    const PortZwComposeRecordPlan *plan,
+    const PortZwComposeOverlayFilter *filters, size_t filter_count,
+    PortZwModelInfo *out_model, void **out_mesh_bytes, size_t *out_mesh_size) {
     void *mesh_bytes = NULL;
     size_t mesh_size = 0u;
     if (out_mesh_bytes == NULL || out_mesh_size == NULL || out_model == NULL) return 0;
     *out_mesh_bytes = NULL;
     *out_mesh_size = 0u;
     memset(out_model, 0, sizeof(*out_model));
-    if (!PortZwCompose_BuildMeshStream(sources, plan, &mesh_bytes, &mesh_size)) return 0;
+    if (filters != NULL) {
+        if (!PortZwCompose_BuildMeshStreamFiltered(sources, plan, filters, filter_count,
+                                                    &mesh_bytes, &mesh_size)) return 0;
+    } else if (!PortZwCompose_BuildMeshStream(sources, plan, &mesh_bytes, &mesh_size)) {
+        return 0;
+    }
     if (!PortZwModel_InspectMesh(mesh_bytes, mesh_size, out_model) ||
         out_model->record_count != plan->record_count ||
         !PortZwCompose_TransformPlannedMesh(mesh_bytes, mesh_size, out_model, sources, plan) ||
@@ -2360,4 +2366,23 @@ int PortZwCompose_BuildModelMesh(
     *out_mesh_size = mesh_size;
     return 1;
 }
+
+int PortZwCompose_BuildModelMeshFiltered(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan,
+    const PortZwComposeOverlayFilter *filters, size_t filter_count,
+    PortZwModelInfo *out_model, void **out_mesh_bytes, size_t *out_mesh_size) {
+    if (filters == NULL) return 0;
+    return compose_build_model_mesh_filtered(sources, plan, filters, filter_count,
+                                              out_model, out_mesh_bytes, out_mesh_size);
+}
+
+int PortZwCompose_BuildModelMesh(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, PortZwModelInfo *out_model,
+    void **out_mesh_bytes, size_t *out_mesh_size) {
+    return compose_build_model_mesh_filtered(sources, plan, NULL, 0u,
+                                              out_model, out_mesh_bytes, out_mesh_size);
+}
+
 
