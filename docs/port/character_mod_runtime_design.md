@@ -526,3 +526,20 @@ Commits:
 - [3963d44 — updated PAK fixtures](https://github.com/SCPMisakiStar/DragonLR/commit/3963d442d5d60fe3a8d7e402eea3edc5c7a96523)
 
 The test source has been updated but the test executable has not been run in this environment. No Android build or APK compilation was started.
+
+
+## Fusion update — expanded model binder index map and one unresolved boundary
+
+A second pass over the complete `BtlObj_BindTables` body mapped the model-file lookups precisely:
+
+- Fixed model entries: 1, 2, 3, 0x0C, 0x0D, 0x12–0x19 (with gaps as explicitly read), 0x1B, 0x1C, 0x16, 0x17.
+- Secondary-motion tables: 0x1D–0x24, 0x25–0x28, and 0x29–0x2B.
+- Face textures: 4–0x0B, 0x0E–0x11.
+- Lip entries: 100 lookups beginning at 0x35 when the save-language flag is clear, or 0x99 when it is set.
+- Progress-dependent model entry: `gProgress->unk00 + 0x2D).
+- Effects entries: 1–5 and 6, when file[2] exists.
+- Animation entries: 1–0x19E, when file[1] exists.
+
+The model composer currently requires exactly 252 PAK entries (indices 0–251). The high-language lip lookup arithmetic reaches index 0xFC (252) if interpreted as a zero-based PAK entry index. The `BObjFile_GetEntry` routine itself is external to the decompiled C body; its symbol note only says it returns an entry pointer or NULL for an empty entry. Therefore I am **not** changing the model part count based on arithmetic alone. Before altering the 252-part invariant, the exact index convention and real stock PAK table length must be checked against the original binary/known-good resource. The progress-dependent lookup also needs its runtime range bounded against the actual PAK.
+
+This is now an explicit compatibility check to resolve, not an assumed-safe condition. The 252-part model builder remains unchanged until the original file-table semantics are confirmed.
