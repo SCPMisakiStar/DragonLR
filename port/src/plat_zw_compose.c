@@ -598,6 +598,22 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
         model->batch_count > PORT_ZW_MODEL_MAX_BATCHES ||
         remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
         remap->ramp_count > 16u || mesh_size > UINT32_MAX) return 0;
+    for (i = 0; i < remap->picture_count; ++i) {
+        uint32_t j;
+        if ((remap->pictures[i].source_key & ~0x3fff3fffu) != 0u ||
+            (remap->pictures[i].destination_key & ~0x3fff3fffu) != 0u) return 0;
+        for (j = 0; j < i; ++j) {
+            if (remap->pictures[j].source_key == remap->pictures[i].source_key) return 0;
+        }
+    }
+    for (i = 0; i < remap->ramp_count; ++i) {
+        uint32_t j;
+        if (remap->ramps[i].source_key > 0x3fffu ||
+            remap->ramps[i].destination_key > 0x3fffu) return 0;
+        for (j = 0; j < i; ++j) {
+            if (remap->ramps[j].source_key == remap->ramps[i].source_key) return 0;
+        }
+    }
 
     /* First pass: validate every referenced key and its byte range. */
     for (i = 0; i < model->batch_count; ++i) {
