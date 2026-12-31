@@ -71,6 +71,7 @@ typedef enum PortZwPartSlot {
 /* Maps the native skeleton node IDs to the creator's twelve selectable part slots. */
 int PortZwCompose_SlotForNode(uint16_t node);
 int PortZwCompose_IsHeadNode(uint16_t node);
+/* Resolves ordinary body nodes below 0x47. Special objects 0x40..0x43 and chain nodes are handled separately. */
 int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwNodeSource *out);
