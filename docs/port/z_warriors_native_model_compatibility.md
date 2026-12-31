@@ -134,3 +134,12 @@ The remaining integration work is to port the Z Warriors composition step that p
 The Z Warriors parser permits up to 320 mesh records. One model fits that limit, but two large custom models can request more than 512 parts in total, before accounting for other objects. The eventual loader integration must preflight the global free-part count before `BtlObjMdl_AllocParts` runs, or otherwise make allocation failure safe. Do not treat the parser's 320-record limit as proof that two-player loading is safe.
 
 Also, the native model header's bit 31 at +0x0C is `ObjMdlFile.bound`. `BtlObjMdl_BindFiles` only rebases VIF TEX0 addresses on the first bind; a file already marked bound skips that pass. Fusion's native-model texture validator now rejects an already-bound model part so runtime VRAM addresses from a previous load cannot be reused as source-file addresses.
+
+## 12. First composer primitive: node-to-slot and chain ownership classification
+
+Fusion now has a standalone `plat_zw_compose` module with the source-compatible 12-slot node map and the two hierarchy-based chain classifiers:
+- `PortZwCompose_SlotForNode` maps the body skeleton IDs to hair/head/face/chest/waist/arms/hands/hips/shins/feet/accessories.
+- `PortZwCompose_ChainSlotForRecord` follows parent links to the chain root and its body anchor, classifying head-attached chains as hair except special root 111 (halo), which remains an accessory.
+- `PortZwCompose_ChainPartForRecord` determines whether a chain belongs to a replaceable body part (for example, waist tails or chest capes), or should remain an independent hair/accessory chain.
+
+The module validates parent-first indices while walking the hierarchy and does not mutate model data. Regression cases cover the node map, nested chains, special node 111, body-part attachment, and malformed parent links. This is the first reusable composition layer; it does not yet copy geometry, merge textures, or build the final model PAK.
