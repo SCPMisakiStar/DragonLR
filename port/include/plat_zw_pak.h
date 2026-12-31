@@ -70,6 +70,14 @@ typedef struct PortZwModelBatch {
     uint16_t record_index;
 } PortZwModelBatch;
 
+typedef struct PortZwModelVertex {
+    float position[3];
+    float weight;
+    float normal[3];
+    float uv[2];
+    float reserved[2];
+} PortZwModelVertex;
+
 typedef struct PortZwModelInfo {
     uint32_t record_count;
     uint32_t records_offset;
@@ -111,6 +119,10 @@ typedef struct PortZwModelPart {
 int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out);
 /* Inspects the model mesh record stream (normally PAK part 2), including hierarchy. */
 int PortZwModel_InspectMesh(const void *bytes, size_t size, PortZwModelInfo *out);
+/* Decodes one VIF batch into native vertex fields; returns 1 on success. */
+int PortZwModel_ReadBatchVertices(const void *bytes, size_t size,
+                                  const PortZwModelInfo *info, uint32_t batch_index,
+                                  PortZwModelVertex *vertices, size_t capacity);
 /* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Validates a Z Warriors PAK and inspects its native mesh payload (part 2). */
