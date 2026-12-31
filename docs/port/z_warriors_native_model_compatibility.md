@@ -85,3 +85,11 @@ A further native limitation was found in `BObjLink`: its `node` byte was declare
 Fusion now treats `BObjLink.node` as `u8` and widens the two StepAll local IDs to `s32`. This preserves the structure layout (the field remains one byte at +0x21) while retaining the full unsigned node ID. The Z Warriors parser still enforces the stricter model-node maximum of 161, so the wider byte representation does not authorize arbitrary IDs.
 
 This change is source-level only. No Android APK was built, and runtime behavior still needs an in-game test with a character whose secondary-motion chain includes a node ID of 128 or greater.
+
+## 8. Native hierarchy and chain-table limits now enforced by the validator
+
+The native type-B chain builder in `src/battle/bobj_b_b.c` keeps a 32-element `ids` stack and stores the root at index 1. The largest safe zero-based record depth is therefore 30. The general Z Warriors parser still understands depth up to 63 for inspection, but `PortZwPak_ValidateNativeModel` now rejects models deeper than the native stack can safely represent.
+
+The same native builders allocate fixed link stacks of 16 type-A and 8 type-B links. The validator now rejects duplicate node IDs in the model hierarchy and duplicate chain IDs within or across the A/B parameter tables. This ensures each active chain parameter maps to one actual model node and cannot overrun the native link arrays through duplicate records.
+
+Regression cases were added for duplicate A/B slots and a 32-record hierarchy whose final record reaches depth 31. These tests are committed but have not yet been executed in this environment.
