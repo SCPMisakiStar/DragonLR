@@ -2047,7 +2047,7 @@ static int vk_init(void) {
                 fprintf(stderr, "POST_VK target unavailable; original blit retained (%s)\n", SDL_GetError());
             }
         }
-        fs = shader(SHADER_CODE(kFsrFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+        fs = shader(SHADER_CODE(kFsr_vkFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         ci.fragment_shader = fs;
         sFsrPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
         if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
