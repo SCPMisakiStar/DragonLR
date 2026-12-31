@@ -974,7 +974,7 @@ int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
     PortZwModelInfo mesh_info, validated_model;
     PortZwTextureInfo texture_info, validated_textures;
     PortZwChainInfo validated_chains;
-    unsigned char *built = NULL;
+    void *built = NULL;
     size_t built_size = 0u;
     uint32_t i;
 
@@ -1003,7 +1003,7 @@ int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
     parts[PORT_ZW_MODEL_TEXTURE_PART].bytes = texture_bytes;
     parts[PORT_ZW_MODEL_TEXTURE_PART].size = (uint32_t)texture_size;
 
-    if (!PortZwPak_BuildModel(parts, (void **)&built, &built_size)) return 0;
+    if (!PortZwPak_BuildModel(parts, &built, &built_size)) return 0;
     if (!PortZwPak_ValidateNativeModel(built, built_size, &validated_model,
                                        &validated_textures, &validated_chains)) {
         free(built);
