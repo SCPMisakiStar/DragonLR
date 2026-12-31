@@ -876,9 +876,12 @@ int PortZwPak_ValidateNativeTextureBinding(const void *data, size_t size) {
     if (bytes == NULL || !PortZwPak_InspectModel(data, size, &pak) ||
         !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_MESH_PART, &model) ||
         !PortPak_GetEntry(data, size, &pak.pak, PORT_ZW_MODEL_TEXTURE_PART, &texture) ||
-        model.size < 0x58u || texture.size == 0u) return 0;
+        model.size < 0x70u || texture.size == 0u) return 0;
 
     model_bytes = bytes + model.offset;
+    /* BtlObjMdl_BindFiles must perform the first-bind TEX0 rebasing. A model file
+       already marked bound contains runtime VRAM addresses and skips that pass. */
+    if ((read_le32(model_bytes + 0x0cu) & 0x80000000u) != 0u) return 0;
     if (!PortZwTexture_Inspect(bytes + texture.offset, texture.size, &tex)) return 0;
     first = model_bytes[0x4eu];
     count = model_bytes[0x4fu];
