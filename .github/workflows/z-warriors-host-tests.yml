@@ -1,0 +1,31 @@
+name: Z Warriors character host tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Fusion]
+    paths:
+      - "port/src/plat_zw_*.c"
+      - "port/src/plat_zw_*.inc"
+      - "port/src/plat_pak_inspector.c"
+      - "port/src/plat_character_*.c"
+      - "port/include/plat_zw_*.h"
+      - "port/include/plat_character_*.h"
+      - "port/tests/characters/**"
+      - ".github/workflows/z-warriors-host-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host compiler
+        run: sudo apt-get update -q && sudo apt-get install -y -q build-essential
+
+      - name: Run parser, composer, and character staging tests
+        run: sh port/tests/characters/run_zw_tests.sh
