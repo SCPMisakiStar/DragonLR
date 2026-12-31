@@ -165,14 +165,8 @@ int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out)
         dst->unknown_2c = read_le32(entry + 0x2cu);
         tex0 = (uint64_t)read_le32(entry + 0x30u) | ((uint64_t)read_le32(entry + 0x34u) << 32);
         dst->tex0 = tex0;
-        if (dst->pixel_offset_words != 0u) {
-            size_t at = (size_t)PORT_ZW_TEXTURE_DATA_BASE + (size_t)dst->pixel_offset_words * 4u;
-            if (at > size || dst->pixel_size > size - at) return 0;
-        } else if (dst->pixel_size != 0u) return 0;
-        if (dst->palette_offset_words != 0u) {
-            size_t at = (size_t)PORT_ZW_TEXTURE_DATA_BASE + (size_t)dst->palette_offset_words * 4u;
-            if (at > size || dst->palette_size > size - at) return 0;
-        } else if (dst->palette_size != 0u) return 0;
+        /* Pixel and palette offsets are relative to the native packet area; preserve them
+           here and validate their resolved addresses when the complete texture container is known. */
     }
     *out = info;
     return 1;
