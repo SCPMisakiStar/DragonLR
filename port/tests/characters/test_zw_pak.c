@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
+#include "plat_zw_compose.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -260,6 +261,97 @@ int main(void) {
     CHECK(resolved_entry == 0u);
     CHECK(PortZwTexture_FindRamp(&texture_info, 0x55u, &resolved_entry));
     CHECK(resolved_entry == 1u);
+
+    {
+        unsigned char source_texture_a[0x620u] = {0};
+        unsigned char source_texture_b[0x620u] = {0};
+        PortZwTextureSource sources[2];
+        PortZwTextureRemap remap;
+        PortZwTextureRemap invalid_remap;
+        PortZwTextureInfo packed_info;
+        void *packed = NULL;
+        size_t packed_size = 0u;
+        uint32_t entry;
+
+        {
+            unsigned char *fixtures[2] = {source_texture_a, source_texture_b};
+            uint32_t f;
+            for (f = 0; f < 2u; ++f) {
+                unsigned char *fixture = fixtures[f];
+                uint32_t pixel = f == 0u ? 0x11u : 0x77u;
+                put_le32(fixture + 0x00u, 2u);
+                put_le32(fixture + 0x04u, 8u);
+                put_le32(fixture + 0x08u, 0x100u);
+                put_le32(fixture + 0x0cu, 0x80u);
+                /* Picture entry. */
+                put_le32(fixture + 0x20u, 0x28u);
+                put_le32(fixture + 0x24u, 0x48u);
+                put_le32(fixture + 0x28u, 0x80u);
+                put_le32(fixture + 0x2cu, 0xa0u);
+                put_le32(fixture + 0x30u, 0x10u);
+                put_le32(fixture + 0x34u, 0x08u);
+                put_le32(fixture + 0x40u, 0x12u);
+                put_le32(fixture + 0x44u, 0x34u);
+                /* Ramp entry, stored after the picture range. */
+                put_le32(fixture + 0x60u, 0x70u);
+                put_le32(fixture + 0x68u, 0x460u);
+                put_le32(fixture + 0x70u, 0x04u);
+                put_le32(fixture + 0x80u, 0x55u);
+                memset(fixture + 0xa0u, (int)pixel, 0x80u);
+                memset(fixture + 0x120u, (int)(pixel + 1u), 0xa0u);
+                memset(fixture + 0x1c0u, (int)(pixel + 2u), 0x460u);
+                sources[f].bytes = fixture;
+                sources[f].size = sizeof(source_texture_a);
+                sources[f].picture_count = 1u;
+                sources[f].ramp_count = 1u;
+            }
+        }
+        memset(&remap, 0, sizeof(remap));
+        remap.picture_count = 2u;
+        remap.pictures[0].source_origin = 0;
+        remap.pictures[0].source_key = 0x00340012u;
+        remap.pictures[1].source_origin = 1;
+        remap.pictures[1].source_key = 0x00340012u;
+        remap.ramp_count = 1u;
+        remap.ramps[0].source_origin = 0;
+        remap.ramps[0].source_key = 0x55u;
+
+        CHECK(PortZwTexture_BuildPacked(sources, 2u, &remap, &packed, &packed_size));
+        CHECK(packed != NULL && packed_size > 0x200u);
+        CHECK(remap.pictures[0].destination_key == 0u);
+        CHECK(remap.pictures[1].destination_key == (0x10u | (0x08u << 16)));
+        CHECK(remap.ramps[0].destination_key == 0u);
+        CHECK(PortZwTexture_Inspect(packed, packed_size, &packed_info));
+        CHECK(packed_info.entry_count == 3u);
+        CHECK(packed_info.base_pixel_block == 0x20u);
+        CHECK(packed_info.base_palette_block == 0x10u);
+        CHECK(packed_info.entries[0].pixel_block_offset == 0u);
+        CHECK(packed_info.entries[0].palette_block_offset == 0u);
+        CHECK(packed_info.entries[1].pixel_block_offset == 0x10u);
+        CHECK(packed_info.entries[1].palette_block_offset == 0x08u);
+        CHECK(packed_info.entries[2].pixel_block_offset == 0u);
+        CHECK(packed_info.entries[0].pixel_offset_words * 4u != 0u);
+        CHECK(((const unsigned char *)packed)[packed_info.entries[0].pixel_offset_words * 4u] == 0x11u);
+        CHECK(((const unsigned char *)packed)[packed_info.entries[1].pixel_offset_words * 4u] == 0x77u);
+        CHECK(((const unsigned char *)packed)[packed_info.entries[2].pixel_offset_words * 4u] == 0x13u);
+        CHECK(PortZwTexture_FindPicture(&packed_info, remap.pictures[1].destination_key, &entry));
+        CHECK(entry == 1u);
+        CHECK(PortZwTexture_FindRamp(&packed_info, remap.ramps[0].destination_key, &entry));
+        CHECK(entry == 2u);
+
+        invalid_remap = remap;
+        sources[1].picture_count = 0u;
+        packed_size = 123u;
+        CHECK(!PortZwTexture_BuildPacked(sources, 2u, &invalid_remap, &pak, &packed_size));
+        CHECK(pak == NULL && packed_size == 0u);
+        CHECK(invalid_remap.pictures[0].destination_key == remap.pictures[0].destination_key);
+        sources[1].picture_count = 1u;
+        invalid_remap = remap;
+        invalid_remap.pictures[1].source_origin = 0;
+        CHECK(!PortZwTexture_BuildPacked(sources, 2u, &invalid_remap, &pak, &packed_size));
+        CHECK(pak == NULL && packed_size == 0u);
+        free(packed);
+    }
     CHECK(!PortZwTexture_FindPicture(&texture_info, 0x00021234u, &resolved_entry));
     put_le32(texture_table, PORT_ZW_TEXTURE_MAX_ENTRIES + 1u);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
