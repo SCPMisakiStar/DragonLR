@@ -868,7 +868,7 @@ int main(void) {
         plan.entries[1].source_node = 80u;
         plan.entries[1].node = 80u;
         plan.entries[1].depth = 1u;
-        plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_CHAIN;
+        plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_LAYER;
 
         memset(&output_model, 0, sizeof(output_model));
         output_model.record_count = 2u;
@@ -877,6 +877,7 @@ int main(void) {
         output_model.records[1].node = 80u;
         output_model.batch_count = 1u;
         output_model.batches[0].record_index = 1u;
+        output_model.batches[0].offset = 0x130u;
         output_model.batches[0].vertex_offset = 0x188u;
         output_model.batches[0].vertex_count = 1u;
         CHECK(PortZwCompose_BuildBatchOrigins(&output_model, &plan, batch_origins, 1u));
@@ -894,10 +895,12 @@ int main(void) {
         write_le_float(mesh + 0x18cu, 2.0f);
         write_le_float(mesh + 0x190u, 3.0f);
         write_le_float(mesh + 0x194u, 1.0f);
+        write_le_float(mesh + 0x1a0u, 1.0f); /* unit normal along +Z */
 
         CHECK(PortZwCompose_TransformPlannedMesh(mesh, sizeof(mesh), &output_model, sources, &plan));
         CHECK(read_le_float(mesh + 0x188u) == 10.0f);
         CHECK(read_le_float(mesh + 0x18cu) == 2.0f);
+        CHECK(read_le_float(mesh + 0x190u) > 3.02f && read_le_float(mesh + 0x190u) < 3.04f);
         CHECK(read_le_float(mesh + 0xe0u) == 9.0f);
         CHECK(read_le_float(mesh + 0xf0u) == 9.0f);
         CHECK(read_le_float(mesh + 0x110u) == 10.0f);
