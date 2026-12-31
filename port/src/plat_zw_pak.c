@@ -994,6 +994,7 @@ typedef struct PortZwPackedTextureItem {
 } PortZwPackedTextureItem;
 
 static size_t zw_texture_align16(size_t value) {
+    if (value > (size_t)-1 - 15u) return 0u;
     return (value + 15u) & ~(size_t)15u;
 }
 
@@ -1001,7 +1002,7 @@ static int zw_texture_add_size(size_t *total, uint32_t payload_size, uint32_t pa
     size_t padded;
     if (payload_offset_words == 0u) return 1;
     padded = zw_texture_align16((size_t)payload_size);
-    if (padded > (size_t)-1 - *total) return 0;
+    if (padded == 0u || padded > (size_t)-1 - *total) return 0;
     *total += padded;
     return 1;
 }
@@ -1073,7 +1074,7 @@ static int zw_texture_copy_payload(unsigned char *out, size_t out_size, size_t *
     if ((*cursor & 3u) != 0u) return 0;
     if (*cursor / 4u > UINT32_MAX) return 0;
     padded = zw_texture_align16((size_t)payload_size);
-    if (*cursor > out_size || padded > out_size - *cursor) return 0;
+    if (padded == 0u || *cursor > out_size || padded > out_size - *cursor) return 0;
     *out_offset_words = (uint32_t)(*cursor / 4u);
     if (payload_size != 0u) memcpy(out + *cursor, (const unsigned char *)source->bytes + source_offset, payload_size);
     *cursor += padded;
