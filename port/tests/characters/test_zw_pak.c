@@ -667,10 +667,9 @@ int main(void) {
         CHECK(PortZwChain_Inspect(merged_chain, merged_chain_size, &merged_info));
         CHECK(merged_info.node_a[0] == 0x50u && merged_info.node_a[1] == 0x48u);
         CHECK(merged_info.active_a == 2u);
-        CHECK(((unsigned char *)merged_chain)[0x10u] == 0u);
-        CHECK(((unsigned char *)merged_chain)[0x10u + 4u] == 0u);
+        CHECK(memcmp((unsigned char *)merged_chain + 0x10u, donor_chain + 0x10u, 4u) == 0);
+        CHECK(((unsigned char *)merged_chain)[0x14u] == 0u);
         CHECK(((unsigned char *)merged_chain)[0x0d0u] == 0x5au);
-        CHECK(((unsigned char *)merged_chain)[0x10u] == 0u);
         free(merged_chain);
         merged_chain = NULL;
         bindings[1].output_node = bindings[0].output_node;
