@@ -73,3 +73,24 @@ Before changing `BtlObjMdl_Create`, `BtlObjDraw_Draw`, or the battle loader:
    unbound character.
 
 No battle renderer or character-loader integration is claimed by this document.
+
+
+## Native bounds and model header layout (confirmed in `include/battle/btl_obj.h`)
+
+The native bounds record is a fixed 0x60-byte structure linked by a byte offset:
+
+- `next` at +0x00; `last` at +0x06; `enabled` at +0x08.
+- Native node index at +0x0A.
+- Four `Vec4` values at +0x10, +0x20, +0x30, and +0x40; the final two are the transformed box centre and half-extent.
+- The record therefore carries a native node reference and a box, not a Z Warriors source-node identifier that can be copied without mapping.
+
+The portion of `BtlObjModel` read by the object module is a 0x3C-byte header:
+
+- flags at +0x0C; fade distances at +0x10 and +0x14.
+- alpha-table row at +0x28; sixteen base material alpha values at +0x2C.
+
+This is only the header contract visible in `btl_obj.h`; it does not describe the model's geometry/material payload or prove that a Z Warriors model can be converted by writing this header.
+
+The native per-view draw list is `BtlObjDrawList`: twelve `BtlObj *` entries followed by a count at +0x30 (size 0x34). `BtlObjVis` stores two such lists, the associated view pointers, view count, and flags (size 0x7C). These structures confirm the registration/visibility boundary, but not the internal draw packet format.
+
+The object header declares `BtlObj_InitDraw`, `BtlObj_TermDraw`, `BtlObj_BeginDraw`, and `BtlObj_UploadAlphaTable`. The inspected `src/battle/btl_obj.c` delegates model binding to external `BtlObjMdl_Create/Destroy` routines and does not contain a `BtlObjDraw_Draw` definition. The exact renderer implementation and native model payload layout therefore remain open research items; no custom renderer bridge should be implemented from these declarations alone.
