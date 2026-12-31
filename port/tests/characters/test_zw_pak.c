@@ -41,8 +41,22 @@ int main(void) {
     put_le32(metadata + 20, 0x3f800000u);
     parts[PORT_ZW_MODEL_METADATA_PART].bytes = metadata;
     parts[PORT_ZW_MODEL_METADATA_PART].size = sizeof(metadata);
+    parts[2].bytes = NULL; /* populated below after the mesh fixture is built */
     parts[0].bytes = tiny;
     parts[0].size = sizeof(tiny);
+
+    make_mesh_header(mesh, sizeof(mesh), 0x90u);
+    put_le32(mesh + 0x90u, 0x40u);
+    mesh[0x90u + 0x0au] = 1u;
+    put_le32(mesh + 0xd0u, 0x40u);
+    mesh[0xd0u + 4u] = 1u;
+    mesh[0xd0u + 0x0au] = 2u;
+    put_le32(mesh + 0x110u, 0x40u);
+    mesh[0x110u + 4u] = 1u;
+    mesh[0x110u + 6u] = 1u;
+    mesh[0x110u + 0x0au] = 3u;
+    parts[2].bytes = mesh;
+    parts[2].size = sizeof(mesh);
 
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
@@ -56,6 +70,9 @@ int main(void) {
     CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
+    CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
+    CHECK(model_info.record_count == 3u);
+    CHECK(model_info.records[2].parent == 0);
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     put_le32(mesh + 0x90u, 0x40u);
