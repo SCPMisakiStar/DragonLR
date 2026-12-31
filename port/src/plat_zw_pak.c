@@ -1649,3 +1649,68 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     *out_size = total;
     return 1;
 }
+
+
+static int zw_anim_append_category_range(PortZwAnimDonorRange *ranges,
+                                         size_t *count,
+                                         const PortZwAnimWarriorSpec *spec,
+                                         PortZwAnimCategory category,
+                                         uint16_t first_part,
+                                         uint16_t part_count) {
+    PortZwAnimDonorRange *range;
+    if (ranges == NULL || count == NULL || spec == NULL ||
+        category >= PORT_ZW_ANIM_CATEGORY_COUNT || part_count == 0u ||
+        *count >= PORT_ZW_ANIM_MAX_WARRIOR_RANGES) return 0;
+    if (spec->category_paks[category] == NULL) {
+        return spec->category_sizes[category] == 0u;
+    }
+    if (spec->category_sizes[category] == 0u) return 0;
+    range = &ranges[(*count)++];
+    range->pak_bytes = spec->category_paks[category];
+    range->pak_size = spec->category_sizes[category];
+    range->source_first_part = first_part;
+    range->destination_first_part = first_part;
+    range->part_count = part_count;
+    return 1;
+}
+
+int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
+                              const PortZwAnimWarriorSpec *spec,
+                              void *scratch, size_t scratch_size,
+                              void **out_bytes, size_t *out_size,
+                              PortZwAnimPakInfo *out_info) {
+    PortZwAnimDonorRange ranges[PORT_ZW_ANIM_MAX_WARRIOR_RANGES];
+    size_t count = 0u, i;
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (out_info != NULL) memset(out_info, 0, sizeof(*out_info));
+    if (base_bytes == NULL || spec == NULL ||
+        spec->override_count > PORT_ZW_ANIM_MAX_WARRIOR_RANGES ||
+        (spec->override_count != 0u && spec->overrides == NULL)) return 0;
+
+    /* Movement: locomotion, dash/step, and the shared transition motion. */
+    if (!zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x0eu, 0x18u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x28u, 0x0cu) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x18cu, 1u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_CHARGE, 0x34u, 3u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MELEE, 0x37u, 0x3cu) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MELEE, 0x8du, 7u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_KI, 0x7au, 0x13u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GRAB, 0x94u, 0x0au) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GRAB, 0x186u, 5u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GRAB, 0x198u, 1u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GUARD, 0xecu, 0x12u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_INTRO, 385u, 1u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_VICTORY, 387u, 1u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_TAUNT, 389u, 1u)) return 0;
+
+    if (spec->override_count > PORT_ZW_ANIM_MAX_WARRIOR_RANGES - count) return 0;
+    for (i = 0u; i < spec->override_count; ++i) {
+        if (spec->overrides[i].pak_bytes == NULL || spec->overrides[i].pak_size == 0u ||
+            spec->overrides[i].part_count == 0u) return 0;
+        ranges[count++] = spec->overrides[i];
+    }
+    return PortZwAnim_BuildComposedPak(base_bytes, base_size, ranges, count,
+                                       scratch, scratch_size, out_bytes, out_size, out_info);
+}
