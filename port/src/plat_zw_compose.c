@@ -77,7 +77,12 @@ int PortZwCompose_CollectFacePoints(
     if (points == NULL) return 0;
     for (i = 0; i < model->batch_count; ++i) {
         const PortZwModelBatch *batch = &model->batches[i];
-        if (batch->record_index >= model->record_count) { free(points); return 0; }
+        if (batch->record_index >= model->record_count ||
+            batch->vertex_offset > model_size ||
+            batch->vertex_count > (model_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) {
+            free(points);
+            return 0;
+        }
         if (model->records[batch->record_index].node == 48u &&
             batch->vertex_count != 0u && capacity == 0u) { free(points); return 0; }
     }
