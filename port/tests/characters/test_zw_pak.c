@@ -359,6 +359,23 @@ int main(void) {
             CHECK(face_info.entries[1].palette_block_offset == 0x0cu);
             free(face_packed);
         }
+        {
+            PortZwTextureRemap face_only;
+            PortZwTextureInfo face_only_info;
+            void *face_only_packed = NULL;
+            size_t face_only_size = 0u;
+            memset(&face_only, 0, sizeof(face_only));
+            face_only.has_face = 1u;
+            face_only.face_source_origin = 0;
+            face_only.face_source_index = 0u;
+            CHECK(PortZwTexture_BuildPacked(sources, 2u, &face_only,
+                                            &face_only_packed, &face_only_size));
+            CHECK(face_only.picture_count == 1u && face_only.face_output_index == 0u);
+            CHECK(PortZwTexture_Inspect(face_only_packed, face_only_size, &face_only_info));
+            CHECK(face_only_info.entry_count == 1u);
+            CHECK(face_only_info.entries[0].pixel_block_offset == 0x08u);
+            free(face_only_packed);
+        }
 
         invalid_remap = remap;
         sources[1].picture_count = 0u;
