@@ -101,3 +101,13 @@ Dragon Rage's current mod manager marks model files larger than `OLD_MODEL_SIZE 
 The 252-part writer can produce a file larger than 0xCE000, and its current API does not impose a total output-size ceiling. Therefore, before the creator's output is connected to the fighter loader, Fusion needs an explicit large-model policy: either safely support dynamically sized model buffers through initial load, character reload, swap, and teardown, or reject oversize files before any fixed-buffer read. Merely checking the PAK's internal offsets is not enough to prevent a buffer overrun.
 
 This is not changed in the current work. Do not feed an unbounded generated model PAK into the existing fixed-slot request path until this is resolved.
+
+## 10. Z Warriors mesh batches are not yet a native Vu1Node stream
+
+DragonLR's renderer consumes a `Vu1Node` list. Each node has a 0xF0-byte transform/header area (position, rotation, parent/world matrices, and per-node vectors), followed by its VIF stream at +0xF0. `Vu1Node_Draw` submits that stream to VU1 program 8 through `Vu1Pkt_CallProg8`.
+
+The Z Warriors mesh parser instead reads DMA packets containing VIF batches marked `0x6C058000`; the batch header is followed by 12 words per vertex and the record stream ends with `0x70000000`. The native `Vu1Node_OrFlags` routine searches for a different marker, `VU1_VIF_NODE_HEADER = 0x6C038000`, inside each node's VIF stream before patching material flags.
+
+The shared `0x70000000` terminator is useful evidence that these formats are related, but it does not establish that a Z Warriors record can be passed directly to `Vu1Node_Draw`. The missing `BtlObjMdl_Create` implementation is still the key unknown: it may transform the PAK records into native node chunks, but that transformation is not visible in the decompiled C currently available. Until it is recovered or reproduced, neither the raw PAK records nor the CPU triangle-list helper are a proven renderer input.
+
+The next renderer task is to recover the native model-create transformation: how it creates the 0xF0-byte `Vu1Node` headers, derives matrices and node bounds, and adapts each `0x6C058000` batch to the VIF stream consumed by program 8. Keep this isolated from the existing horizontal renderer.
