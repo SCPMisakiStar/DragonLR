@@ -26,6 +26,7 @@ int main(void) {
         {0, -1}, {7, -1}, {49, -1}, {161, -1}
     };
     PortZwModelInfo model;
+    PortZwSkeletonInfo skeleton;
     uint32_t i;
 
     for (i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
@@ -72,6 +73,30 @@ int main(void) {
     model.records[2].parent = 1;
     model.records[1].parent = 2; /* malformed cycle / non-parent-first link */
     CHECK(PortZwCompose_ChainSlotForRecord(&model, 2) == -1);
+
+    memset(&model, 0, sizeof(model));
+    model.record_count = 14;
+    {
+        static const uint16_t nodes[14] = {16, 46, 9, 10, 11, 13, 14, 15, 19, 33, 20, 21, 34, 35};
+        static const float points[14][3] = {
+            {0.0f, 0.0f, 0.0f}, {0.0f, 10.0f, 0.0f}, {1.0f, 0.0f, 0.0f},
+            {1.0f, 5.0f, 0.0f}, {1.0f, 10.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+            {-1.0f, 5.0f, 0.0f}, {-1.0f, 10.0f, 0.0f}, {2.0f, 10.0f, 0.0f},
+            {-2.0f, 10.0f, 0.0f}, {3.0f, 10.0f, 0.0f}, {4.0f, 10.0f, 0.0f},
+            {-3.0f, 10.0f, 0.0f}, {-4.0f, 10.0f, 0.0f}
+        };
+        for (i = 0; i < 14u; ++i) {
+            set_record(&model, i, nodes[i], -1, 0);
+            memcpy(model.records[i].pivot_a, points[i], sizeof(points[i]));
+        }
+    }
+    CHECK(PortZwCompose_ExtractSkeleton(&model, &skeleton));
+    CHECK(skeleton.segment_count == 11u);
+    CHECK(skeleton.segments[0].start[0] == 0.0f && skeleton.segments[0].end[1] == 10.0f);
+    CHECK(skeleton.segments[7].start[0] == 2.0f && skeleton.segments[7].end[0] == 3.0f);
+    model.record_count = 13; /* without node 35, the final segment is omitted */
+    CHECK(PortZwCompose_ExtractSkeleton(&model, &skeleton));
+    CHECK(skeleton.segment_count == 10u);
 
     return 0;
 }
