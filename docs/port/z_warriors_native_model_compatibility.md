@@ -9,10 +9,11 @@ This note records verified constraints found while tracing DragonLR's native bat
 DragonLR currently exposes three relevant capacities:
 
 - `include/battle/bobj_a.h` defines `BOBJ_NODE_MAX = 71`. The animation track table in `BobjAnim` and the per-layer animation cursor array both use this limit. The sampling and retargeting code in `src/battle/bobj_a.c` iterates model node IDs against this constant. Therefore the normal native animation format only addresses IDs 0..70.
-- `include/battle/bobj_b.h` defines a separate `BOBJ_NODE_MAX = 0x80` for the node helper/secondary-motion portion. This is not the size of the object's node-pointer table and must not be treated as permission for animation tracks above 70.
-- `BObj` contains `nodes[0xA9]` at object offset `0xD6C`: 169 pointers, IDs 0..168. `BtlObj_GetNode` in `src/battle/bobj_a.c` computes the table address directly from the supplied ID and performs no bounds check. Callers must validate IDs before calling it.
+- The actual per-node lookup table is `parts.first[162]` at object offset `0xD6C`, documented by the local `ObjMdlObj` view in `include/sys/gfxm_e.h`. It has exactly 162 pointers for IDs 0..161, matching Z Warriors' `WP_NODES = 162`. `BtlObj_GetNode` indexes this table directly and performs no bounds check.
+- The nodes themselves come from the 512-element `BtlObjPoolE0` pool (0xE0 bytes each). `BtlObjMdl_AllocParts` allocates one pool element per mesh record and stores the first element for each node ID in `parts.first`; ordinary mesh records may therefore share a node ID.
+- `include/battle/bobj_b.h`'s separate `BOBJ_NODE_MAX = 0x80` is not the pointer-table size. The only limit relevant to ordinary keyframed animation is the 71-entry track/cursor table above.
 
-Dragon Rage's Z Warriors parser reports 162 source nodes. That count fits numerically in the native 169-entry pointer table, but it does **not** mean all 162 nodes can be animated by DragonLR's existing native animation player. IDs above 70 cannot be represented by the current `BobjAnim.track[71]` / cursor arrays. Any bridge must define and validate an explicit Z Warriors-node to native-node mapping, or separately extend the animation path with a deliberate compatibility design. It must never pass an unchecked Z Warriors node ID to `BtlObj_GetNode`.
+The Z Warriors node domain matches the native 162-entry lookup table exactly. IDs above 70 still cannot be represented by the current `BobjAnim.track[71]` / cursor arrays; they are used for secondary chains where configured. The bridge must validate every node ID as 0..161 before calling `BtlObj_GetNode`, and must not mistake the 512-element pool capacity or the 0x80 helper constant for the node-ID limit.
 
 ## 2. Native node allocation is a linked pool, not a flat mesh array
 
@@ -20,7 +21,7 @@ Each native `BObjNode` occupies 0xE0 bytes and is allocated from the 512-element
 - a linked node list at object + 0xD60, in bounds/skeleton record order;
 - the ID-to-node pointer table at object + 0xD6C.
 
-The native skeleton/bounds records are parent-first and carry a relative `next` byte offset, `pop` stack count, nonzero `last` marker, and node ID. These are consumed by pose, bounds, and secondary-motion code. A bridge must preserve hierarchy order and stack-pop semantics, not merely copy vertex positions or node IDs.
+The native skeleton/bounds records are parent-first and carry a relative `next` byte offset, `pop` stack count, nonzero `last` marker, and node ID. `BtlObjMdl_AllocParts` allocates a pool part for every mesh record and indexes the first part for each of the 162 node IDs; repeated ordinary mesh records can share a node. These records are consumed by pose, bounds, draw-list, and secondary-motion code. A bridge must preserve hierarchy order and stack-pop semantics, not merely copy vertex positions or node IDs.
 
 ## 3. The native model binder expects a specific resource-entry layout
 
@@ -49,7 +50,7 @@ The remaining native bridge work is to construct the native `BtlObjBound` / `BOb
 ## 5. Safe integration sequence
 
 1. Keep the 252-entry PAK wrapper and exact native part indices intact; finish and test the Z Warriors mesh/texture parsers independently.
-2. Define an explicit node-ID mapping with a hard upper bound of 169 native pointer slots and a separately enforced 71-node native animation limit.
+2. Validate node IDs against the 162-entry native lookup table and separately enforce the 71-node native animation limit.
 3. Specify the native model-resource entries required by `BtlObj_BindTables`; classify each as required, optional, or synthesized, with format-level tests.
 4. Build the native `BtlObjBound` / `BObjNode` hierarchy and matrices in parent-first order, preserving pop counts, last markers, and each original +0x60 VIF chain for VU1 programs 0/1.
 5. Only then prototype an opt-in adapter at the resource binding/rebind boundary. Keep the original character IDs for gameplay tables and do not alter the normal loader until a custom model can pass validation.
@@ -66,7 +67,7 @@ DragonLR's native secondary-motion parameter block (`BObjChainParam`, model-file
 
 Both builders walk the model's bounds/skeleton records in order and match chain-node IDs against those parameter arrays. The Z Warriors implementation likewise composes the chain-parameter block by copying the donor's parameter data and remapping the donor's original chain ID to the chain's new ID. If no free slot exists, that donor chain cannot receive its copied parameter entry.
 
-Thus, the native design can represent chain node IDs in the larger node-pointer table, but native secondary motion is bounded by 24 configured chain slots, not by the 162 possible IDs. The port must:
+Thus, the native design can represent chain node IDs in its 162-entry node lookup table, but native secondary motion is bounded by 24 configured chain slots, not by the 162 possible IDs. The port must:
 1. preserve chain hierarchy and each chain's body anchor;
 2. assign at most 16 A and 8 B parameter slots;
 3. remap parameter entries to the composed output node IDs;
@@ -87,7 +88,7 @@ This +1 distinction is essential when auditing binder requirements. Do not renum
 
 ## 7. High chain IDs were being sign-extended by the native chain link
 
-A further native limitation was found in `BObjLink`: its `node` byte was declared `s8`, and both `BObjChainA_StepAll` and `BObjChainB_StepAll` copied that byte into an `s8 id` before calling `BtlObj_GetNode`. Z Warriors permits chain node IDs up to 161 (`0xA1`), and the native object pointer table has 169 entries, but IDs 128..161 become negative when stored/read as signed 8-bit values. Because `BtlObj_GetNode` performs direct pointer-table arithmetic without a bounds check, this is unsafe.
+A further native limitation was found in `BObjLink`: its `node` byte was declared `s8`, and both `BObjChainA_StepAll` and `BObjChainB_StepAll` copied that byte into an `s8 id` before calling `BtlObj_GetNode`. Z Warriors permits chain node IDs up to 161 (`0xA1`), and the native object pointer table has 162 entries, but IDs 128..161 become negative when stored/read as signed 8-bit values. Because `BtlObj_GetNode` performs direct pointer-table arithmetic without a bounds check, this is unsafe.
 
 Fusion now treats `BObjLink.node` as `u8` and widens the two StepAll local IDs to `s32`. This preserves the structure layout (the field remains one byte at +0x21) while retaining the full unsigned node ID. The Z Warriors parser still enforces the stricter model-node maximum of 161, so the wider byte representation does not authorize arbitrary IDs.
 
@@ -97,9 +98,9 @@ This change is source-level only. No Android APK was built, and runtime behavior
 
 The native type-B chain builder in `src/battle/bobj_b_b.c` keeps a 32-element `ids` stack and stores the root at index 1. The largest safe zero-based record depth is therefore 30. The general Z Warriors parser still understands depth up to 63 for inspection, but `PortZwPak_ValidateNativeModel` now rejects models deeper than the native stack can safely represent.
 
-The same native builders allocate fixed link stacks of 16 type-A and 8 type-B links. The validator now rejects duplicate node IDs in the model hierarchy and duplicate chain IDs within or across the A/B parameter tables. This ensures each active chain parameter maps to one actual model node and cannot overrun the native link arrays through duplicate records.
+The same native builders allocate fixed link stacks of 16 type-A and 8 type-B links. The validator now rejects duplicate chain IDs within or across the A/B parameter tables, and rejects repeated mesh records only when their node ID is configured for secondary motion. Ordinary mesh records may share a node ID because the native allocator keeps the first part for node lookup. This ensures each active chain parameter creates at most one native link and cannot overrun the fixed link arrays.
 
-Regression cases were added for duplicate A/B slots and a 32-record hierarchy whose final record reaches depth 31. These tests are committed but have not yet been executed in this environment.
+Regression cases cover high node ID 0xA1, repeated ordinary mesh records, repeated configured chain records, duplicate A/B slots, and a 32-record hierarchy whose final record reaches depth 31. These tests are committed but have not yet been executed in this environment.
 
 ## 9. Model-file capacity is a separate Android integration blocker
 
