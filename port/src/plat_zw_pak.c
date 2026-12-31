@@ -901,6 +901,96 @@ int PortZwAnim_Inspect(const void *data, size_t size, PortZwAnimInfo *out) {
     return 1;
 }
 
+
+int PortZwAnim_BuildComposedPak(const void *base_bytes, size_t base_size,
+                                const PortZwAnimDonorRange *ranges, size_t range_count,
+                                void *scratch, size_t scratch_size,
+                                void **out_bytes, size_t *out_size,
+                                PortZwAnimPakInfo *out_info) {
+    const unsigned char *base = (const unsigned char *)base_bytes;
+    PortPakInfo base_info;
+    PortPakEntryInfo entry;
+    PortZwAnimPakInfo validated;
+    const unsigned char **parts = NULL;
+    uint32_t *sizes = NULL;
+    unsigned char *built = NULL;
+    uint64_t header_size, total_size, cursor;
+    uint32_t i;
+    size_t r;
+    int ok = 0;
+
+    if (out_bytes == NULL || out_size == NULL || out_info == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    memset(out_info, 0, sizeof(*out_info));
+    memset(&base_info, 0, sizeof(base_info));
+    memset(&validated, 0, sizeof(validated));
+    if (base == NULL || scratch == NULL || scratch_size < PORT_ZW_ANIM_RAW_MAX_SIZE ||
+        (range_count != 0u && ranges == NULL) ||
+        !PortZwPak_InspectAnimationFile(base_bytes, base_size, &base_info) ||
+        base_info.entry_count < PORT_ZW_ANIM_MIN_PART_COUNT ||
+        (range_count != 0u && range_count > 64u)) return 0;
+
+    parts = (const unsigned char **)calloc(base_info.entry_count, sizeof(*parts));
+    sizes = (uint32_t *)calloc(base_info.entry_count, sizeof(*sizes));
+    if (parts == NULL || sizes == NULL) goto done;
+    for (i = 0; i < base_info.entry_count; ++i) {
+        if (!PortPak_GetEntry(base_bytes, base_size, &base_info, i, &entry)) goto done;
+        parts[i] = base + entry.offset;
+        sizes[i] = entry.size;
+    }
+
+    for (r = 0; r < range_count; ++r) {
+        PortPakInfo donor_info;
+        const unsigned char *donor = (const unsigned char *)ranges[r].pak_bytes;
+        uint32_t end = (uint32_t)ranges[r].first_part + ranges[r].part_count;
+        uint32_t j;
+        if (donor == NULL || ranges[r].part_count == 0u ||
+            end > base_info.entry_count ||
+            !PortZwPak_InspectAnimationFile(donor, ranges[r].pak_size, &donor_info) ||
+            donor_info.entry_count != base_info.entry_count) goto done;
+        for (j = ranges[r].first_part; j < end; ++j) {
+            if (!PortPak_GetEntry(donor, ranges[r].pak_size, &donor_info, j, &entry)) goto done;
+            parts[j] = donor + entry.offset;
+            sizes[j] = entry.size;
+        }
+    }
+
+    header_size = (4u + ((uint64_t)base_info.entry_count + 1u) * 4u + 0x3fu) & ~UINT64_C(0x3f);
+    total_size = header_size;
+    for (i = 0; i < base_info.entry_count; ++i) {
+        total_size += ((uint64_t)sizes[i] + 0x3fu) & ~UINT64_C(0x3f);
+        if (total_size > PORT_ZW_ANIM_MAX_FILE_SIZE || total_size > SIZE_MAX ||
+            total_size > UINT32_MAX) goto done;
+    }
+    built = (unsigned char *)calloc(1u, (size_t)total_size);
+    if (built == NULL) goto done;
+    write_le32(built, base_info.entry_count);
+    cursor = header_size;
+    for (i = 0; i <= base_info.entry_count; ++i) {
+        write_le32(built + 4u + (size_t)i * 4u, (uint32_t)cursor);
+        if (i < base_info.entry_count) {
+            if (sizes[i] != 0u) memcpy(built + (size_t)cursor, parts[i], sizes[i]);
+            cursor += ((uint64_t)sizes[i] + 0x3fu) & ~UINT64_C(0x3f);
+        }
+    }
+    if (cursor != total_size ||
+        !PortZwPak_ValidateAnimationPayloads(built, (size_t)total_size,
+                                             scratch, scratch_size, &validated)) goto done;
+    *out_bytes = built;
+    *out_size = (size_t)total_size;
+    *out_info = validated;
+    built = NULL;
+    ok = 1;
+
+done:
+    free(built);
+    free(parts);
+    free(sizes);
+    return ok;
+}
+
+
 int PortZwPak_ValidateAnimationPayloads(const void *data, size_t size,
                                         void *scratch, size_t scratch_size,
                                         PortZwAnimPakInfo *out) {
