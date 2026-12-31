@@ -506,7 +506,8 @@ int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
     out->has_mesh_record = 1;
 
     if (slot >= 0 && slot < PORT_ZW_SLOT_COUNT && donors != NULL && donors[slot].selected) {
-        if (!donors[slot].empty && donors[slot].model == NULL) return 0;
+        if (!donors[slot].empty && (donors[slot].model == NULL ||
+            donors[slot].model->record_count > PORT_ZW_MODEL_MAX_RECORDS)) return 0;
         out->geometry_origin = (int16_t)slot;
         out->skeleton_origin = donors[slot].empty
                                    ? PORT_ZW_COMPOSE_BODY_ORIGIN
