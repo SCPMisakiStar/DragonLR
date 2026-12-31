@@ -158,7 +158,7 @@ The model header and part-record layout in part 2 match the native structures de
 
 This exposed a real version mismatch in the first Fusion inspector: it required 57 PAK entries and read the texture table from part 3. Those assumptions did not match the current Dragon Rage `main` builder. Fusion has now been corrected to 252 entries and texture part 11, while retaining part 2 for meshes and part 25 for the current metadata. This corrects package framing and texture lookup only; it does not yet prove that every optional part or animation extension is supported by DragonLR.
 
-The source model's node IDs are also used for parts and their hierarchy, but the animation interface has its own 71-node limit. The next required offline compatibility step is to build and validate an explicit source-node to native-pose-node map, including the extra chain nodes, before the model can be admitted to a live `BtlResSlot`.
+The source model's 162 node IDs fit the native 162-entry part lookup and the 169-slot node pointer table. The 71-node animation limit applies only to per-motion tracks; nodes from 0x47 upward are handled by the native secondary-motion chain system using the chain-parameter part. Preserve the source IDs and validate the chain configuration rather than inventing a remap.
 
 
 ## Resource-slot entry mapping and node-table capacity
@@ -173,3 +173,10 @@ The resource-slot binding path is now confirmed in `src/battle/bobj_a.c` and `in
 The node-count distinction is also resolved. `BtlObj` has an ID-to-node pointer table of `0xA9` entries (169 slots) at +0xD6C, while `BtlObjMdl_AllocParts` has a 162-slot first-part table. The current Z Warriors model parser's node domain of 162 IDs (0..161) fits both native tables; the 71-node `BOBJ_NODE_MAX` is only the number of animation tracks per motion, not the size of the model's node table. `BtlObjAnim_SamplePose` only samples tracks for IDs below 71; higher chain nodes retain their rest pose and are handled by the secondary-motion system, whose parameter table is part 22 and whose chain nodes start at 0x47. This means an ID remap is not indicated by the layouts: preserve source node IDs, validate every ID below 162, and verify that the body and donor parts retain the common node convention.
 
 This makes the route materially clearer: the generated 252-part model PAK is already the resource-slot file 0, not a raw mesh that needs a new container. The native binding extracts its model, texture and chain parameter parts by the entry mapping above. The next offline task is to validate all native-consumed parts and the exact animation/effects resource tables, then add a PAK-to-`BtlResSlot` adapter behind a separate opt-in boundary. The live loader remains untouched until those checks pass.
+
+
+## Native bounds validation rule
+
+The source format allows 0x40-byte records for hierarchy-only nodes. These have a zero vertex-count/enable field at +0x08, so the native bounds pass skips them. Any enabled mesh record must be at least 0x60 bytes because `BtlObj_UpdateBounds` reads its centre at +0x40 and half-extent at +0x50. It must also contain at least one VIF batch for the renderer. Fusion's mesh inspector now enforces this distinction and rejects enabled records that cannot safely supply native bounds or geometry; empty 0x40-byte hierarchy records remain valid.
+
+The chain parameter mapping is now explicit: the PAK accessor's entry numbers are one-based, so native entry `0x17` resolves to part 22 (`BObjChainParam`). The builder's part-origin selection keeps part 22 from the body donor, which is the correct source for the skeleton's chain setup. Part 17 is the fighter parameter block and is a different resource.
