@@ -27,6 +27,49 @@ static void put_le_float(unsigned char *p, float value) {
     put_le32(p, bits);
 }
 
+static void put_le16(unsigned char *p, uint16_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+}
+
+static size_t make_identity_bpe(const unsigned char *raw, size_t raw_size,
+                                unsigned char *packed, size_t capacity) {
+    size_t p = 8u, pack_size;
+    uint32_t i;
+    if (raw == NULL || packed == NULL || raw_size == 0u || raw_size > INT16_MAX) return 0u;
+    pack_size = 8u + 130u + 2u + raw_size;
+    if (pack_size > capacity) return 0u;
+    memset(packed, 0, capacity);
+    put_le32(packed, (uint32_t)raw_size);
+    put_le32(packed + 4u, (uint32_t)pack_size);
+    packed[p++] = 255u; /* skip identity codes 0..127, then define code 128 */
+    packed[p++] = 128u;
+    packed[p++] = 126u; /* define identity codes 129..255 */
+    for (i = 129u; i < 256u; ++i) packed[p++] = (unsigned char)i;
+    packed[p++] = (unsigned char)(raw_size >> 8);
+    packed[p++] = (unsigned char)raw_size;
+    memcpy(packed + p, raw, raw_size);
+    return pack_size;
+}
+
+static size_t make_pak_with_first_entry(unsigned char *buffer, size_t capacity,
+                                        uint32_t count, const unsigned char *entry,
+                                        size_t entry_size) {
+    size_t header = (4u + 4u * ((size_t)count + 1u) + 0x3fu) & ~(size_t)0x3fu;
+    size_t part_size = (entry_size + 0x3fu) & ~(size_t)0x3fu;
+    size_t total = header + part_size;
+    uint32_t i;
+    if (entry == NULL || entry_size == 0u || total > capacity) return 0u;
+    memset(buffer, 0, capacity);
+    put_le32(buffer, count);
+    put_le32(buffer + 4u, (uint32_t)header);
+    for (i = 1u; i <= count; ++i) {
+        put_le32(buffer + 4u + (size_t)i * 4u, (uint32_t)total);
+    }
+    memcpy(buffer + header, entry, entry_size);
+    return total;
+}
+
 static size_t make_empty_pak(unsigned char *buffer, size_t capacity, uint32_t count) {
     size_t header = (4u + 4u * ((size_t)count + 1u) + 0x3fu) & ~(size_t)0x3fu;
     uint32_t i;
@@ -49,7 +92,11 @@ int main(void) {
     unsigned char tiny[3] = {1, 2, 3};
     PortZwPakInfo info;
     PortPakInfo companion_info;
-    unsigned char companion[0x700];
+    PortZwAnimPakInfo anim_pak_info;
+    unsigned char companion[0x1000];
+    unsigned char anim_raw[0x200];
+    unsigned char anim_bpe[0x300];
+    static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
     size_t companion_size;
     void *pak = NULL;
     size_t pak_size = 0;
@@ -78,6 +125,60 @@ int main(void) {
     companion_size = make_empty_pak(companion, sizeof(companion), PORT_ZW_EFFECT_MAX_PART_COUNT + 1u);
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
+
+    memset(anim_raw, 0, sizeof(anim_raw));
+    put_le16(anim_raw + 2u, 10u);
+    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE,
+                                      anim_bpe, sizeof(anim_bpe));
+    CHECK(anim_bpe_size != 0u);
+    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
+                                                PORT_ZW_ANIM_MIN_PART_COUNT,
+                                                anim_bpe, anim_bpe_size);
+    CHECK(companion_size != 0u);
+    CHECK(PortZwPak_ValidateAnimationPayloads(companion, companion_size,
+                                               anim_scratch, sizeof(anim_scratch), &anim_pak_info));
+    CHECK(anim_pak_info.decoded_entries == 1u && anim_pak_info.max_raw_size == PORT_ZW_ANIM_HEADER_SIZE);
+    CHECK(anim_pak_info.total_tracks == 0u && anim_pak_info.total_events == 0u);
+
+    memset(anim_raw, 0, sizeof(anim_raw));
+    put_le16(anim_raw + 2u, 10u);
+    put_le16(anim_raw + 6u, PORT_ZW_ANIM_HEADER_SIZE / 4u);
+    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE, 1u); /* rotation-only track */
+    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE + 2u, 1u);
+    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + 12u,
+                                      anim_bpe, sizeof(anim_bpe));
+    CHECK(anim_bpe_size != 0u);
+    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
+                                                PORT_ZW_ANIM_MIN_PART_COUNT,
+                                                anim_bpe, anim_bpe_size);
+    CHECK(PortZwPak_ValidateAnimationPayloads(companion, companion_size,
+                                               anim_scratch, sizeof(anim_scratch), &anim_pak_info));
+    CHECK(anim_pak_info.total_tracks == 1u);
+
+    put_le16(anim_raw + 6u, 0xffffu); /* track pointer outside the decoded animation */
+    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + 12u,
+                                      anim_bpe, sizeof(anim_bpe));
+    CHECK(anim_bpe_size != 0u);
+    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
+                                                PORT_ZW_ANIM_MIN_PART_COUNT,
+                                                anim_bpe, anim_bpe_size);
+    CHECK(!PortZwPak_ValidateAnimationPayloads(companion, companion_size,
+                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
+
+    memset(anim_raw, 0, sizeof(anim_raw));
+    put_le16(anim_raw + 2u, 10u);
+    anim_raw[1] = 1u;
+    put_le32(anim_raw + PORT_ZW_ANIM_HEADER_SIZE, 1u); /* hit begin */
+    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE + 8u, 5u);
+    put_le16(anim_raw + PORT_ZW_ANIM_HEADER_SIZE + 10u, 0xffffu); /* invalid shape offset */
+    anim_bpe_size = make_identity_bpe(anim_raw, PORT_ZW_ANIM_HEADER_SIZE + PORT_ZW_ANIM_EVENT_SIZE,
+                                      anim_bpe, sizeof(anim_bpe));
+    CHECK(anim_bpe_size != 0u);
+    companion_size = make_pak_with_first_entry(companion, sizeof(companion),
+                                                PORT_ZW_ANIM_MIN_PART_COUNT,
+                                                anim_bpe, anim_bpe_size);
+    CHECK(!PortZwPak_ValidateAnimationPayloads(companion, companion_size,
+                                                anim_scratch, sizeof(anim_scratch), &anim_pak_info));
 
     memset(parts, 0, sizeof(parts));
     memcpy(metadata, "BT3WARRI", 8);
