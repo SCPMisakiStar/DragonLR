@@ -1861,7 +1861,7 @@ static int zw_effects_get_camera_entry(const void *donor_bytes, size_t donor_siz
                                        const unsigned char **camera, size_t *camera_size) {
     const unsigned char *common, *camera_pack;
     size_t common_size, camera_pack_size;
-    PortPakInfo info;
+    PortPakInfo info, common_info;
     if (camera == NULL || camera_size == NULL) return -1;
     *camera = NULL;
     *camera_size = 0u;
@@ -1870,8 +1870,10 @@ static int zw_effects_get_camera_entry(const void *donor_bytes, size_t donor_siz
     if (!zw_effects_get_pak_part(donor_bytes, donor_size, 5u, &common, &common_size, NULL))
         return -1;
     if (common_size == 0u) return 1;
+    if (!PortPak_InspectMemory(common, common_size, &common_info)) return -1;
+    if (common_info.entry_count <= 7u || common_info.entry_count > 16u) return 0;
     if (!zw_effects_get_pak_part(common, common_size, 7u,
-                                 &camera_pack, &camera_pack_size, NULL)) return 1;
+                                 &camera_pack, &camera_pack_size, NULL)) return -1;
     if (camera_pack_size == 0u) return 1;
     if (!PortPak_InspectMemory(camera_pack, camera_pack_size, &info)) return -1;
     if (camera_index >= info.entry_count) return 1;
@@ -2053,13 +2055,21 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     total = header;
     for (i = 0u; i < base_info.entry_count; ++i) {
         size_t padded = align_part(entry_size[i]);
-        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded)
+        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
+            free(rebuilt_common);
             return 0;
+        }
         total += padded;
     }
-    if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) return 0;
+    if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) {
+        free(rebuilt_common);
+        return 0;
+    }
     built = (unsigned char *)calloc(1u, total);
-    if (built == NULL) return 0;
+    if (built == NULL) {
+        free(rebuilt_common);
+        return 0;
+    }
     write_le32(built, base_info.entry_count);
     offset = header;
     for (i = 0u; i <= base_info.entry_count; ++i) {
