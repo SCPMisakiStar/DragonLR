@@ -42,6 +42,10 @@ int main(void) {
     CHECK(info.pak.entry_count == PORT_ZW_MODEL_PART_COUNT);
     CHECK(info.has_warrior_metadata);
     CHECK(info.metadata_range_count == 1u);
+    CHECK(info.ranges[0].first_motion == 2u);
+    CHECK(info.ranges[0].motion_count == 1u);
+    CHECK(info.ranges[0].scale > 0.99f && info.ranges[0].scale < 1.01f);
+    CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
 
