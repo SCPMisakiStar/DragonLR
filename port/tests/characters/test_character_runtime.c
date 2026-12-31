@@ -8,6 +8,26 @@
 #include "plat_characters.h"
 #include "plat_zw_pak.h"
 
+/* This test exercises the runtime adapter's failure-atomicity contract. The native
+   PAK validators are linked as fail-closed stubs here; their parser suites are tested
+   separately by the Z Warriors/PAK test targets. */
+int PortZwPak_ValidateNativeModel(const void *bytes, size_t size,
+                                  PortZwModelInfo *model, PortZwTextureInfo *textures,
+                                  PortZwChainInfo *chains) {
+    (void)bytes; (void)size; (void)model; (void)textures; (void)chains;
+    return 0;
+}
+int PortZwPak_ValidateAnimationPayloads(const void *bytes, size_t size,
+                                        void *scratch, size_t scratch_size,
+                                        PortZwAnimPakInfo *out) {
+    (void)bytes; (void)size; (void)scratch; (void)scratch_size; (void)out;
+    return 0;
+}
+int PortZwPak_InspectEffectsFile(const void *bytes, size_t size, PortPakInfo *out) {
+    (void)bytes; (void)size; (void)out;
+    return 0;
+}
+
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
 static uint32_t package_hash(const char *id) {
