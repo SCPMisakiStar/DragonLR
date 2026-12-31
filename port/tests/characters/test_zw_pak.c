@@ -248,6 +248,12 @@ int main(void) {
         put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 0x47u); /* seam cannot use chain nodes */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 3u);
+        put_le64(pak_bytes + model_part.offset + 0x380u, ((uint64_t)1u << 37) | 0x9999u);
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        put_le64(pak_bytes + model_part.offset + 0x380u, ((uint64_t)1u << 37) | 0x1234u);
+        put_le64(pak_bytes + model_part.offset + 0x388u, (uint64_t)0x56u << 37);
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        put_le64(pak_bytes + model_part.offset + 0x388u, (uint64_t)0x55u << 37);
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
     }
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
@@ -262,6 +268,8 @@ int main(void) {
     put_le32(chain_table + 0x10u, 0u);
     CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     CHECK(model_info.record_count == 3u);
+    CHECK(model_info.seams.offset == 0x210u);
+    CHECK(model_info.seams.vertex_count == 3u && model_info.seams.triangle_count == 1u);
     CHECK(model_info.records[2].parent == 0);
     CHECK(model_info.batch_count == 1u);
     CHECK(model_info.vertex_count == 1u);
