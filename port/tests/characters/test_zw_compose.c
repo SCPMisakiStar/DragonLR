@@ -329,6 +329,7 @@ int main(void) {
             unsigned char texture_mesh[0x80] = {0};
             unsigned char texture_snapshot[0x80];
             PortZwTextureRemap remap;
+            int16_t batch_origins[1] = {0};
             uint64_t picture_tex0, ramp_tex0;
             memset(&remap, 0, sizeof(remap));
             model.batch_count = 1;
@@ -356,11 +357,13 @@ int main(void) {
             texture_mesh[43] = 0x00u;
             remap.picture_count = 1u;
             remap.ramp_count = 1u;
+            remap.pictures[0].source_origin = 0;
             remap.pictures[0].source_key = 0x00020001u;
             remap.pictures[0].destination_key = 0x00070006u;
+            remap.ramps[0].source_origin = 0;
             remap.ramps[0].source_key = 0x33u;
             remap.ramps[0].destination_key = 0x44u;
-            CHECK(PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             picture_tex0 = (uint64_t)texture_mesh[20] | ((uint64_t)texture_mesh[21] << 8) |
                            ((uint64_t)texture_mesh[22] << 16) | ((uint64_t)texture_mesh[23] << 24) |
                            ((uint64_t)texture_mesh[24] << 32) | ((uint64_t)texture_mesh[25] << 40) |
