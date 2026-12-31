@@ -70,6 +70,24 @@ static size_t make_pak_with_first_entry(unsigned char *buffer, size_t capacity,
     return total;
 }
 
+static size_t make_pak_with_entry_at(unsigned char *buffer, size_t capacity,
+                                          uint32_t count, uint32_t part_index,
+                                          const unsigned char *entry, size_t entry_size) {
+    size_t header = (4u + 4u * ((size_t)count + 1u) + 0x3fu) & ~(size_t)0x3fu;
+    size_t part_size = (entry_size + 0x3fu) & ~(size_t)0x3fu;
+    size_t total = header + part_size;
+    uint32_t i;
+    if (buffer == NULL || entry == NULL || entry_size == 0u ||
+        part_index >= count || total > capacity) return 0u;
+    memset(buffer, 0, capacity);
+    put_le32(buffer, count);
+    for (i = 0u; i <= count; ++i)
+        put_le32(buffer + 4u + (size_t)i * 4u,
+                 (uint32_t)(i <= part_index ? header : total));
+    memcpy(buffer + header, entry, entry_size);
+    return total;
+}
+
 static size_t make_empty_pak(unsigned char *buffer, size_t capacity, uint32_t count) {
     size_t header = (4u + 4u * ((size_t)count + 1u) + 0x3fu) & ~(size_t)0x3fu;
     uint32_t i;
@@ -94,6 +112,7 @@ int main(void) {
     PortPakInfo companion_info;
     PortZwAnimPakInfo anim_pak_info;
     unsigned char companion[0x1000];
+    unsigned char move_companion[0x1000];
     unsigned char anim_raw[0x200];
     unsigned char anim_bpe[0x300];
     static unsigned char anim_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
@@ -205,10 +224,29 @@ int main(void) {
     anim_range.part_count = 1u;
     warrior_anim_spec.overrides = &anim_range;
     warrior_anim_spec.override_count = 1u;
+    warrior_anim_spec.category_paks[PORT_ZW_ANIM_MOVE] = move_companion;
+    warrior_anim_spec.category_sizes[PORT_ZW_ANIM_MOVE] =
+        make_pak_with_entry_at(move_companion, sizeof(move_companion),
+                               PORT_ZW_ANIM_MIN_PART_COUNT, 0x0eu,
+                               anim_bpe, anim_bpe_size);
+    CHECK(warrior_anim_spec.category_sizes[PORT_ZW_ANIM_MOVE] != 0u);
     CHECK(PortZwAnim_BuildWarriorPak(companion, companion_size, &warrior_anim_spec,
                                      anim_scratch, sizeof(anim_scratch),
                                      &composed_anim, &composed_anim_size, &anim_pak_info));
     CHECK(composed_anim != NULL && composed_anim_size != 0u);
+    CHECK(PortPak_InspectMemory(move_companion,
+                                warrior_anim_spec.category_sizes[PORT_ZW_ANIM_MOVE],
+                                &composed_anim_info));
+    CHECK(PortPak_GetEntry(move_companion,
+                           warrior_anim_spec.category_sizes[PORT_ZW_ANIM_MOVE],
+                           &composed_anim_info, 0x0eu, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(composed_anim, composed_anim_size,
+                           &composed_anim_info, 0x0eu, &output_anim_entry));
+    CHECK(source_anim_entry.size == output_anim_entry.size);
+    CHECK(memcmp(move_companion + source_anim_entry.offset,
+                 (const unsigned char *)composed_anim + output_anim_entry.offset,
+                 source_anim_entry.size) == 0);
     free(composed_anim);
     composed_anim = NULL;
     composed_anim_size = 0u;
