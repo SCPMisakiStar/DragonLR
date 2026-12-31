@@ -31,7 +31,7 @@ typedef struct PortCharacterAssetInfo {
     uint64_t size_bytes;
 } PortCharacterAssetInfo;
 
-/* Metadata registry and validated package resource descriptors. A package is not selectable yet. */
+/* Metadata registry and validated package resource descriptors. Installed packages are exposed in the port's character-select overlay; battle entry remains gated until runtime validation is complete. */
 void PortCharacters_Init(void);
 int PortCharacters_Count(void);
 /* Read-only package asset enumeration. The count is the startup registry snapshot;
