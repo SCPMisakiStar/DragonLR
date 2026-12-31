@@ -27,9 +27,10 @@ void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) {}
 #include "fsr1/ffx_fsr1.h"
 void main() {
     uvec2 size = u.control.yz;
-    /* Use framebuffer storage coordinates, not interpolated UVs: Vulkan's and GL's
-       texelFetch origins differ, but gl_FragCoord and texelFetch agree within each API. */
-    uvec2 ip = min(uvec2(gl_FragCoord.xy), size - uvec2(1));
+    /* Derive the output pixel from the same interpolated full-screen UVs used by
+       the working Vulkan post pass. This avoids backend-specific gl_FragCoord origin
+       and viewport conventions leaking into FSR's integer pixel coordinates. */
+    uvec2 ip = min(uvec2(vUv * vec2(size)), size - uvec2(1));
     if (u.control.x == 0u) {
         AF3 colour;
         FsrEasuF(colour, ip, u.con0, u.con1, u.con2, u.con3);
