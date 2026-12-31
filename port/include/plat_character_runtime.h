@@ -26,4 +26,26 @@ int PortCharacterRuntime_Load(int side, PortCharacterResource role,
 int PortCharacterRuntime_LoadAsset(int side, const char *relative_path,
                                    PortCharacterAssetData *out);
 
+/* Destination buffers for the three native resources consumed by BtlResSlot.file[0..2].
+   Capacities must match or exceed the engine's allocated buffers; sizes are set only on success. */
+typedef struct PortCharacterRuntimeBattleBuffers {
+    void *model;
+    size_t model_capacity;
+    size_t model_size;
+    void *animation;
+    size_t animation_capacity;
+    size_t animation_size;
+    void *effects;
+    size_t effects_capacity;
+    size_t effects_size;
+} PortCharacterRuntimeBattleBuffers;
+
+/* Loads and validates the bound package's native model, animation companion PAK and effects PAK,
+   then copies them transactionally into caller-provided battle buffers. The scratch buffer must
+   be at least PORT_ZW_ANIM_RAW_MAX_SIZE bytes. This is a staging adapter; the battle loader must
+   call it after stock File_UpdateRequests and before BtlObj_Rebind. */
+int PortCharacterRuntime_StageBattleResources(int side,
+                                               PortCharacterRuntimeBattleBuffers *buffers,
+                                               void *scratch, size_t scratch_size);
+
 #endif
