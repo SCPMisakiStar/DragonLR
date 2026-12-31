@@ -101,8 +101,11 @@ int main(void) {
     size_t anim_bpe_size;
     void *pak = NULL;
     size_t pak_size = 0;
+    void *deep_pak = NULL;
+    size_t deep_pak_size = 0;
     uint32_t i;
     unsigned char mesh[0x210u + 0x10u + 3u * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE + PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE];
+    unsigned char deep_mesh[0x90u + 32u * 0x60u];
     PortZwModelInfo model_info;
     PortZwModelVertex decoded_vertex;
     unsigned char texture_table[0x1c0] = {0};
@@ -390,6 +393,39 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le64(pak_bytes + model_part.offset + 0x388u, (uint64_t)0x55u << 37);
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        chain_table[1] = 0x47u; /* duplicate type-A node slot */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        chain_table[1] = 0xffu;
+        chain_table[0x2f0u] = 0x47u; /* a node cannot be configured as both A and B */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        chain_table[0x2f0u] = 0x48u;
+
+        /* BObjChainB_Build stores the hierarchy in ids[32], with the root at index 1. */
+        memset(deep_mesh, 0, sizeof(deep_mesh));
+        put_le32(deep_mesh, 0x6c646d70u);
+        put_le32(deep_mesh + 0x6cu, 0x90u);
+        for (i = 0; i < 32u; ++i) {
+            unsigned char *record = deep_mesh + 0x90u + (size_t)i * 0x60u;
+            put_le32(record, 0x60u);
+            put_le16(record + 4u, 0u);
+            put_le16(record + 6u, i == 31u ? 1u : 0u);
+            put_le16(record + 0x0au, (uint16_t)i);
+        }
+        chain_table[0] = 0xffu;
+        chain_table[0x2f0u] = 0xffu;
+        parts[2].bytes = deep_mesh;
+        parts[2].size = sizeof(deep_mesh);
+        CHECK(PortZwPak_BuildModel(parts, &deep_pak, &deep_pak_size));
+        CHECK(PortZwPak_InspectModel(deep_pak, deep_pak_size, &info));
+        CHECK(PortZwPak_InspectMeshPart(deep_pak, deep_pak_size, &model_info));
+        CHECK(model_info.record_count == 32u && model_info.records[31].depth == 31u);
+        CHECK(!PortZwPak_ValidateNativeModel(deep_pak, deep_pak_size, &model_info, &texture_info, &chain_info));
+        free(deep_pak);
+        deep_pak = NULL;
+        parts[2].bytes = mesh;
+        parts[2].size = sizeof(mesh);
+        chain_table[0] = 0x47u;
+        chain_table[0x2f0u] = 0x48u;
     }
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
     CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
@@ -501,6 +537,7 @@ int main(void) {
     put_le32((unsigned char *)pak + 4u + 7u * 4u, 0x100u + 7u * 0x40u + 1u);
     CHECK(!PortZwPak_InspectModel(pak, pak_size, &info));
 
+    free(deep_pak);
     free(pak);
     pak = NULL;
     parts[11].size = 1u;
