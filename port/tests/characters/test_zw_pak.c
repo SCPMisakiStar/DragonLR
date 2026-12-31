@@ -289,8 +289,8 @@ int main(void) {
                 put_le32(fixture + 0x2cu, 0xa0u);
                 put_le32(fixture + 0x30u, 0x10u);
                 put_le32(fixture + 0x34u, 0x08u);
-                put_le32(fixture + 0x40u, 0x12u);
-                put_le32(fixture + 0x44u, 0x34u);
+                put_le32(fixture + 0x40u, 0x08u);
+                put_le32(fixture + 0x44u, 0x04u);
                 /* Ramp entry, stored after the picture range. */
                 put_le32(fixture + 0x60u, 0x70u);
                 put_le32(fixture + 0x68u, 0x460u);
@@ -308,9 +308,9 @@ int main(void) {
         memset(&remap, 0, sizeof(remap));
         remap.picture_count = 2u;
         remap.pictures[0].source_origin = 0;
-        remap.pictures[0].source_key = 0x00340012u;
+        remap.pictures[0].source_key = 0x00040008u;
         remap.pictures[1].source_origin = 1;
-        remap.pictures[1].source_key = 0x00340012u;
+        remap.pictures[1].source_key = 0x00040008u;
         remap.ramp_count = 1u;
         remap.ramps[0].source_origin = 0;
         remap.ramps[0].source_key = 0x55u;
@@ -337,6 +337,28 @@ int main(void) {
         CHECK(entry == 1u);
         CHECK(PortZwTexture_FindRamp(&packed_info, remap.ramps[0].destination_key, &entry));
         CHECK(entry == 2u);
+
+        {
+            PortZwTextureRemap face_remap = remap;
+            PortZwTextureInfo face_info;
+            void *face_packed = NULL;
+            size_t face_size = 0u;
+            face_remap.has_face = 1u;
+            face_remap.face_source_origin = 0;
+            face_remap.face_source_index = 0u;
+            CHECK(PortZwTexture_BuildPacked(sources, 2u, &face_remap, &face_packed, &face_size));
+            CHECK(face_remap.face_output_index == 0u);
+            CHECK(face_remap.pictures[0].destination_key == 0x00040008u);
+            CHECK(face_remap.pictures[1].destination_key == (0x18u | (0x0cu << 16)));
+            CHECK(PortZwTexture_Inspect(face_packed, face_size, &face_info));
+            CHECK(face_info.base_pixel_block == 0x28u);
+            CHECK(face_info.base_palette_block == 0x14u);
+            CHECK(face_info.entries[0].pixel_block_offset == 0x08u);
+            CHECK(face_info.entries[0].palette_block_offset == 0x04u);
+            CHECK(face_info.entries[1].pixel_block_offset == 0x18u);
+            CHECK(face_info.entries[1].palette_block_offset == 0x0cu);
+            free(face_packed);
+        }
 
         invalid_remap = remap;
         sources[1].picture_count = 0u;
