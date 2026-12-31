@@ -181,6 +181,26 @@ int main(void) {
     put_le32(mesh + 0x110u, 0xffffffffu);
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
 
+
+    {
+        PortZwModelInfo strip_info;
+        uint32_t strip_indices[9];
+        size_t strip_count = 0;
+        memset(&strip_info, 0, sizeof(strip_info));
+        strip_info.batch_count = 1u;
+        strip_info.batches[0].vertex_count = 5u;
+        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 9u, &strip_count));
+        CHECK(strip_count == 9u);
+        CHECK(strip_indices[0] == 0u && strip_indices[1] == 1u && strip_indices[2] == 2u);
+        CHECK(strip_indices[3] == 2u && strip_indices[4] == 1u && strip_indices[5] == 3u);
+        CHECK(strip_indices[6] == 2u && strip_indices[7] == 3u && strip_indices[8] == 4u);
+        CHECK(!PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 8u, &strip_count));
+        CHECK(strip_count == 0u);
+        strip_info.batches[0].vertex_count = 4u;
+        CHECK(PortZwModel_ExpandBatchTriangles(&strip_info, 0u, strip_indices, 6u, &strip_count));
+        CHECK(strip_count == 6u);
+    }
+
     for (i = 1; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
         PortPakEntryInfo entry;
         CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, i, &entry));
