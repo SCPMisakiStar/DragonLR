@@ -448,7 +448,7 @@ This is not yet full parity with source `warrior_effects()`: separate skill/tech
 
 It preserves untouched bytes, updates the guarded-damage and guarded-push companion values proportionally, applies the source's signed-byte clamping and percentage/tenths conversions, validates the input sizes and selected values, and returns independent caller-owned copies. The caller can install those buffers as parts 23 and 24 in the composed model PAK.
 
-The `LIKE` option (copy another fighter's technique flags, hit reaction, guard and hit rules) is deliberately rejected for now: it needs a donor model part 23 and a column-copy adapter, rather than numeric patching. The API does not yet resolve the source editor's character/technique identity fields. Tests were added for numeric edits, proportional guard values, flags, byte boosts, and rejection of unsupported LIKE rows; they have not been executed.
+The `LIKE` option copies the source-defined behavior fields from a supplied donor part 23: the two flag words, hit-reaction/aiming values, guard kind, hit sounds and related rule bytes. The caller supplies `like_super[0..2]`, each containing the donor's raw part-23 bytes, its size, and `like_column[0..2]` (0..2); this keeps fighter-ID and costume resolution outside the binary patcher. LIKE copying happens before explicit numeric Lab edits, so the user's chosen damage, cost, timing and other overrides take precedence. The API still does not parse the editor's character/technique identity string itself. Tests cover numeric edits, proportional guard values, flags, byte boosts, unsupported donor rejection and LIKE column mapping; they have not been executed.
 
 
 ### Effect colour and aura tinting
