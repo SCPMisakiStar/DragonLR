@@ -1126,7 +1126,7 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
             const PortZwTextureRemapEntry *previous =
                 j < updated.picture_count ? &updated.pictures[j]
                                           : &updated.ramps[j - updated.picture_count];
-            if (j < updated.picture_count == (i < updated.picture_count) &&
+            if (((j < updated.picture_count) == (i < updated.picture_count)) &&
                 previous->source_origin == mapping->source_origin &&
                 previous->source_key == mapping->source_key) return 0;
         }
