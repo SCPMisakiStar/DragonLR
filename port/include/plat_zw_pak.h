@@ -197,10 +197,33 @@ typedef struct PortZwChainInfo {
     uint32_t active_b;
 } PortZwChainInfo;
 
+/* One composed chain node and the source chain table/node that owns its motion parameters.
+   source_origin indexes the caller's chain_sources array; output_node is the node ID in the emitted mesh. */
+typedef struct PortZwChainBinding {
+    uint8_t output_node;
+    int16_t source_origin;
+    uint8_t source_node;
+    uint8_t reserved;
+} PortZwChainBinding;
+
+typedef struct PortZwChainSource {
+    const void *bytes;
+    size_t size;
+} PortZwChainSource;
+
 typedef struct PortZwModelPart {
     const void *bytes;
     uint32_t size;
 } PortZwModelPart;
+
+/* Rebuilds the native chain-parameter table for the composed mesh. Body-owned bindings
+   retain their original slots; donor bindings copy the source node's A/B parameters into
+   the first available slot and use the output node ID. The result is malloc-owned. */
+int PortZwChain_BuildComposed(const void *body_bytes, size_t body_size,
+                              const PortZwChainSource *sources, uint32_t source_count,
+                              uint32_t body_origin,
+                              const PortZwChainBinding *bindings, size_t binding_count,
+                              void **out_bytes, size_t *out_size);
 
 int PortZwPak_InspectModel(const void *bytes, size_t size, PortZwPakInfo *out);
 /* Inspects the model mesh record stream (normally PAK part 2), including hierarchy. */
