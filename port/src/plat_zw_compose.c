@@ -1157,6 +1157,75 @@ int PortZwCompose_BuildRecordPlanEx(
         }
     }
 
+    /* Import hair/accessory chains belonging to each ordinary slot overlay. */
+    if (donors != NULL) {
+        for (slot = 0; slot < PORT_ZW_SLOT_COUNT; ++slot) {
+            const PortZwComposeDonor *donor = &donors[slot];
+            const PortZwModelInfo *model = donor->layer_model;
+            uint32_t j;
+            int origin = (int)(PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + slot);
+            if (!donor->layer_selected || donor->layer_empty) continue;
+            if (!compose_validate_plan_model(model)) return 0;
+            for (j = 0; j < model->record_count; ++j) {
+                const PortZwModelRecord *root = &model->records[j];
+                uint16_t anchor_node;
+                int anchor_plan;
+                uint32_t end, length, a, k, insert_at;
+                if (root->parent < 0 || (uint32_t)root->parent >= j ||
+                    (uint32_t)root->parent >= model->record_count || root->node < 0x47u) continue;
+                anchor_node = model->records[root->parent].node;
+                if (anchor_node >= 0x47u ||
+                    !PortZwCompose_ShouldIncludeDonorChain(model, j, (int)slot, 1, 0, donors)) continue;
+                anchor_plan = compose_find_body_plan_anchor(&plan, anchor_node);
+                if (anchor_plan < 0) continue;
+                end = j + 1u;
+                while (end < model->record_count && model->records[end].depth > root->depth) ++end;
+                length = end - j;
+                if (length == 0u || plan.record_count + length > PORT_ZW_COMPOSE_MAX_PLAN_RECORDS) return 0;
+                insert_at = (uint32_t)anchor_plan + 1u;
+                memmove(&plan.entries[insert_at + length], &plan.entries[insert_at],
+                        (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
+                for (k = 0; k < plan.record_count; ++k) {
+                    if (k < insert_at) continue;
+                    if (plan.entries[k + length].parent_plan_index >= (int16_t)insert_at)
+                        plan.entries[k + length].parent_plan_index =
+                            (int16_t)(plan.entries[k + length].parent_plan_index + (int16_t)length);
+                }
+                for (k = 0; k < body->record_count; ++k) {
+                    if (body_to_plan[k] >= (int16_t)insert_at)
+                        body_to_plan[k] = (int16_t)(body_to_plan[k] + (int16_t)length);
+                }
+                for (a = j; a < end; ++a) {
+                    const PortZwModelRecord *source = &model->records[a];
+                    PortZwComposeRecordPlanEntry *entry = &plan.entries[insert_at + (a - j)];
+                    int16_t parent_index;
+                    if (source->node >= 0xa2u || source->parent < -1 ||
+                        (source->parent >= 0 && ((uint32_t)source->parent >= a ||
+                         (uint32_t)source->parent >= model->record_count))) return 0;
+                    if (a == j) parent_index = (int16_t)anchor_plan;
+                    else {
+                        if ((uint32_t)source->parent < j || (uint32_t)source->parent >= a) return 0;
+                        parent_index = (int16_t)(insert_at + ((uint32_t)source->parent - j));
+                    }
+                    entry->header_origin = (int16_t)origin;
+                    entry->geometry_origin = (int16_t)origin;
+                    entry->skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                    entry->parent_plan_index = parent_index;
+                    entry->source_record_index = (uint16_t)a;
+                    entry->geometry_record_index = (uint16_t)a;
+                    entry->source_node = source->node;
+                    entry->node = source->node;
+                    entry->depth = (uint16_t)(plan.entries[anchor_plan].depth + 1u +
+                                               (source->depth - root->depth));
+                    entry->flags = (uint16_t)((source->size > 0x60u ? PORT_ZW_PLAN_HAS_MESH : 0u) |
+                                              PORT_ZW_PLAN_CHAIN);
+                }
+                plan.record_count += length;
+                j = end - 1u;
+            }
+        }
+    }
+
     /* Import chains owned by the four free-form layers. */
     if (extra_layers != NULL) {
         uint32_t layer_index;
