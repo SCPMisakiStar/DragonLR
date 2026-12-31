@@ -789,3 +789,25 @@ int PortZwCompose_PackTextures(void *mesh_data, size_t mesh_size,
     *out_texture_size = texture_size;
     return 1;
 }
+
+
+int PortZwCompose_ApplyTextureHeader(void *model_data, size_t model_size,
+                                     const PortZwTextureRemap *remap) {
+    unsigned char *bytes = (unsigned char *)model_data;
+    if (bytes == NULL || remap == NULL || model_size < 0x90u ||
+        compose_read_le32(bytes) != 0x6c646d70u ||
+        remap->picture_count == 0u ||
+        remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
+        remap->ramp_count > 16u ||
+        remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
+        remap->has_face > 1u) return 0;
+    if (remap->has_face && remap->face_output_index >= remap->picture_count) return 0;
+
+    bytes[0x4cu] = (unsigned char)(remap->has_face ? remap->face_output_index : 0u);
+    bytes[0x4eu] = 0u;
+    bytes[0x4fu] = (unsigned char)remap->picture_count;
+    bytes[0x50u] = (unsigned char)remap->picture_count;
+    bytes[0x51u] = (unsigned char)remap->ramp_count;
+    bytes[0x54u] = 0u;
+    return 1;
+}
