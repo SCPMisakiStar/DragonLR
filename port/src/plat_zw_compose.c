@@ -1264,6 +1264,25 @@ static int compose_make_translation_fit(const PortZwModelInfo *body,
     return 1;
 }
 
+static int compose_translate_record_pivots(unsigned char *mesh_bytes, size_t mesh_size,
+                                           const PortZwModelInfo *model, uint32_t record_index,
+                                           const PortZwBatchFit *fit) {
+    const PortZwModelRecord *record = &model->records[record_index];
+    unsigned char *header;
+    uint32_t q;
+    if (record->offset > mesh_size || record->size > mesh_size - record->offset ||
+        record->size < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+    header = mesh_bytes + record->offset;
+    for (q = 0; q < 3u; ++q) {
+        float pivot_a = compose_read_le_float(header + 0x10u + q * 4u) + fit->delta_a[q];
+        float pivot_b = compose_read_le_float(header + 0x20u + q * 4u) + fit->delta_b[q];
+        if (!isfinite(pivot_a) || !isfinite(pivot_b)) return 0;
+        compose_write_le_float(header + 0x10u + q * 4u, pivot_a);
+        compose_write_le_float(header + 0x20u + q * 4u, pivot_b);
+    }
+    return 1;
+}
+
 static int compose_rebuild_record_bounds(unsigned char *mesh_bytes, size_t mesh_size,
                                          const PortZwModelInfo *model, uint32_t record_index) {
     const PortZwModelRecord *record = &model->records[record_index];
@@ -1382,6 +1401,8 @@ int PortZwCompose_TransformPlannedMesh(
                                                      j, &fit, fit_skeleton)) goto fail;
         }
         if (!has_batch) goto fail;
+        if ((entry->flags & (PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_SPECIAL_OBJECT)) != 0u &&
+            !compose_translate_record_pivots(copy, mesh_size, output_model, i, &fit)) goto fail;
         transformed[i] = 1u;
     }
 
