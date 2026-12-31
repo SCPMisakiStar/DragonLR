@@ -175,7 +175,7 @@ def main():
         if shutil.which("glslc") is None and spv.exists() and spv.stat().st_mtime >= src.stat().st_mtime:
             pass  # no shader compiler here (the release container): the compiled shader that was put in place is current
         else:
-            include_args = [f"-I{ROOT / 'port/src/gs'}"] if src.name == "fsr.frag" else []
+            include_args = [f"-I{ROOT / 'port/src/gs'}"] if src.name in ("fsr.frag", "fsr_vk.frag") else []
             if shutil.which("glslc") is not None:
                 r = subprocess.run(["glslc", *include_args, f"-fshader-stage={stage}", str(src), "-o", str(spv)], capture_output=True, text=True)
             else:  # the reference compiler of the same language (package glslang-tools)
