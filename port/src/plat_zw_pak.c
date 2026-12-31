@@ -222,7 +222,11 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
             if (record->declared_vertex_count != 0u && info->batch_count == first_batch) goto fail;
         }
         count++;
-        if (terminal != 0u) { info->record_count = count; return inspect_seam_section(bytes, size, info); }
+        if (terminal != 0u) {
+            info->record_count = count;
+            if (!inspect_seam_section(bytes, size, info)) goto fail;
+            return 1;
+        }
         depth = next_depth;
         offset += record_size;
     }
