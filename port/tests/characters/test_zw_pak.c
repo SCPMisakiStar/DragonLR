@@ -133,8 +133,10 @@ int main(void) {
     unsigned char lab_super[0x244] = {0};
     unsigned char lab_super_donor[0x244] = {0};
     unsigned char lab_skill[0xC8] = {0};
-    PortZwLabSpec lab_spec;
+    PortZwLabSpec lab_spec, model_lab_spec;
     void *lab_super_out = NULL, *lab_skill_out = NULL;
+    void *model_lab_pak = NULL;
+    size_t model_lab_pak_size = 0u;
     size_t lab_super_out_size = 0u, lab_skill_out_size = 0u;
     int32_t lab_i32;
     float lab_f32;
@@ -988,6 +990,10 @@ int main(void) {
     chain_table[0x2f1u] = 0xffu;
     parts[22].bytes = chain_table;
     parts[22].size = sizeof(chain_table);
+    parts[23].bytes = lab_super;
+    parts[23].size = sizeof(lab_super);
+    parts[24].bytes = lab_skill;
+    parts[24].size = sizeof(lab_skill);
 
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
@@ -1006,6 +1012,25 @@ int main(void) {
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(PortZwPak_InspectChainPart(pak, pak_size, &chain_info));
     CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+    memset(&model_lab_spec, 0, sizeof(model_lab_spec));
+    model_lab_spec.set[2] = (1u << 0);
+    model_lab_spec.values[2][0] = 300;
+    CHECK(PortZwPak_BuildModelWithLab(pak, pak_size, &model_lab_spec,
+                                      &model_lab_pak, &model_lab_pak_size));
+    {
+        PortZwPakInfo lab_model_info;
+        PortPakEntryInfo lab_super_entry;
+        int32_t patched_damage;
+        CHECK(PortZwPak_InspectModel(model_lab_pak, model_lab_pak_size, &lab_model_info));
+        CHECK(PortPak_GetEntry(model_lab_pak, model_lab_pak_size, &lab_model_info.pak,
+                               23u, &lab_super_entry));
+        memcpy(&patched_damage, (unsigned char *)model_lab_pak +
+               lab_super_entry.offset + 0x184u, sizeof(patched_damage));
+        CHECK(patched_damage == 300);
+    }
+    free(model_lab_pak);
+    model_lab_pak = NULL;
+    model_lab_pak_size = 0u;
     CHECK(PortZwPak_BuildComposedModel(pak, pak_size, mesh, sizeof(mesh),
                                        texture_table, sizeof(texture_table),
                                        &composed_pak, &composed_pak_size));
