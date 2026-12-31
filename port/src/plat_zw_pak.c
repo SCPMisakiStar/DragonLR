@@ -2468,8 +2468,8 @@ static int zw_tint_process_entry(unsigned char *entry, size_t entry_size,
                 }
             }
         } else if (bytes >= 0x20u && memcmp(x, "V000", 4u) == 0) {
-            uint32_t at = read_le32(x + 8u);
-            for (; at >= 0x20u && (size_t)at + 64u <= bytes; at += 64u) {
+            size_t at = (size_t)read_le32(x + 8u);
+            for (; at >= 0x20u && at <= bytes && bytes - at >= 64u; at += 64u) {
                 float w[3], rgb[3];
                 for (q = 0; q < 3; ++q) w[q] = read_le_float(x + at + 0x0Cu + q * 0x10u);
                 if (w[0] != 1.0f || w[1] != 1.0f || w[2] != 1.0f) continue;
