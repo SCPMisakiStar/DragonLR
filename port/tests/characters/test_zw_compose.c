@@ -529,6 +529,9 @@ int main(void) {
         remap.ramp_count = 1u;
         remap.ramps[0].source_origin = 0;
         remap.ramps[0].source_key = 0x33u;
+        remap.has_fade = 1u;
+        remap.fade_source_origin = 0;
+        remap.fade_source_index = 0u;
 
         memset(&model, 0, sizeof(model));
         model.batch_count = 1u;
@@ -548,6 +551,7 @@ int main(void) {
         CHECK(packed_texture != NULL && packed_texture_size > 0u);
         CHECK(remap.pictures[0].destination_key == 0u);
         CHECK(remap.ramps[0].destination_key == 0u);
+        CHECK(remap.fade_output_index == 0u);
         CHECK(PortZwTexture_Inspect(packed_texture, packed_texture_size, &packed_info));
         CHECK(packed_info.entry_count == 2u);
         CHECK((read_le32(mesh + 0xf8u + 20u) & 0x3fffu) == 0u);
@@ -555,6 +559,7 @@ int main(void) {
         CHECK(((read_le32(mesh + 0xf8u + 40u) >> 5) & 0x3fffu) == 0u);
         CHECK(mesh[0x4cu] == 0u && mesh[0x4eu] == 0u);
         CHECK(mesh[0x4fu] == 1u && mesh[0x50u] == 1u && mesh[0x51u] == 1u);
+        CHECK(mesh[0x4du] == 0u);
         free(packed_texture);
         packed_texture = NULL;
 
@@ -576,6 +581,7 @@ int main(void) {
             CHECK(model_header[0x4cu] == 0u && model_header[0x4eu] == 0u);
             CHECK(model_header[0x4fu] == 1u && model_header[0x50u] == 1u);
             CHECK(model_header[0x51u] == 1u && model_header[0x54u] == 0u);
+            CHECK(model_header[0x4du] == 0u);
             memcpy(header_snapshot, model_header, sizeof(header_snapshot));
             header_remap.has_face = 1u;
             header_remap.face_output_index = 1u;
