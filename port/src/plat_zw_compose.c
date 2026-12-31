@@ -1811,15 +1811,40 @@ static int compose_build_mesh_stream_filtered(
             const PortZwComposeModelSource *face_source = NULL;
             if (!use_geometry || !PortZwCompose_IsHeadNode(entry->node) ||
                 filters[i].mode > 2u) goto fail;
-            if (filters[i].mode == 1u &&
-                (entry->geometry_origin == PORT_ZW_SLOT_HAIR ||
-                 entry->geometry_origin == PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR))
-                goto fail;
-            if (filters[i].mode == 2u &&
-                ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
-                 (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
-                  entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)))
-                goto fail;
+            if (filters[i].mode == 1u) {
+                int has_hair_overlay = 0;
+                uint32_t filter_index;
+                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR ||
+                    entry->geometry_origin == PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)
+                    goto fail;
+                for (filter_index = 0; filter_index < plan->record_count; ++filter_index) {
+                    const PortZwComposeRecordPlanEntry *candidate = &plan->entries[filter_index];
+                    if (filters[filter_index].mode == 2u && candidate->node == entry->node &&
+                        (candidate->geometry_origin == PORT_ZW_SLOT_HAIR ||
+                         candidate->geometry_origin ==
+                             PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)) {
+                        has_hair_overlay = 1;
+                        break;
+                    }
+                }
+                if (!has_hair_overlay) goto fail;
+            }
+            if (filters[i].mode == 2u) {
+                int has_base_filter = 0;
+                uint32_t filter_index;
+                if ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
+                    (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
+                     entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR))
+                    goto fail;
+                for (filter_index = 0; filter_index < plan->record_count; ++filter_index) {
+                    if (filters[filter_index].mode == 1u &&
+                        plan->entries[filter_index].node == entry->node) {
+                        has_base_filter = 1;
+                        break;
+                    }
+                }
+                if (!has_base_filter) goto fail;
+            }
             if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
             if (filters[i].mode == 2u) {
                 int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
