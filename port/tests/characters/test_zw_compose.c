@@ -115,7 +115,7 @@ static int test_rewrite_record_batches(void) {
     CHECK(rewritten_size == 0x160u);
     free(rewritten);
     rewritten = NULL;
-    write_le_float(bytes + vertex_offset, 1.0e30f);
+    write_le_float(bytes + vertex_offset, NAN);
     CHECK(!PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
                                                keep, 1u, &rewritten, &rewritten_size));
     CHECK(rewritten == NULL && rewritten_size == 0u);
