@@ -215,7 +215,7 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
 static int texture_payload_valid(uint32_t offset_words, uint32_t payload_size,
                                    size_t file_size, size_t data_floor) {
     size_t offset;
-    if (offset_words == 0u) return payload_size == 0u;
+    if (offset_words == 0u) return 1; /* native upload skips absent packets regardless of stored size */
     if (payload_size == 0u || offset_words > UINT32_MAX / 4u) return 0;
     offset = (size_t)offset_words * 4u;
     return offset >= data_floor && offset <= file_size &&
