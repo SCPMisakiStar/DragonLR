@@ -270,6 +270,25 @@ int PortZwAnim_Inspect(const void *bytes, size_t size, PortZwAnimInfo *out);
 int PortZwPak_ValidateAnimationPayloads(const void *bytes, size_t size,
                                         void *scratch, size_t scratch_size,
                                         PortZwAnimPakInfo *out);
+
+typedef struct PortZwAnimDonorRange {
+    const void *pak_bytes;
+    size_t pak_size;
+    uint16_t first_part;
+    uint16_t part_count;
+} PortZwAnimDonorRange;
+
+/* Copies selected packed animation parts from donors over a base companion PAK.
+   Ranges are applied in array order, so later ranges have the same override
+   precedence as the native Z Warriors builder. All PAKs must have identical
+   part counts. Output is published only after every resulting animation entry
+   has been decompressed and validated with caller-owned scratch storage. */
+int PortZwAnim_BuildComposedPak(const void *base_bytes, size_t base_size,
+                                const PortZwAnimDonorRange *ranges, size_t range_count,
+                                void *scratch, size_t scratch_size,
+                                void **out_bytes, size_t *out_size,
+                                PortZwAnimPakInfo *out_info);
+
 /* Validates the effects companion PAK used as BtlResSlot.file[2]. */
 int PortZwPak_InspectEffectsFile(const void *bytes, size_t size, PortPakInfo *out);
 /* Validates mesh, texture, chain and native material references as one model PAK. */
