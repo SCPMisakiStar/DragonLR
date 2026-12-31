@@ -1967,7 +1967,10 @@ uint32_t psp_window_buttons() { return android_buttons; }
 void psp_window_sample() { android_poll_events(); }
 void psp_window_lat(int, int) {}
 void psp_window_busy(int, int, int) {}
-int psp_window_language() { return 1; }
+int psp_window_language() {   // TTT_LANGUAGE (launcher): "es" = Spanish (3), anything else English (1)
+    const char* e = getenv("TTT_LANGUAGE");
+    return e && !strcmp(e, "es") ? 3 : 1;
+}
 void psp_window_rumble(float strong, float weak, int ms) {
     if (android_gamepad) {
         const Uint16 low = (Uint16)std::clamp((int)(strong * 65535.0f), 0, 65535);

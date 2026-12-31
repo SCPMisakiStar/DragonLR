@@ -151,6 +151,8 @@ int ttt_sdl_main(int argc, char** argv) {
     if (argc > 8 && argv[8] && *argv[8]) setenv("TTT_TOUCH_SCALE", argv[8], 1);
     if (argc > 9 && argv[9] && *argv[9]) setenv("TTT_MUSIC_VOL", argv[9], 1);   // music volume 0..100
     if (argc > 11 && argv[11] && *argv[11]) setenv("TTT_GFX_API", argv[11], 1);   // "vulkan" | "gles" (default gles)
+    if (argc > 12 && argv[12] && *argv[12]) setenv("TTT_LANGUAGE", argv[12], 1);   // "en" | "es" (empty = the game's own saved setting, English by default)
+    if (argc > 13 && argv[13] && *argv[13]) setenv("TTT_PRESENT_FILTER", argv[13], 1);   // "auto" | "linear" | "nearest"
     if (argc > 5 && argv[5] && *argv[5]) {   // ttt_ajustes.cfg lives in the app's external files dir, the parent of logs_ttt/
         std::string lp = argv[5];
         for (int up = 0; up < 2; up++) { size_t sl = lp.find_last_of('/'); if (sl == std::string::npos) { lp.clear(); break; } lp.resize(sl); }

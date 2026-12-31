@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -648,7 +649,9 @@ int ttt_vk_present(TttVk* v, const TttVkFrame* fr) {
         VkViewport vp{std::floor((ew - dw) * 0.5f), std::floor((eh - dh) * 0.5f), dw, dh, 0.0f, 1.0f};
         v->f.CmdSetViewport(cb, 0, 1, &vp);
         // nearest keeps pixels crisp only for whole multiples of the source; otherwise linear (same rule as the GLES presenter)
-        const bool whole = ((int)dw % fr->sw == 0) && ((int)dh % fr->sh == 0);
+        static int forced = -2;   // TTT_PRESENT_FILTER (launcher): "linear" / "nearest" force the filter, anything else keeps the rule above
+        if (forced == -2) { const char* e = getenv("TTT_PRESENT_FILTER"); forced = e && !strcmp(e, "linear") ? 1 : e && !strcmp(e, "nearest") ? 0 : -1; }
+        const bool whole = forced >= 0 ? forced == 0 : (((int)dw % fr->sw == 0) && ((int)dh % fr->sh == 0));
         v->f.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, v->p_blit);
         v->f.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, v->blit_layout, 0, 1, &v->frame_tex.set[whole ? 0 : 1], 0, nullptr);
         v->f.CmdDraw(cb, 3, 1, 0, 0);

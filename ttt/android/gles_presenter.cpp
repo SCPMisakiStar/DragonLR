@@ -2,6 +2,9 @@
 
 #include <GLES3/gl3.h>
 
+#include <cstdlib>
+#include <cstring>
+
 namespace {
 static const char* kVertexShader =
     "#version 300 es\n"
@@ -100,7 +103,9 @@ bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
     // Nearest keeps pixels crisp only when the scale is an integer; stretched to a phone screen it is not,
     // so filter linearly when the output is not a whole multiple of the source.
     const bool whole = (draw_width % sw == 0) && (draw_height % sh == 0);
-    const int want_filter = whole ? 0 : 1;
+    static int forced = -2;   // TTT_PRESENT_FILTER (launcher): "linear" / "nearest" force the filter, anything else keeps the rule above
+    if (forced == -2) { const char* e = getenv("TTT_PRESENT_FILTER"); forced = e && !strcmp(e, "linear") ? 1 : e && !strcmp(e, "nearest") ? 0 : -1; }
+    const int want_filter = forced >= 0 ? forced : (whole ? 0 : 1);
     if (p->filter_mode != want_filter) {
         const GLint f = want_filter ? GL_LINEAR : GL_NEAREST;
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);

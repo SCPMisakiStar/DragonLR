@@ -1,6 +1,7 @@
 package com.tenkaichiduo.ttt;
 
 import android.content.Context;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
@@ -69,7 +70,7 @@ public class TttGameActivity extends SDLActivity {
         String[] paths = resolvePaths(this, error);
         if (paths == null) return new String[0];
         String[] ui = TttSettings.engineArgs(this);
-        return new String[] {paths[1], paths[2], paths[3], paths[4], logPath(), ui[0], ui[1], ui[2], ui[3], ui[4], ui[5]};
+        return new String[] {paths[1], paths[2], paths[3], paths[4], logPath(), ui[0], ui[1], ui[2], ui[3], ui[4], ui[5], ui[6], ui[7]};
     }
 
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {
@@ -95,10 +96,65 @@ public class TttGameActivity extends SDLActivity {
         }
     }
 
+    private AlertDialog pauseDialog;
+    private Object backCallback;   // OnBackInvokedCallback (API 33+)
+
+    /** Back opens a small menu instead of closing the game: continue, or leave to the launcher without closing the whole app. */
+    @Override public void onBackPressed() {
+        TttDiagnostics.recordToPath(logPath(), "Botón Atrás pulsado en el juego.");
+        showPauseMenu();
+    }
+
+    private void showPauseMenu() {
+        if (isFinishing() || (pauseDialog != null && pauseDialog.isShowing())) return;
+        pauseDialog = new AlertDialog.Builder(this)
+                .setTitle("Tenkaichi Tag Team")
+                .setMessage("El juego sigue funcionando mientras este menú está abierto.")
+                .setPositiveButton("Continuar", null)
+                .setNegativeButton("Salir al launcher", (d, w) -> exitToLauncher())
+                .create();
+        pauseDialog.setOnDismissListener(d -> {
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+        });
+        pauseDialog.show();
+    }
+
+    /**
+     * Leaves the game and returns to the launcher. The engine runs in its own process (:ttt), so ending that process
+     * does not touch the launcher. SDL is asked to quit first; if the engine has not stopped after a short wait
+     * (the game thread can be busy inside the emulated code) the process is ended.
+     */
+    private void exitToLauncher() {
+        TttDiagnostics.recordToPath(logPath(), "Salir al launcher elegido en el menú de pausa.");
+        final String log = logPath();
+        new Thread(() -> {
+            try { Thread.sleep(2500); } catch (InterruptedException ignored) { }
+            TttDiagnostics.recordToPath(log, "El motor no terminó solo: se cierra el proceso de Tag Team.");
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }, "TTT-Exit-Watchdog").start();
+        finish();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
+            android.window.OnBackInvokedCallback cb = this::onBackPressed;
+            backCallback = cb;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, cb);
+        }
+    }
+
     @Override protected void onPause() { TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onPause"); super.onPause(); }
     @Override protected void onResume() { TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onResume"); super.onResume(); }
     @Override protected void onDestroy() {
         TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onDestroy (isFinishing=" + isFinishing() + ")");
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+            backCallback = null;
+        }
+        if (pauseDialog != null && pauseDialog.isShowing()) pauseDialog.dismiss();
         super.onDestroy();
     }
 }

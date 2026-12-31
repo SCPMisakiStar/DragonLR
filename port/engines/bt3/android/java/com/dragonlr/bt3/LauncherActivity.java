@@ -765,6 +765,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Pantalla", true);
         addMenuOption(currentMenuColumn, "Controles", true);
         addMenuOption(currentMenuColumn, "Sonido", true);
+        addMenuOption(currentMenuColumn, "Idioma", true);
         addMenuOption(currentMenuColumn, "Rendimiento", true);
         currentMenuRoot = root;
         menuScreen = 14;
@@ -816,7 +817,7 @@ public class LauncherActivity extends Activity {
      * 1 Jugar, 2 Importar ISO, 3 Importar EBOOT, 4 Pantalla, 5 Controles, 6 Sonido, 7 Rendimiento, 8 Historial.
      */
     private void showTttPanel(int panel) {
-        if (transitioning || menuScreen < 13 || menuScreen > 15 || panel < 1 || panel > 8) return;
+        if (transitioning || menuScreen < 13 || menuScreen > 15 || panel < 1 || panel > 9) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
 
@@ -841,16 +842,17 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        final String[] titles = {"", "JUGAR", "IMPORTAR ISO", "IMPORTAR EBOOT", "PANTALLA", "CONTROLES", "SONIDO", "RENDIMIENTO", "HISTORIAL"};
+        final String[] titles = {"", "JUGAR", "IMPORTAR ISO", "IMPORTAR EBOOT", "PANTALLA", "CONTROLES", "SONIDO", "RENDIMIENTO", "HISTORIAL", "IDIOMA"};
         final String[] subtitles = {"",
                 "Inicia Tenkaichi Tag Team con el motor y los archivos importados.",
                 "Importa la imagen ISO de tu propio juego PSP.",
                 "Importa el EBOOT descifrado (ELF MIPS) de tu propio juego.",
-                "Cómo se muestra la imagen. Se aplica al iniciar Tag Team.",
+                "Cómo se muestra la imagen. Se aplica al iniciar Tag Team. Durante la partida, Atrás abre el menú de pausa.",
                 "Controles táctiles en pantalla. Con un mando conectado se ocultan.",
                 "Volumen de la música del juego.",
                 "Opciones experimentales para ir más rápido. Si algo falla, déjalas como están.",
-                "Registros de Tag Team (los de BT3 están en BT3 > Avanzado > Historial)."};
+                "Registros de Tag Team (los de BT3 están en BT3 > Avanzado > Historial).",
+                "Idioma de los textos del juego. Se aplica al iniciar Tag Team."};
         TextView title = createPanelText(titles[panel], 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -881,6 +883,8 @@ public class LauncherActivity extends Activity {
             addTttToggle(content, "Estirar a toda la pantalla", TttSettings.stretch(this), () -> TttSettings.toggleStretch(this), 4);
             addSettingNote(content, "Desactivado: imagen proporcional con barras negras.");
             addTttToggle(content, "API gráfica Vulkan (experimental)", TttSettings.vulkan(this), () -> TttSettings.toggleVulkan(this), 4);
+            addTttCycle(content, TttSettings.filterLabel(this), () -> TttSettings.cycleFilter(this), 4);
+            addSettingNote(content, "Toca para cambiar. Automático: nítido solo si la pantalla es múltiplo exacto de 480×272, si no suave. Suave: sin bordes dentados pero más borroso. Píxeles nítidos: bordes duros, puede verse irregular. El juego se dibuja siempre a 480×272 (la resolución interna aún no se puede subir en Android).");
             addSettingNote(content, "Por defecto se usa GLES. Vulkan presenta la imagen y los controles táctiles por Vulkan; si no se puede iniciar, el motor vuelve solo a GLES.");
         } else if (panel == 5) {
             addTttToggle(content, "Controles táctiles", TttSettings.touch(this), () -> TttSettings.toggleTouch(this), 5);
@@ -893,6 +897,9 @@ public class LauncherActivity extends Activity {
         } else if (panel == 7) {
             addTttToggle(content, "Compilador JIT (experimental)", TttSettings.jit(this), () -> TttSettings.toggleJit(this), 7);
             addSettingNote(content, "Acelera la emulación del código del juego. Es experimental: si el juego falla o se comporta raro, déjalo desactivado.");
+        } else if (panel == 9) {
+            addTttCycle(content, TttSettings.languageLabel(this), () -> TttSettings.cycleLanguage(this), 9);
+            addSettingNote(content, "Toca para cambiar entre Automático, Español e English. Automático usa el idioma guardado por el juego (inglés si no hay ninguno). Hace falta iniciar el juego de nuevo para que cambie.");
         } else {
             File[] logs = TttDiagnostics.listLogs(this);
             if (logs.length == 0) {
@@ -3986,6 +3993,7 @@ public class LauncherActivity extends Activity {
             if ("Pantalla".contentEquals(selectedText)) showTttPanel(4);
             else if ("Controles".contentEquals(selectedText)) showTttPanel(5);
             else if ("Sonido".contentEquals(selectedText)) showTttPanel(6);
+            else if ("Idioma".contentEquals(selectedText)) showTttPanel(9);
             else if ("Rendimiento".contentEquals(selectedText)) showTttPanel(7);
         } else if (menuScreen == 15) {
             if ("Historial".contentEquals(selectedText)) showTttPanel(8);
