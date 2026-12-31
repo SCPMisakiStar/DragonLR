@@ -53,6 +53,28 @@ typedef struct PortZwNodeSource {
     int has_mesh_record;
 } PortZwNodeSource;
 
+
+#define PORT_ZW_COMPOSE_MAX_PLAN_RECORDS (PORT_ZW_MODEL_MAX_RECORDS * 2u)
+#define PORT_ZW_PLAN_HAS_MESH 0x0001u
+#define PORT_ZW_PLAN_CHAIN 0x0002u
+#define PORT_ZW_PLAN_SPECIAL_OBJECT 0x0004u
+
+typedef struct PortZwComposeRecordPlanEntry {
+    int16_t header_origin;
+    int16_t geometry_origin;
+    int16_t parent_plan_index;
+    uint16_t source_record_index;
+    uint16_t source_node;
+    uint16_t node;
+    uint16_t depth;
+    uint16_t flags;
+} PortZwComposeRecordPlanEntry;
+
+typedef struct PortZwComposeRecordPlan {
+    uint32_t record_count;
+    PortZwComposeRecordPlanEntry entries[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS];
+} PortZwComposeRecordPlan;
+
 typedef enum PortZwPartSlot {
     PORT_ZW_SLOT_HAIR = 0,
     PORT_ZW_SLOT_HEAD,
@@ -83,6 +105,12 @@ int PortZwCompose_ShouldKeepBodyChain(const PortZwModelInfo *body, uint32_t reco
 int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t record_index,
                                           int donor_slot, int layer_origin, int tail_layer,
                                           const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]);
+/* Selects body records and donor-owned chains, preserving depth-first parent indices.
+   Layers and vertex deformation are intentionally applied by later composition stages. */
+int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
+                                  const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
+                                  PortZwComposeRecordPlan *out);
+
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 /* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
