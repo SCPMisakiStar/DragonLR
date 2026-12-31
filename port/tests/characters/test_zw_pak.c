@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
-#include "plat_zw_compose.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
