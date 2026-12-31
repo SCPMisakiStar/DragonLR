@@ -412,3 +412,36 @@ by the object code; validate every bound node against the engine's node table; v
 constructor/teardown and draw path to confirm allocation ownership and no stale pointers after
 rebind. The stage-confirm safety gate remains mandatory until those checks are performed.
 No runtime test, Android build or APK compilation was run for this documentation update.
+
+
+## Fusion update — initial load and in-battle rebind coverage
+
+The two staging call sites in `src/battle/battle_load.c` were traced separately:
+
+- **Initial battle load:** after all file requests complete, the loader obtains each side's
+  active `BtlResSlot` and stages model, animation and effects into its three fixed buffers.
+  It does this before the member resources are relocated and before `BattleSetup_Finish`
+  proceeds to the battle transition.
+- **In-battle character change:** after the reload is ready, the loader checks that
+  `BtlResWork.pending` matches the target slot number. It stages the new model into
+  `work->next`, while using the slot's animation and effects buffers. Only then does it
+  call `BtlRes_CommitReload2` and `BtlObj_Rebind`.
+
+This establishes that the custom package replacement is performed before the engine binds
+the initial model and before it rebinds a changed character. The reload guard prevents writing
+into a spare model buffer for an unrelated or stale pending request. The resource IDs are
+checked against the target base character on both paths.
+
+The staging adapter supplies the actual fixed-buffer capacities from the engine declarations:
+model `0xCE000`, animation `0x160800`, effects `0xCE800`. It validates each package's
+sector-rounded transfer size against those capacities before copying any of the three files;
+the engine-visible file sizes are updated only after the complete three-resource transaction
+succeeds. This avoids exposing a partially replaced resource set.
+
+**Coverage boundary:** this proves the C-side placement and ordering of the replacement on the
+two fighter-load paths. It does not prove the external model constructor's internal allocation,
+relocation, texture upload or draw behavior. Reserve/preload fighter slots are not rewritten by
+this hook; they remain stock resources until that fighter becomes the active target and the
+normal reload path stages it. No change to the safety gate is justified yet.
+
+No runtime tests, Android build or APK compilation were run for this trace.
