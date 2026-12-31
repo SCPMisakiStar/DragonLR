@@ -281,7 +281,7 @@ int main(void) {
     CHECK(resolved_entry == 0u);
     CHECK(PortZwTexture_FindRamp(&texture_info, model_info.batches[0].shading_ramp_key, &resolved_entry));
     CHECK(resolved_entry == 1u);
-    CHECK(model_info.records[0].declared_vertex_count == 1u);
+    CHECK(model_info.records[0].enabled == 1u);
     CHECK(model_info.records[0].pivot_a[0] == 0.0f);
     CHECK(model_info.records[0].bounds_radius == 0.0f);
     CHECK(PortZwModel_ReadBatchVertices(mesh, sizeof(mesh), &model_info, 0u,
