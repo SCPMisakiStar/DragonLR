@@ -345,8 +345,12 @@ int main(void) {
             face_remap.has_face = 1u;
             face_remap.face_source_origin = 0;
             face_remap.face_source_index = 0u;
+            face_remap.has_fade = 1u;
+            face_remap.fade_source_origin = 1;
+            face_remap.fade_source_index = 0u;
             CHECK(PortZwTexture_BuildPacked(sources, 2u, &face_remap, &face_packed, &face_size));
             CHECK(face_remap.face_output_index == 0u);
+            CHECK(face_remap.fade_output_index == 1u);
             CHECK(face_remap.pictures[0].destination_key == 0x00040008u);
             CHECK(face_remap.pictures[1].destination_key == (0x18u | (0x0cu << 16)));
             CHECK(PortZwTexture_Inspect(face_packed, face_size, &face_info));
