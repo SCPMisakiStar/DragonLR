@@ -263,3 +263,17 @@ resource resolver without changing stock-ID behavior.
 A focused test fixture is provided in `port/tests/characters/test_character_decode.c`. It checks a valid literal BPE stream, output bytes/size, portrait output-capacity rejection and truncated-header rejection.
 
 **Scope remains deliberately limited:** this is a real decoder for the portrait's BPE wrapper, not a model/animation/voice decoder. The model and animation payloads contain engine-specific relocated structures, and the sound resource must be attached through a separate bank lifecycle. Passing their raw bytes to stock model or audio functions would not make them valid. The custom portrait decoder is now callable by the future menu adapter, but custom cells and in-game portrait rendering are not wired yet. No fighter should be advertised as playable until the menu hand-off and all battle resources are integrated.
+
+
+## Native battle-resource staging
+
+The per-side runtime bridge now exposes `PortCharacterRuntime_StageBattleResources()`. It loads the bound package's three native battle resources and validates all of them before touching any destination:
+- model PAK: native mesh, texture table, chain table, material bindings, and native hierarchy limits;
+- animation A: every non-empty compressed animation entry is decoded and inspected with caller-provided scratch storage;
+- animation B / effects: the effects companion PAK is structurally inspected.
+
+The caller supplies the engine-owned destination buffers and their actual capacities. The adapter rejects overlapping buffers, undersized destinations, invalid PAKs, and missing package resources. It copies sector-rounded bytes only after all three resources pass validation, then publishes the unpadded file sizes. Failure leaves every destination byte and output size unchanged.
+
+On the Android battle path, `BtlLoad_StepInitial` stages the resources after the initial stock file requests complete. `BtlLoad_StepChara` stages into the spare model buffer and the active slot's two companion buffers after a character reload completes but before `BtlRes_CommitReload2` and `BtlObj_Rebind`. The hook is conditional: a package must already be bound to that side, and its declared `base_character_id` must match the fighter being loaded. If staging or validation fails, the stock-loaded resources remain untouched and the normal vanilla load continues.
+
+This is the first battle-loader connection, not a complete custom-character selection flow. No launcher/character-select UI currently creates the per-side binding, custom voice-bank replacement is not connected, and no in-game validation has been performed. The runtime test now checks that invalid model payloads are rejected without partially overwriting any of the three target buffers; tests have not been executed.
