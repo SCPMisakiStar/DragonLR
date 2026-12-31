@@ -48,6 +48,8 @@ int main(void) {
     PortZwModelInfo donor;
     PortZwSkeletonInfo skeleton;
     PortZwPartFit fit;
+    PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
+    PortZwNodeSource node_source;
     uint32_t i;
 
     for (i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
@@ -151,6 +153,34 @@ int main(void) {
             }
         }
     }
+    memset(donors, 0, sizeof(donors));
+    CHECK(PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
+    CHECK(node_source.slot == PORT_ZW_SLOT_UPPER_ARMS);
+    CHECK(node_source.geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
+    CHECK(node_source.skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN && node_source.has_mesh_record);
+    donors[PORT_ZW_SLOT_UPPER_ARMS].selected = 1;
+    donors[PORT_ZW_SLOT_UPPER_ARMS].model = &donor;
+    CHECK(PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
+    CHECK(node_source.geometry_origin == PORT_ZW_SLOT_UPPER_ARMS);
+    CHECK(node_source.skeleton_origin == PORT_ZW_SLOT_UPPER_ARMS && node_source.has_mesh_record);
+    donors[PORT_ZW_SLOT_UPPER_ARMS].empty = 1;
+    donors[PORT_ZW_SLOT_UPPER_ARMS].model = NULL;
+    CHECK(PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
+    CHECK(node_source.geometry_origin == PORT_ZW_SLOT_UPPER_ARMS);
+    CHECK(node_source.skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN && !node_source.has_mesh_record);
+    donors[PORT_ZW_SLOT_UPPER_ARMS].empty = 0;
+    donors[PORT_ZW_SLOT_UPPER_ARMS].model = &donor;
+    donor.record_count = 0;
+    CHECK(PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
+    CHECK(node_source.geometry_origin == PORT_ZW_SLOT_UPPER_ARMS);
+    CHECK(node_source.skeleton_origin == PORT_ZW_SLOT_UPPER_ARMS && !node_source.has_mesh_record);
+    donor.record_count = 9;
+    CHECK(PortZwCompose_ResolveBodyNode(&body, 71, donors, &node_source));
+    CHECK(node_source.geometry_origin == PORT_ZW_COMPOSE_NO_ORIGIN);
+    donors[PORT_ZW_SLOT_UPPER_ARMS].model = NULL;
+    CHECK(!PortZwCompose_ResolveBodyNode(&body, 19, donors, &node_source));
+    donors[PORT_ZW_SLOT_UPPER_ARMS].selected = 0;
+
     CHECK(PortZwCompose_FitPart(&body, &donor, 19, &fit));
     CHECK(fit.length_scale > 1.49f && fit.length_scale < 1.51f);
     CHECK(fit.thickness_scale > 1.19f && fit.thickness_scale < 1.21f);
