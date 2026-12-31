@@ -10,7 +10,6 @@
 #include "sys/save.h"
 
 #ifdef PORT
-#include "battle/btl_obj.h"
 #include "plat_character_runtime.h"
 #include "plat_zw_pak.h"
 
@@ -103,7 +102,7 @@ extern s32 BtlSide_GetActiveMember(s32 side); /* member index */
 extern s32 BtlCtrl_IsSwitching(s32 side);
 
 /* Battle objects / models. */
-extern s32 BtlObj_Create(s32 slot, s32 model, s32 arg);
+extern s32 BtlObj_Create(s32 type, void *model, s32 active);
 extern s32 BtlObj_CreateChara(s32 id);
 extern void BtlObj_Rebind(s32 objId, s32 id);
 extern s32 BtlObj_RequestCharaModel(s32 side, s32 chara, s32 costume, s32 variant);
@@ -111,7 +110,10 @@ extern void BtlRes_CommitReloadEx(void);
 extern void BtlObj_Init(s32 arg);
 extern void BtlObj_Term(void);
 extern s32 BtlRes_Request(s32 arg, s32 file, s32 file8, s32 file9);
-extern s32 BtlRes_GetSlot(s32 handle);
+extern void *BtlRes_GetSlot(s32 handle);
+#ifdef PORT
+extern void *BtlRes_GetWork(void);
+#endif
 extern void BtlRes_Reload(s32 id, s32 file, s32 file8, s32 file9);
 extern s32 BtlRes_PreloadChara(s32 model, s32 anim0, s32 anim1);
 extern void BtlRes_PreloadComplete(s32 number);
@@ -135,12 +137,33 @@ extern void BtlScript_Free(void);
 #define BATTLE_RES ((BattleRes *)((u8 *)gCommonRes + 0x20))
 
 #ifdef PORT
+/* Narrow local views of BtlResFile/BtlResSlot/BtlResWork. The work prefix ends at
+   BtlResWork.next (offset 0x340); keep these layouts in sync with btl_obj.h. */
+typedef struct PortBattleResFile {
+    void *buf;
+    s32 size;
+    s32 id;
+    void *orig;
+} PortBattleResFile;
+
+typedef struct PortBattleResSlot {
+    PortBattleResFile file[3];
+    u32 flags;
+    s32 number;
+} PortBattleResSlot;
+
+typedef struct PortBattleResWork {
+    u8 reserved[0x340];
+    PortBattleResFile *next;
+    s32 pending;
+} PortBattleResWork;
+
 /* Replaces the stock-loaded fighter resources only when a validated package is bound
    to this side and its declared base fighter matches the load being performed. */
 static void Port_StageBoundCharacterResources(s32 side, s32 base_chara,
-                                               BtlResFile *model_file,
-                                               BtlResFile *animation_file,
-                                               BtlResFile *effects_file) {
+                                               PortBattleResFile *model_file,
+                                               PortBattleResFile *animation_file,
+                                               PortBattleResFile *effects_file) {
     u32 runtime_id;
     int bound_base;
     void *scratch;
@@ -509,8 +532,8 @@ s32 BtlLoad_StepChara(BtlJob *job) {
         }
 #ifdef PORT
         {
-            BtlResWork *work = BtlRes_GetWork();
-            BtlResSlot *slot = BtlRes_GetSlot(BattleSide_GetModelSlot(job->side));
+            PortBattleResWork *work = (PortBattleResWork *)BtlRes_GetWork();
+            PortBattleResSlot *slot = (PortBattleResSlot *)BtlRes_GetSlot(BattleSide_GetModelSlot(job->side));
             if (work != NULL && work->next != NULL && slot != NULL &&
                 work->pending == slot->number) {
                 Port_StageBoundCharacterResources(job->side, job->chara,
@@ -720,7 +743,7 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         }
 #ifdef PORT
         for (side = 0; side < 2; side++) {
-            BtlResSlot *slot = BtlRes_GetSlot(BattleSide_GetModelSlot(side));
+            PortBattleResSlot *slot = (PortBattleResSlot *)BtlRes_GetSlot(BattleSide_GetModelSlot(side));
             if (slot != NULL) {
                 Port_StageBoundCharacterResources(side, BattleSide_GetStartChara(side),
                                                    &slot->file[0], &slot->file[1], &slot->file[2]);
