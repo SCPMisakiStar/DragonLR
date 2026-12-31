@@ -256,6 +256,9 @@ int main(void) {
     effects_spec.technique_camera_paks[0] = camera_donor_effects;
     effects_spec.technique_camera_sizes[0] = camera_donor_effects_size;
     effects_spec.technique_camera_from[0] = 1u;
+    effects_spec.ultimate_loop_camera_pak = camera_donor_effects;
+    effects_spec.ultimate_loop_camera_size = camera_donor_effects_size;
+    effects_spec.ultimate_loop_camera_from = 1u;
     CHECK(PortZwEffects_BuildWarriorPak(camera_base_effects, camera_base_effects_size,
                                         &effects_spec, &composed_effects,
                                         &composed_effects_size, &companion_info));
@@ -273,6 +276,11 @@ int main(void) {
     CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            0u, &nested_camera_entry));
+    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(memcmp(nested_camera + nested_camera_entry.offset,
+                 camera_donor_blob, sizeof(camera_donor_blob)) == 0);
+    CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
+                           2u, &nested_camera_entry));
     CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
     CHECK(memcmp(nested_camera + nested_camera_entry.offset,
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
