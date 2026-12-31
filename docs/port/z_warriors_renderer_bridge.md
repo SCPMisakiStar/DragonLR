@@ -168,7 +168,7 @@ The resource-slot binding path is now confirmed in `src/battle/bobj_a.c` and `in
 - `BObjFile_GetEntry(file, n)` resolves the zero-based PAK part `n - 1` (the PAK's offset table includes the count word at index 0).
 - `BtlObj_BindTables` requests entry 3 for the model, which is PAK part 2; entry `0xC` for the texture file, which is part 11; and entry `0x17` for the secondary-motion chain parameters, which is part 22.
 - Entry `0x12` maps to part 17, the fighter parameter block. The `BT3WARRI` extension in part 25 is not read by this native binding path; it remains a custom motion metadata extension and must be consumed separately if needed.
-- Animation data is read from resource-slot file 1 (its entries are indexed separately); file 2 supplies the additional voice/lip-related tables. The builder's model, animation and effects PAKs must therefore be kept in their correct resource-slot roles.
+- Animation data is read from resource-slot file 1 (the animation PAK; native binding requests entries 1..0x19E). File 2 is the effects PAK; native binding requests entries 1..5 and optionally 6. The Dragon Rage builder's `warrior_anims` requires at least 0x19E parts and caps the file at 0x160800 bytes; `warrior_effects` requires 5..32 parts and caps the file at 0xCE800 bytes. These match `BTL_RES_ANIM0_SIZE` and `BTL_RES_ANIM1_SIZE` in DragonLR. Voice/lip tracks are instead part of the model PAK's part range 52 onward, bound from file 0.
 
 The node-count distinction is also resolved. `BtlObj` has an ID-to-node pointer table of `0xA9` entries (169 slots) at +0xD6C, while `BtlObjMdl_AllocParts` has a 162-slot first-part table. The current Z Warriors model parser's node domain of 162 IDs (0..161) fits both native tables; the 71-node `BOBJ_NODE_MAX` is only the number of animation tracks per motion, not the size of the model's node table. `BtlObjAnim_SamplePose` only samples tracks for IDs below 71; higher chain nodes retain their rest pose and are handled by the secondary-motion system, whose parameter table is part 22 and whose chain nodes start at 0x47. This means an ID remap is not indicated by the layouts: preserve source node IDs, validate every ID below 162, and verify that the body and donor parts retain the common node convention.
 
@@ -180,3 +180,14 @@ This makes the route materially clearer: the generated 252-part model PAK is alr
 The source format allows 0x40-byte records for hierarchy-only nodes. These have a zero vertex-count/enable field at +0x08, so the native bounds pass skips them. Any enabled mesh record must be at least 0x60 bytes because `BtlObj_UpdateBounds` reads its centre at +0x40 and half-extent at +0x50. It must also contain at least one VIF batch for the renderer. Fusion's mesh inspector now enforces this distinction and rejects enabled records that cannot safely supply native bounds or geometry; empty 0x40-byte hierarchy records remain valid.
 
 The chain parameter mapping is now explicit: the PAK accessor's entry numbers are one-based, so native entry `0x17` resolves to part 22 (`BObjChainParam`). The builder's part-origin selection keeps part 22 from the body donor, which is the correct source for the skeleton's chain setup. Part 17 is the fighter parameter block and is a different resource.
+
+
+## Companion PAK validation and slot ownership
+
+Fusion now exposes companion validators for the two other native resource-slot files:
+
+- `PortZwPak_InspectAnimationFile`: validates a standard aligned PAK with at least 0x19E (414) entries and a maximum size of 0x160800 bytes. This matches the native animation pointer table and the fixed animation buffer.
+- `PortZwPak_InspectEffectsFile`: validates a standard aligned PAK with 5..32 entries and a maximum size of 0xCE800 bytes. This matches the effect tables and the fixed effects buffer.
+- The model file's fixed buffer is 0xCE000 bytes. The current Dragon Rage builder does not cap model PAK output at that size, so a future custom loader must either reject larger models when using a fixed slot or allocate a heap-backed slot.
+
+A custom resource set does not need synthetic file IDs. The native API exposes `BtlRes_AllocSlot`, `BtlRes_GetSlot`, `BtlObj_CreateChara` and `BtlObj_Rebind`. A safe adapter can reserve a heap slot, allocate each of the three file buffers with the engine's `Heap_Alloc(size, 0x40, ...)`, copy the validated PAKs, set the file sizes and negative IDs, and let the normal `BtlObjMdl_Create` / `BtlObj_BindTables` path bind them. `BtlRes_Free` releases those buffers through `Heap_Free`. The adapter must roll back partial allocation failures and keep the slot alive for as long as the fighter object references it. This is a design path only; no live loader hook has been added.
