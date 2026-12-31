@@ -10,6 +10,10 @@
 #include "sys/save.h"
 
 #ifdef PORT
+#include "battle/btl_obj.h"
+#include "plat_character_runtime.h"
+#include "plat_zw_pak.h"
+
 /* PC build: a stage added from outside the disc (id 0x24 on) has no files on the disc. Every file id the game
    would form for it belongs to another file: 0x171 + stage runs into the split-screen models of the disc's
    stages (0x198 on), and 0x14E + stage into the models (0x171 on). So an added stage's model has a file id of
@@ -129,6 +133,47 @@ extern void BtlScript_Restart(void);
 extern void BtlScript_Free(void);
 
 #define BATTLE_RES ((BattleRes *)((u8 *)gCommonRes + 0x20))
+
+#ifdef PORT
+/* Replaces the stock-loaded fighter resources only when a validated package is bound
+   to this side and its declared base fighter matches the load being performed. */
+static void Port_StageBoundCharacterResources(s32 side, s32 base_chara,
+                                               BtlResFile *model_file,
+                                               BtlResFile *animation_file,
+                                               BtlResFile *effects_file) {
+    u32 runtime_id;
+    int bound_base;
+    void *scratch;
+    PortCharacterRuntimeBattleBuffers buffers;
+
+    if (side < 0 || side >= PORT_CHARACTER_RUNTIME_SIDE_COUNT ||
+        model_file == NULL || animation_file == NULL || effects_file == NULL ||
+        model_file->buf == NULL || animation_file->buf == NULL || effects_file->buf == NULL ||
+        !PortCharacterRuntime_Get(side, &runtime_id, &bound_base) ||
+        bound_base != base_chara) {
+        return;
+    }
+
+    scratch = Heap_Alloc(PORT_ZW_ANIM_RAW_MAX_SIZE, 0x40, 0, HEAP_ANY);
+    if (scratch == NULL) return;
+
+    memset(&buffers, 0, sizeof(buffers));
+    buffers.model = model_file->buf;
+    buffers.model_capacity = BTL_RES_MODEL_SIZE;
+    buffers.animation = animation_file->buf;
+    buffers.animation_capacity = BTL_RES_ANIM0_SIZE;
+    buffers.effects = effects_file->buf;
+    buffers.effects_capacity = BTL_RES_ANIM1_SIZE;
+
+    if (PortCharacterRuntime_StageBattleResources(side, &buffers,
+                                                  scratch, PORT_ZW_ANIM_RAW_MAX_SIZE)) {
+        model_file->size = (s32)buffers.model_size;
+        animation_file->size = (s32)buffers.animation_size;
+        effects_file->size = (s32)buffers.effects_size;
+    }
+    Heap_Free(scratch);
+}
+#endif
 
 /* Returns the loader job pool. */
 BtlJobPool *BtlJob_GetPool(void) {
@@ -462,6 +507,16 @@ s32 BtlLoad_StepChara(BtlJob *job) {
         if (!ready) {
             break;
         }
+#ifdef PORT
+        {
+            BtlResWork *work = BtlRes_GetWork();
+            BtlResSlot *slot = BtlRes_GetSlot(BattleSide_GetModelSlot(job->side));
+            if (work != NULL && work->next != NULL && slot != NULL) {
+                Port_StageBoundCharacterResources(job->side, job->chara,
+                                                   work->next, &slot->file[1], &slot->file[2]);
+            }
+        }
+#endif
         job->state++;
         BtlRes_CommitReload2();
         if (job->modelOnly == 0) {
@@ -662,6 +717,15 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         if (!File_UpdateRequests()) {
             return 0;
         }
+#ifdef PORT
+        for (side = 0; side < 2; side++) {
+            BtlResSlot *slot = BtlRes_GetSlot(BattleSide_GetModelSlot(side));
+            if (slot != NULL) {
+                Port_StageBoundCharacterResources(side, BattleSide_GetStartChara(side),
+                                                   &slot->file[0], &slot->file[1], &slot->file[2]);
+            }
+        }
+#endif
         for (side = 0; side < 2; side++) {
             for (i = 0; (u32)i < (u32)BattleSide_GetMemberCount(side); i++) {
                 m = BattleSide_GetMember(side, i);
