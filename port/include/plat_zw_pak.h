@@ -166,8 +166,8 @@ typedef struct PortZwTextureRemapEntry {
     uint32_t destination_key;
 } PortZwTextureRemapEntry;
 
-/* Set has_face and the source origin/index when the face texture must retain its original GS addresses.
-   face_output_index is written by the packer; UINT32_MAX means no face was included. */
+/* has_face pins the face picture to its original GS addresses; has_fade includes the fade picture.
+   Output indices are written by the packer; UINT32_MAX means that special picture was not requested. */
 typedef struct PortZwTextureRemap {
     uint32_t picture_count;
     uint32_t ramp_count;
@@ -176,6 +176,11 @@ typedef struct PortZwTextureRemap {
     uint16_t reserved_face;
     uint32_t face_source_index;
     uint32_t face_output_index;
+    uint32_t has_fade;
+    int16_t fade_source_origin;
+    uint16_t reserved_fade;
+    uint32_t fade_source_index;
+    uint32_t fade_output_index;
     PortZwTextureRemapEntry pictures[PORT_ZW_TEXTURE_MAX_ENTRIES];
     PortZwTextureRemapEntry ramps[16];
 } PortZwTextureRemap;
