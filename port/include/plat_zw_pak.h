@@ -182,11 +182,6 @@ int PortZwModel_ExpandBatchTriangles(const PortZwModelInfo *info, uint32_t batch
 /* Reads the native 0x20-byte texture header and its 0x40-byte entries. */
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
 
-/* Builds a compact native texture file from the pictures and ramps referenced by a composed model.
-   source_origin indexes sources[]; remap destination keys are written only after a successful build.
-   The returned allocation belongs to the caller and must be freed with free(). */
-int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t source_count,
-                              PortZwTextureRemap *remap, void **out_bytes, size_t *out_size);
 
 /* Reads the texture table from part 11 of a validated Z Warriors model PAK. */
 int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureInfo *out);
