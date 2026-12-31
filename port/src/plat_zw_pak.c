@@ -1117,8 +1117,8 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
     if (sources == NULL || remap == NULL || source_count == 0u ||
         source_count > PORT_ZW_TEXTURE_MAX_ORIGINS ||
         remap->picture_count > PORT_ZW_TEXTURE_MAX_ENTRIES ||
-        remap->ramp_count > 16u || remap->has_face > 1u ||
-        (remap->picture_count + remap->ramp_count == 0u && !remap->has_face) ||
+        remap->ramp_count > 16u || remap->has_face > 1u || remap->has_fade > 1u ||
+        (remap->picture_count + remap->ramp_count == 0u && !remap->has_face && !remap->has_fade) ||
         remap->picture_count + remap->ramp_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
 
     updated = *remap;
@@ -1158,6 +1158,36 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
         }
     }
     updated.face_output_index = updated.has_face ? face_pic_index : UINT32_MAX;
+    if (updated.has_fade) {
+        PortZwTextureEntry fade_entry;
+        uint32_t fade_key, p;
+        int found = 0;
+        if (!zw_texture_get_source_entry_index(sources, source_count,
+                                               updated.fade_source_origin,
+                                               updated.fade_source_index, &fade_entry)) return 0;
+        fade_key = fade_entry.pixel_block_offset |
+                   (fade_entry.palette_block_offset << 16);
+        if (fade_key == 0u) return 0;
+        for (p = 0; p < updated.picture_count; ++p) {
+            if (updated.pictures[p].source_origin == updated.fade_source_origin &&
+                updated.pictures[p].source_key == fade_key) {
+                updated.fade_output_index = p;
+                found = 1;
+                break;
+            }
+        }
+        if (!found) {
+            if (updated.picture_count + updated.ramp_count >= PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
+            updated.fade_output_index = updated.picture_count;
+            updated.pictures[updated.picture_count].source_origin = updated.fade_source_origin;
+            updated.pictures[updated.picture_count].reserved = 0u;
+            updated.pictures[updated.picture_count].source_key = fade_key;
+            updated.pictures[updated.picture_count].destination_key = fade_key;
+            updated.picture_count++;
+        }
+    } else {
+        updated.fade_output_index = UINT32_MAX;
+    }
     item_count = updated.picture_count + updated.ramp_count;
     memset(items, 0, sizeof(items));
 
