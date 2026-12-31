@@ -131,6 +131,7 @@ int main(void) {
     CHECK(model_info.batches[0].record_index == 0u);
     CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
     CHECK(model_info.batches[0].texture_key == 0x00011234u);
+    CHECK(model_info.batches[0].shading_ramp_key == 0u);
     CHECK(model_info.records[0].declared_vertex_count == 1u);
     CHECK(model_info.records[0].pivot_a[0] == 0.0f);
     CHECK(model_info.records[0].bounds_radius == 0.0f);
