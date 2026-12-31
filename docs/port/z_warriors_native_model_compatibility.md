@@ -251,3 +251,10 @@ A plan fixture now covers importing head/skull/face geometry from both the prima
 `PortZwCompose_BuildOverlayFilters` initializes its output transactionally and has a plan fixture covering the primary hair source (mode 2 without face rejection), secondary hair overlay (mode 2 with the 0.25 face threshold), and matching non-hair head sources (mode 1). The fixture also checks sibling parent indices and depth values (`104b529`).
 
 Filtered record rewriting now has regression fixtures for records spanning multiple DMA packets, including the all-kept, partially filtered, and all-filtered cases. The fixtures assert that packet IDs, recalculated QWC values, VIF_END commands, vertex counts, and bounds remain coherent when an earlier packet shrinks and later packets move. A head record with no VIF batches is passed through unchanged instead of being sent to the batch rewriter. These are source-level test cases only; they have not been compiled or executed yet.
+
+
+## Composed native model PAK assembly
+
+`PortZwPak_BuildComposedModel` is the final container-assembly boundary for the current composition pipeline. It copies all 252 part ranges from a validated base model PAK, substitutes only mesh part 2 and texture part 11, rebuilds the aligned PAK offset table, and runs `PortZwPak_ValidateNativeModel` on the completed bytes before returning them. Thus malformed hierarchy depth, missing material mappings, incompatible chain-node references, or invalid native texture bindings reject the complete output.
+
+This preserves base metadata, chain parameters, and other opaque parts; it does **not** synthesize new chain parameters or animation files. A caller must therefore supply a base PAK whose chain table remains compatible with the composed mesh. The function returns an owned buffer that the caller must free. It is a packaging primitive, not yet the in-game character loader or creator UI.
