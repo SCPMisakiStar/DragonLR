@@ -122,6 +122,94 @@ static int test_rewrite_record_batches(void) {
     return 0;
 }
 
+
+static int test_rewrite_record_multiple_dma_packets(void) {
+    unsigned char bytes[0x240u] = {0};
+    PortZwModelInfo model;
+    uint8_t keep[2] = {1u, 1u};
+    void *rewritten = NULL;
+    size_t rewritten_size = 0u;
+    const unsigned record_offset = 0x90u;
+    const unsigned first_tag = record_offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
+    const unsigned first_batch = first_tag + 8u;
+    const unsigned second_tag = first_tag + 0xa0u;
+    const unsigned second_batch = second_tag + 8u;
+    const unsigned first_vertex = first_batch + 22u * 4u;
+    const unsigned second_vertex = second_batch + 22u * 4u;
+    const unsigned batch_words = 22u + 12u + 1u;
+
+    memset(&model, 0, sizeof(model));
+    model.record_count = 1u;
+    model.batch_count = 2u;
+    model.records[0].offset = record_offset;
+    model.records[0].size = 0x1a0u;
+    model.records[0].node = 48u;
+    model.batches[0].record_index = 0u;
+    model.batches[0].offset = first_batch;
+    model.batches[0].vertex_offset = first_vertex;
+    model.batches[0].vertex_count = 1u;
+    model.batches[1].record_index = 0u;
+    model.batches[1].offset = second_batch;
+    model.batches[1].vertex_offset = second_vertex;
+    model.batches[1].vertex_count = 1u;
+
+    write_le32(bytes + record_offset, 0x1a0u);
+    write_le32(bytes + first_tag, 0x10000009u);
+    write_le32(bytes + second_tag, 0x60000009u);
+    write_le32(bytes + first_batch, PORT_ZW_MODEL_VIF_BATCH);
+    write_le32(bytes + first_batch + 13u * 4u, 1u);
+    write_le32(bytes + first_batch + batch_words * 4u, PORT_ZW_MODEL_VIF_END);
+    write_le32(bytes + second_batch, PORT_ZW_MODEL_VIF_BATCH);
+    write_le32(bytes + second_batch + 13u * 4u, 1u);
+    write_le32(bytes + second_batch + batch_words * 4u, PORT_ZW_MODEL_VIF_END);
+    write_le_float(bytes + first_vertex, -2.0f);
+    write_le_float(bytes + first_vertex + 4u, 1.0f);
+    write_le_float(bytes + first_vertex + 8u, 0.0f);
+    write_le_float(bytes + second_vertex, 2.0f);
+    write_le_float(bytes + second_vertex + 4u, 5.0f);
+    write_le_float(bytes + second_vertex + 8u, 4.0f);
+
+    CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                              keep, 2u, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0x1a0u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x60u) & 0xffffu) == 9u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x100u) & 0xffffu) == 9u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x100u) >> 28) == 6u);
+    CHECK(read_le32((const unsigned char *)rewritten + 8u) == 2u);
+    free(rewritten);
+    rewritten = NULL;
+
+    keep[0] = 0u;
+    keep[1] = 1u;
+    CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                              keep, 2u, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0x120u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x60u) & 0xffffu) == 1u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x60u) >> 28) == 1u);
+    CHECK(read_le32((const unsigned char *)rewritten + 0x68u) == PORT_ZW_MODEL_VIF_END);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x80u) & 0xffffu) == 9u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x80u) >> 28) == 6u);
+    CHECK(read_le32((const unsigned char *)rewritten + 8u) == 1u);
+    CHECK(read_le_float((const unsigned char *)rewritten + 0x40u) == 2.0f);
+    CHECK(read_le_float((const unsigned char *)rewritten + 0x44u) == 5.0f);
+    CHECK(read_le_float((const unsigned char *)rewritten + 0x48u) == 4.0f);
+    free(rewritten);
+    rewritten = NULL;
+
+    keep[0] = 0u;
+    keep[1] = 0u;
+    CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
+                                              keep, 2u, &rewritten, &rewritten_size));
+    CHECK(rewritten_size == 0xa0u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x60u) >> 28) == 1u);
+    CHECK((read_le32((const unsigned char *)rewritten + 0x80u) >> 28) == 6u);
+    CHECK(read_le32((const unsigned char *)rewritten + 0x68u) == PORT_ZW_MODEL_VIF_END);
+    CHECK(read_le32((const unsigned char *)rewritten + 0x88u) == PORT_ZW_MODEL_VIF_END);
+    CHECK(read_le32((const unsigned char *)rewritten + 8u) == 0u);
+    free(rewritten);
+    return 0;
+}
+
 static int test_collect_face_points(void) {
     unsigned char bytes[0x200] = {0};
     PortZwModelInfo model;
@@ -248,6 +336,7 @@ static int test_overlay_batch_filter(void) {
 
 int main(void) {
     CHECK(test_rewrite_record_batches() == 0);
+    CHECK(test_rewrite_record_multiple_dma_packets() == 0);
     CHECK(test_collect_face_points() == 0);
 
     CHECK(test_hair_texture_key_collection() == 0);
