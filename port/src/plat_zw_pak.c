@@ -1145,6 +1145,60 @@ int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
     return 1;
 }
 
+
+int PortZwPak_BuildComposedModelWithChains(const void *base_pak, size_t base_size,
+                                           const void *mesh_bytes, size_t mesh_size,
+                                           const void *texture_bytes, size_t texture_size,
+                                           const void *chain_bytes, size_t chain_size,
+                                           void **out_bytes, size_t *out_size) {
+    const unsigned char *base = (const unsigned char *)base_pak;
+    PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT];
+    PortZwPakInfo base_info;
+    PortZwModelInfo mesh_info, validated_model;
+    PortZwTextureInfo texture_info, validated_textures;
+    PortZwChainInfo chain_info, validated_chains;
+    void *built = NULL;
+    size_t built_size = 0u;
+    uint32_t i;
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (base == NULL || mesh_bytes == NULL || mesh_size == 0u || mesh_size > UINT32_MAX ||
+        texture_bytes == NULL || texture_size == 0u || texture_size > UINT32_MAX ||
+        chain_bytes == NULL || chain_size < PORT_ZW_CHAIN_PARAM_SIZE || chain_size > UINT32_MAX ||
+        !PortZwPak_InspectModel(base_pak, base_size, &base_info) ||
+        !PortZwModel_InspectMesh(mesh_bytes, mesh_size, &mesh_info) ||
+        !PortZwTexture_Inspect(texture_bytes, texture_size, &texture_info) ||
+        !PortZwChain_Inspect(chain_bytes, chain_size, &chain_info)) return 0;
+
+    memset(parts, 0, sizeof(parts));
+    for (i = 0u; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
+        PortPakEntryInfo entry;
+        if (!PortPak_GetEntry(base_pak, base_size, &base_info.pak, i, &entry) ||
+            entry.offset > base_size || entry.size > base_size - entry.offset) return 0;
+        if (entry.size != 0u) {
+            parts[i].bytes = base + entry.offset;
+            parts[i].size = entry.size;
+        }
+    }
+    parts[PORT_ZW_MODEL_MESH_PART].bytes = mesh_bytes;
+    parts[PORT_ZW_MODEL_MESH_PART].size = (uint32_t)mesh_size;
+    parts[PORT_ZW_MODEL_TEXTURE_PART].bytes = texture_bytes;
+    parts[PORT_ZW_MODEL_TEXTURE_PART].size = (uint32_t)texture_size;
+    parts[PORT_ZW_MODEL_CHAIN_PART].bytes = chain_bytes;
+    parts[PORT_ZW_MODEL_CHAIN_PART].size = (uint32_t)chain_size;
+
+    if (!PortZwPak_BuildModel(parts, &built, &built_size)) return 0;
+    if (!PortZwPak_ValidateNativeModel(built, built_size, &validated_model,
+                                       &validated_textures, &validated_chains)) {
+        free(built);
+        return 0;
+    }
+    *out_bytes = built;
+    *out_size = built_size;
+    return 1;
+}
+
 int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index) {
     uint32_t i, tbp = key & 0x3fffu, cbp = (key >> 16) & 0x3fffu;
     if (info == NULL || entry_index == NULL || info->entry_count > PORT_ZW_TEXTURE_MAX_ENTRIES) return 0;
