@@ -1731,13 +1731,16 @@ static size_t compose_align16_size(size_t value) {
 
 int PortZwCompose_BuildOverlayFilters(
     const PortZwComposeRecordPlan *plan,
+    PortZwComposeOverlayFilter *filters, size_t capacity) int PortZwCompose_BuildOverlayFilters(
+    const PortZwComposeRecordPlan *plan,
     PortZwComposeOverlayFilter *filters, size_t capacity) {
+    PortZwComposeOverlayFilter planned[PORT_ZW_COMPOSE_MAX_PLAN_RECORDS];
     uint32_t i, j;
     if (plan == NULL || filters == NULL || plan->record_count == 0u ||
         plan->record_count > PORT_ZW_MODEL_MAX_RECORDS || capacity < plan->record_count)
         return 0;
-    memset(filters, 0, (size_t)plan->record_count * sizeof(*filters));
-    for (i = 0; i < plan->record_count; ++i) filters[i].face_origin = -1;
+    memset(planned, 0, (size_t)plan->record_count * sizeof(planned[0]));
+    for (i = 0; i < plan->record_count; ++i) planned[i].face_origin = -1;
     for (i = 0; i < plan->record_count; ++i) {
         const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
         int is_primary_hair = entry->geometry_origin == PORT_ZW_SLOT_HAIR;
@@ -1748,9 +1751,9 @@ int PortZwCompose_BuildOverlayFilters(
         if (is_primary_hair || is_layer_hair) {
             if ((entry->flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) !=
                 (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) return 0;
-            filters[i].mode = 2u;
-            filters[i].face_origin = (int16_t)entry->geometry_origin;
-            filters[i].face_threshold = is_layer_hair ? 0.25f : 0.0f;
+            planned[i].mode = 2u;
+            planned[i].face_origin = (int16_t)entry->geometry_origin;
+            planned[i].face_threshold = is_layer_hair ? 0.25f : 0.0f;
             continue;
         }
         for (j = 0; j < plan->record_count; ++j) {
@@ -1766,8 +1769,9 @@ int PortZwCompose_BuildOverlayFilters(
             }
         }
         if (has_hair && (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u)
-            filters[i].mode = 1u;
+            planned[i].mode = 1u;
     }
+    memcpy(filters, planned, (size_t)plan->record_count * sizeof(planned[0]));
     return 1;
 }
 
@@ -1873,20 +1877,23 @@ static int compose_build_mesh_stream_filtered(
                 if (!has_hair_overlay) goto fail;
             }
             if (filters[i].mode == 2u) {
-                int has_base_filter = 0;
+                int has_base_filter = 0, has_base_mesh = 0;
                 uint32_t filter_index;
                 if ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
                     (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
                      entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR))
                     goto fail;
                 for (filter_index = 0; filter_index < plan->record_count; ++filter_index) {
-                    if (filters[filter_index].mode == 1u &&
-                        plan->entries[filter_index].node == entry->node) {
-                        has_base_filter = 1;
-                        break;
-                    }
+                    const PortZwComposeRecordPlanEntry *candidate = &plan->entries[filter_index];
+                    if (candidate->node != entry->node ||
+                        candidate->geometry_origin == PORT_ZW_SLOT_HAIR ||
+                        candidate->geometry_origin ==
+                            PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR ||
+                        (candidate->flags & PORT_ZW_PLAN_HAS_MESH) == 0u) continue;
+                    has_base_mesh = 1;
+                    if (filters[filter_index].mode == 1u) has_base_filter = 1;
                 }
-                if (!has_base_filter) goto fail;
+                if (has_base_mesh && !has_base_filter) goto fail;
             }
             if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
             if (filters[i].mode == 2u) {
