@@ -837,7 +837,7 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
         uint32_t j;
         if (chains->node_b[i] != 0xffu && chains->node_b[i] >= 0x47u &&
             !model_has_node(model, chains->node_b[i])) return 0;
-        if (chains->node_b[i] >= 0x47u) {
+        if (chains->node_b[i] != 0xffu && chains->node_b[i] >= 0x47u) {
             for (j = 0; j < PORT_ZW_CHAIN_A_SLOTS; ++j) {
                 if (chains->node_a[j] == chains->node_b[i]) return 0;
             }
