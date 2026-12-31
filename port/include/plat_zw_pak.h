@@ -288,6 +288,12 @@ int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size);
 /* Preserves all base-model PAK parts except mesh (2) and texture (11), then
    validates the rebuilt mesh/texture/chain combination before publishing it. */
+/* As above, but substitutes the composed chain-parameter table as PAK part 22. */
+int PortZwPak_BuildComposedModelWithChains(const void *base_pak, size_t base_size,
+                                           const void *mesh_bytes, size_t mesh_size,
+                                           const void *texture_bytes, size_t texture_size,
+                                           const void *chain_bytes, size_t chain_size,
+                                           void **out_bytes, size_t *out_size);
 int PortZwPak_BuildComposedModel(const void *base_pak, size_t base_size,
                                  const void *mesh_bytes, size_t mesh_size,
                                  const void *texture_bytes, size_t texture_size,
