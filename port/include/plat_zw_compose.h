@@ -62,6 +62,7 @@ typedef struct PortZwNodeSource {
 typedef struct PortZwComposeRecordPlanEntry {
     int16_t header_origin;
     int16_t geometry_origin;
+    int16_t skeleton_origin;
     int16_t parent_plan_index;
     uint16_t source_record_index;
     uint16_t source_node;
