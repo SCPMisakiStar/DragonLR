@@ -2967,7 +2967,7 @@ void McFlow_Start(s32 mode) {
 }
 
 /* Registers the "finished" callback and argument of result `idx`. */
-void McFlow_SetDoneCb(s32 idx, McFlowCb cb, s32 arg) {
+void McFlow_RegisterDoneCallback(s32 idx, McFlowCb cb, s32 arg) {
     gMcFlow->doneCb[idx] = cb;
     gMcFlow->doneArg[idx] = arg;
 }
