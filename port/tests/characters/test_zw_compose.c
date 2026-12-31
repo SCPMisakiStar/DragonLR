@@ -602,7 +602,7 @@ int main(void) {
 
 
     {
-        unsigned char body_bytes[0x110u] = {0};
+        unsigned char body_bytes[0x1a0u] = {0};
         unsigned char donor_bytes[0x110u] = {0};
         PortZwModelInfo body_model;
         PortZwModelInfo donor_model;
@@ -631,6 +631,19 @@ int main(void) {
         write_le32(body_bytes + 0x90u, 0x40u);
         write_le32(body_bytes + 0xd0u, 0x40u);
         write_le32(body_bytes + 0x70u, 0x100u);
+        write_le32(body_bytes + 0x100u, 1u);
+        write_le32(body_bytes + 0x104u, 1u);
+        write_le32(body_bytes + 0x108u, 0x110u);
+        write_le32(body_bytes + 0x10cu, 0x180u);
+        write_le32(body_bytes + 0x110u + 0x1cu, 16u);
+        write_le32(body_bytes + 0x180u, 0u);
+        write_le32(body_bytes + 0x184u, 0u);
+        write_le32(body_bytes + 0x188u, 0u);
+        body_model.seams.offset = 0x100u;
+        body_model.seams.vertex_offset = 0x110u;
+        body_model.seams.triangle_offset = 0x180u;
+        body_model.seams.vertex_count = 1u;
+        body_model.seams.triangle_count = 1u;
 
         memset(&donor_model, 0, sizeof(donor_model));
         donor_model.record_count = 1u;
@@ -675,9 +688,12 @@ int main(void) {
         plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH;
 
         CHECK(PortZwCompose_BuildMeshStream(sources, &plan, (void **)&stream, &stream_size));
-        CHECK(stream != NULL && stream_size == 0x150u);
+        CHECK(stream != NULL && stream_size == 0x1f0u);
         CHECK(read_le32(stream + 8u) == 2u);
-        CHECK(read_le32(stream + 0x70u) == 0u);
+        CHECK(read_le32(stream + 0x70u) == 0x150u);
+        CHECK(read_le32(stream + 0x150u) == 1u && read_le32(stream + 0x154u) == 1u);
+        CHECK(read_le32(stream + 0x158u) == 0x160u && read_le32(stream + 0x15cu) == 0x1d0u);
+        CHECK(read_le32(stream + 0x160u + 0x1cu) == 16u);
         CHECK(read_le32(stream + 0x90u) == 0x40u);
         CHECK(stream[0x90u + 0x0au] == 16u);
         CHECK(stream[0x90u + 4u] == 0u);
@@ -704,8 +720,9 @@ int main(void) {
             size_t built_mesh_size = 0u;
             CHECK(PortZwCompose_BuildModelMesh(sources, &plan, &parsed_model,
                                                &built_mesh, &built_mesh_size));
-            CHECK(built_mesh != NULL && built_mesh_size == 0x110u);
+            CHECK(built_mesh != NULL && built_mesh_size == 0x1f0u);
             CHECK(parsed_model.record_count == 2u && parsed_model.batch_count == 0u);
+            CHECK(parsed_model.seams.offset == 0x150u && parsed_model.seams.vertex_count == 1u);
             free(built_mesh);
         }
     }
