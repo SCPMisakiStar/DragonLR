@@ -19,6 +19,22 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
     -lm -o "$OUT/test_zw_compose"
 "$OUT/test_zw_compose"
 "$CC" $CFLAGS \
+    "$ROOT/port/tests/characters/test_character_decode.c" \
+    "$ROOT/port/src/plat_character_decode.c" \
+    -o "$OUT/test_character_decode"
+"$OUT/test_character_decode"
+"$CC" $CFLAGS \
+    "$ROOT/port/tests/characters/test_character_loader.c" \
+    "$ROOT/port/src/plat_character_loader.c" \
+    "$ROOT/port/src/plat_character_decode.c" \
+    -o "$OUT/test_character_loader"
+"$OUT/test_character_loader"
+"$CC" $CFLAGS \
+    "$ROOT/port/tests/characters/test_character_identity.c" \
+    "$ROOT/port/src/plat_characters.c" \
+    -o "$OUT/test_character_identity"
+"$OUT/test_character_identity"
+"$CC" $CFLAGS \
     "$ROOT/port/src/plat_characters.c" \
     "$ROOT/port/src/plat_character_loader.c" \
     "$ROOT/port/src/plat_character_decode.c" \
@@ -26,4 +42,4 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
     "$ROOT/port/tests/characters/test_character_runtime.c" \
     -o "$OUT/test_character_runtime"
 "$OUT/test_character_runtime"
-echo "Z Warriors parser, composer, and character runtime staging tests passed."
+echo "Z Warriors parser, composer, decoder, loader, identity, and runtime staging tests passed."
