@@ -9,58 +9,96 @@ static uint16_t read_le16(const unsigned char *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
 
+static uint32_t read_le32(const unsigned char *p);
+
+static uint32_t read_texture_key(const unsigned char *h) {
+    uint64_t value = (uint64_t)read_le32(h + 16u) | ((uint64_t)read_le32(h + 20u) << 32);
+    return (uint32_t)(value & 0x3fffu) | ((uint32_t)((value >> 37) & 0x3fffu) << 16);
+}
+
+static int inspect_record_batches(const unsigned char *bytes, size_t size,
+                                  uint32_t record_index, PortZwModelInfo *info) {
+    const PortZwModelRecord *record = &info->records[record_index];
+    size_t cursor = (size_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET;
+    size_t end = (size_t)record->offset + record->size;
+    if (record->size <= 0x40u) return 1;
+    if (cursor > end || end > size) return 0;
+    while (cursor < end) {
+        uint32_t tag, qwc, dma_id, words, p = 0;
+        size_t payload_size;
+        if (end - cursor < 16u) return 0;
+        tag = read_le32(bytes + cursor);
+        qwc = tag & 0xffffu;
+        dma_id = tag >> 28;
+        payload_size = (size_t)qwc * 16u;
+        if (payload_size > end - cursor - 16u) return 0;
+        words = qwc * 4u + 2u;
+        while (p + 22u <= words) {
+            const unsigned char *w = bytes + cursor + 8u + (size_t)p * 4u;
+            uint32_t nv, texture_key;
+            size_t needed;
+            if (read_le32(w) != PORT_ZW_MODEL_VIF_BATCH) break;
+            nv = read_le32(w + 13u * 4u) & 0x7fffu;
+            needed = 22u + (size_t)nv * 12u + 1u;
+            if (needed > (size_t)(words - p) || info->batch_count >= PORT_ZW_MODEL_MAX_BATCHES ||
+                nv > UINT32_MAX - info->vertex_count) return 0;
+            texture_key = read_texture_key(w + 4u);
+            info->batches[info->batch_count].offset = (uint32_t)(cursor + 8u + (size_t)p * 4u);
+            info->batches[info->batch_count].vertex_count = nv;
+            info->batches[info->batch_count].texture_key = texture_key;
+            info->batches[info->batch_count].record_index = (uint16_t)record_index;
+            info->batch_count++;
+            info->vertex_count += nv;
+            p += (uint32_t)needed;
+        }
+        cursor += 16u + payload_size;
+        if (dma_id == 6u) return 1;
+    }
+    return 1;
+}
+
 int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out) {
     const unsigned char *bytes = (const unsigned char *)data;
-    PortZwModelInfo info;
-    uint32_t offset;
-    uint32_t count = 0;
+    PortZwModelInfo *info;
+    uint32_t offset, count = 0;
     int depth = 0;
     int stack[PORT_ZW_MODEL_MAX_DEPTH];
-
     if (out == NULL) return 0;
     memset(out, 0, sizeof(*out));
-    memset(&info, 0, sizeof(info));
-    if (bytes == NULL || size < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
-        size > UINT32_MAX || read_le32(bytes) != PORT_ZW_MODEL_SIGNATURE) return 0;
-
+    if (bytes == NULL || size < PORT_ZW_MODEL_HEADER_MIN_SIZE || size > UINT32_MAX ||
+        read_le32(bytes) != PORT_ZW_MODEL_SIGNATURE) return 0;
+    info = out;
     offset = read_le32(bytes + 0x6cu);
     if (offset < PORT_ZW_MODEL_HEADER_MIN_SIZE || offset > size ||
         size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
-    info.records_offset = offset;
-
+    info->records_offset = offset;
     while (count < PORT_ZW_MODEL_MAX_RECORDS) {
         uint32_t record_size;
         uint16_t pop, terminal, node;
         int next_depth;
         PortZwModelRecord *record;
-
-        if (offset > size || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+        if (offset > size || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) goto fail;
         record_size = read_le32(bytes + offset);
         pop = read_le16(bytes + offset + 4u);
         terminal = read_le16(bytes + offset + 6u);
         node = read_le16(bytes + offset + PORT_ZW_MODEL_RECORD_NODE_OFFSET);
-        if (record_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE ||
-            record_size > size - offset || node >= PORT_ZW_MODEL_NODE_COUNT ||
-            pop > (uint16_t)(depth + 1)) return 0;
-
-        record = &info.records[count];
-        record->offset = offset;
-        record->size = record_size;
-        record->node = node;
-        record->depth = (uint16_t)depth;
+        if (record_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE || record_size > size - offset ||
+            node >= PORT_ZW_MODEL_NODE_COUNT || pop > (uint16_t)(depth + 1)) goto fail;
+        record = &info->records[count];
+        record->offset = offset; record->size = record_size; record->node = node;
+        record->depth = (uint16_t)depth; record->pop = pop; record->terminal = terminal;
         record->parent = depth > 0 ? (int16_t)stack[depth - 1] : -1;
-        stack[depth] = (int)count;
         next_depth = depth + 1 - (int)pop;
-        if (next_depth < 0 || next_depth >= (int)PORT_ZW_MODEL_MAX_DEPTH) return 0;
+        if (next_depth < 0 || next_depth >= (int)PORT_ZW_MODEL_MAX_DEPTH) goto fail;
+        stack[depth] = (int)count;
+        if (!inspect_record_batches(bytes, size, count, info)) goto fail;
         count++;
-        if (terminal != 0) {
-            info.record_count = count;
-            *out = info;
-            return 1;
-        }
+        if (terminal != 0u) { info->record_count = count; return 1; }
         depth = next_depth;
         offset += record_size;
     }
+fail:
+    memset(out, 0, sizeof(*out));
     return 0;
 }
 
