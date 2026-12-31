@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "plat_zw_pak.h"
@@ -22,8 +23,9 @@ int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
     const unsigned char *bytes = (const unsigned char *)data;
     PortZwPakInfo result;
     PortPakEntryInfo entry;
-    uint32_t i, ranges;
-    size_t required;
+    uint32_t i, ranges, range_index;
+    size_t required, cursor;
+    float motion_scale;
 
     if (out == NULL) return 0;
     memset(out, 0, sizeof(*out));
@@ -42,16 +44,36 @@ int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
         entry.size < PORT_ZW_METADATA_HEADER_SIZE ||
         memcmp(bytes + entry.offset, "BT3WARRI", 8) != 0) return 0;
 
+    motion_scale = read_le_float(bytes + entry.offset + 8u);
     ranges = read_le32(bytes + entry.offset + 12u);
-    if (ranges > PORT_ZW_METADATA_MAX_RANGES) return 0;
+    if (!isfinite(motion_scale) || motion_scale == 0.0f ||
+        ranges > PORT_ZW_METADATA_MAX_RANGES) return 0;
     required = PORT_ZW_METADATA_HEADER_SIZE +
                (size_t)ranges * PORT_ZW_METADATA_RANGE_SIZE;
     if (required > entry.size) return 0;
 
+    cursor = (size_t)entry.offset + PORT_ZW_METADATA_HEADER_SIZE;
+    for (range_index = 0; range_index < ranges; ++range_index) {
+        const unsigned char *range = bytes + cursor;
+        uint16_t first = (uint16_t)((uint16_t)range[0] |
+                                    ((uint16_t)range[1] << 8));
+        uint16_t count = (uint16_t)((uint16_t)range[2] |
+                                    ((uint16_t)range[3] << 8));
+        float scale = read_le_float(range + 4u);
+        if (count == 0 || !isfinite(scale) || scale == 0.0f) return 0;
+        result.ranges[range_index].first_motion = first;
+        result.ranges[range_index].motion_count = count;
+        result.ranges[range_index].scale = scale;
+        cursor += PORT_ZW_METADATA_RANGE_SIZE;
+    }
+
     result.metadata_offset = entry.offset;
     result.metadata_size = entry.size;
     result.metadata_range_count = ranges;
-    result.motion_scale = read_le_float(bytes + entry.offset + 8u);
+    result.motion_scale = motion_scale;
+    result.tail_clip_offset = (uint32_t)cursor;
+    result.tail_clip_size = entry.size - (uint32_t)(cursor - entry.offset);
+    result.has_tail_clip = result.tail_clip_size != 0;
     result.has_warrior_metadata = 1;
     *out = result;
     return 1;
