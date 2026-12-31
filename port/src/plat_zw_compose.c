@@ -776,7 +776,9 @@ int PortZwCompose_PackTextures(void *mesh_data, size_t mesh_size,
         return 0;
     }
     memcpy(mesh_copy, mesh_data, mesh_size);
-    if (!PortZwCompose_RemapBatchTextures(mesh_copy, mesh_size, model, &updated, batch_origins)) {
+    if (!PortZwCompose_RemapBatchTextures(mesh_copy, mesh_size, model, &updated, batch_origins) ||
+        (mesh_size >= 0x90u && compose_read_le32(mesh_copy) == 0x6c646d70u &&
+         !PortZwCompose_ApplyTextureHeader(mesh_copy, mesh_size, &updated))) {
         free(mesh_copy);
         free(texture_bytes);
         return 0;
