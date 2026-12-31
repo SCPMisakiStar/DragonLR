@@ -495,6 +495,7 @@ int main(void) {
         PortZwTextureSource sources[1];
         PortZwTextureRemap remap;
         PortZwModelInfo model;
+        PortZwComposeRecordPlan plan;
         PortZwTextureInfo packed_info;
         int16_t batch_origins[1] = {0};
         void *packed_texture = NULL;
@@ -534,20 +535,26 @@ int main(void) {
         remap.fade_source_index = 0u;
 
         memset(&model, 0, sizeof(model));
+        model.record_count = 1u;
         model.batch_count = 1u;
+        model.batches[0].record_index = 0u;
         model.batches[0].offset = 0xf8u;
         model.batches[0].vertex_offset = 0x150u;
         model.batches[0].texture_key = 0x00020001u;
         model.batches[0].shading_ramp_key = 0x33u;
+        memset(&plan, 0, sizeof(plan));
+        plan.record_count = 1u;
+        plan.entries[0].geometry_origin = 0;
+        plan.entries[0].flags = PORT_ZW_PLAN_HAS_MESH;
         write_le32(mesh, 0x6c646d70u);
         write_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
         write_le32(mesh + 0xf8u + 20u, 1u);
         write_le32(mesh + 0xf8u + 24u, 2u << 5);
         write_le32(mesh + 0xf8u + 40u, 0x33u << 5);
 
-        CHECK(PortZwCompose_PackTextures(mesh, sizeof(mesh), &model, sources, 1u,
-                                          &remap, batch_origins,
-                                          &packed_texture, &packed_texture_size));
+        CHECK(PortZwCompose_PackPlannedMeshTextures(mesh, sizeof(mesh), &model, &plan,
+                                                       sources, 1u, &remap,
+                                                       &packed_texture, &packed_texture_size));
         CHECK(packed_texture != NULL && packed_texture_size > 0u);
         CHECK(remap.pictures[0].destination_key == 0u);
         CHECK(remap.ramps[0].destination_key == 0u);
