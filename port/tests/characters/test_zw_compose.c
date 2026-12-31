@@ -142,6 +142,11 @@ int main(void) {
     CHECK(prepared.length_scale_a > 1.49f && prepared.length_scale_a < 1.51f);
     CHECK(prepared.length_scale_b == 1.0f);
     CHECK(prepared.delta_a[0] == -2.0f && prepared.delta_a[1] == 0.0f);
+    donor.records[2].parent = 0; /* the arm's parent is the waist, fitted as a torso bone */
+    CHECK(PortZwCompose_PrepareBatchFit(&body, &donor, 19, 2, NULL, &prepared));
+    CHECK(prepared.length_scale_b > 1.19f && prepared.length_scale_b < 1.21f);
+    CHECK(prepared.axis_b[1] > 0.99f);
+    donor.records[2].parent = -1;
     {
         const float delta[3] = {1.0f, 2.0f, 3.0f};
         CHECK(PortZwCompose_PrepareBatchFit(&body, &donor, 19, -1, delta, &prepared));
