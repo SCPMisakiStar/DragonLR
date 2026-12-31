@@ -467,7 +467,7 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_data, size_t mesh_size,
 
     if (bytes == NULL || model == NULL || fit == NULL ||
         model->batch_count > PORT_ZW_MODEL_MAX_BATCHES || batch_index >= model->batch_count ||
-        mesh_size > UINT32_MAX) return 0;
+        mesh_size == 0u || mesh_size > UINT32_MAX) return 0;
     batch = &model->batches[batch_index];
     if (batch->vertex_offset > mesh_size ||
         (size_t)batch->vertex_count > ((size_t)-1) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
@@ -1320,12 +1320,14 @@ static int compose_rebuild_record_bounds(unsigned char *mesh_bytes, size_t mesh_
     {
         float radius_sq = 0.0f;
         for (q = 0; q < 3u; ++q) {
-            float center = (lo[q] + hi[q]) * 0.5f;
-            float extent = (hi[q] - lo[q]) * 0.5f;
+            float center = lo[q] * 0.5f + hi[q] * 0.5f;
+            float extent = hi[q] * 0.5f - lo[q] * 0.5f;
+            if (!isfinite(center) || !isfinite(extent)) return 0;
             compose_write_le_float(header + 0x40u + q * 4u, center);
             compose_write_le_float(header + 0x50u + q * 4u, extent);
             radius_sq += extent * extent;
         }
+        if (!isfinite(radius_sq) || radius_sq < 0.0f || !isfinite(sqrtf(radius_sq))) return 0;
         compose_write_le_float(header + 0x4cu, 1.0f);
         compose_write_le_float(header + 0x5cu, sqrtf(radius_sq));
     }
@@ -1402,8 +1404,8 @@ int PortZwCompose_TransformPlannedMesh(
             uint64_t vertex_end = (uint64_t)batch->vertex_offset +
                                   (uint64_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
             if (batch->record_index != i) continue;
-            if (batch->offset < record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET ||
-                batch->vertex_offset < record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET ||
+            if ((uint64_t)batch->offset < (uint64_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET ||
+                (uint64_t)batch->vertex_offset < (uint64_t)record->offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET ||
                 vertex_end > (uint64_t)record->offset + record->size) goto fail;
             has_batch = 1;
             if (!PortZwCompose_TransformBatchInPlace(copy, mesh_size, output_model,
