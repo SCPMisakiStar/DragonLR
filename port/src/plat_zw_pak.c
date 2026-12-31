@@ -612,6 +612,7 @@ int PortZwPak_ValidateNativeTextureBinding(const void *data, size_t size) {
     first = model_bytes[0x4eu];
     count = model_bytes[0x4fu];
     skip = model_bytes[0x54u]; /* zero means no texture is exempt from CLUT alpha patching */
+    if (count == 0u) return 1;
     if (first > tex.entry_count || count > tex.entry_count - first) return 0;
 
     for (i = first; i < first + count; ++i) {
