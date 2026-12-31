@@ -1332,50 +1332,62 @@ int PortZwCompose_BuildRecordPlanEx(
         }
     }
 
-    /* The hair slot also supplies hair-painted strips on the head, skull and face nodes.
-       Keep these as sibling mesh layers so the batch filter can retain only hair textures. */
-    if (donors != NULL && donors[PORT_ZW_SLOT_HAIR].selected &&
-        !donors[PORT_ZW_SLOT_HAIR].empty) {
-        const PortZwModelInfo *hair_model = donors[PORT_ZW_SLOT_HAIR].model;
-        if (!compose_validate_plan_model(hair_model)) return 0;
-        for (i = 0; i < body->record_count; ++i) {
-            const PortZwModelRecord *body_record = &body->records[i];
-            int hair_record_index;
-            int16_t primary_index;
-            uint32_t insert_at, k;
-            PortZwComposeRecordPlanEntry hair_entry;
-            if (!PortZwCompose_IsHeadNode(body_record->node)) continue;
-            hair_record_index = find_record_by_node(hair_model, body_record->node);
-            if (hair_record_index < 0 ||
-                hair_model->records[hair_record_index].size <= PORT_ZW_MODEL_RECORD_DATA_OFFSET) continue;
-            primary_index = body_to_plan[i];
-            if (primary_index < 0 || (uint32_t)primary_index >= plan.record_count ||
-                plan.record_count >= PORT_ZW_MODEL_MAX_RECORDS) return 0;
-            insert_at = (uint32_t)primary_index + 1u;
-            while (insert_at < plan.record_count &&
-                   plan.entries[insert_at].depth > plan.entries[primary_index].depth) ++insert_at;
-            for (k = 0; k < plan.record_count; ++k) {
-                if (plan.entries[k].parent_plan_index >= (int16_t)insert_at)
-                    plan.entries[k].parent_plan_index++;
+    /* The hair slot and its optional overlay supply hair-painted strips on head/skull/face.
+       Each source is a sibling layer; the filtered builder keeps only its hair textures. */
+    if (donors != NULL) {
+        uint32_t bank;
+        for (bank = 0; bank < 2u; ++bank) {
+            const PortZwComposeDonor *hair_donor = &donors[PORT_ZW_SLOT_HAIR];
+            const PortZwModelInfo *hair_model =
+                bank == 0u ? hair_donor->model : hair_donor->layer_model;
+            int hair_origin = bank == 0u ? PORT_ZW_SLOT_HAIR :
+                              PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR;
+            uint32_t body_index;
+            if (bank == 0u) {
+                if (!hair_donor->selected || hair_donor->empty) continue;
+            } else {
+                if (!hair_donor->layer_selected || hair_donor->layer_empty) continue;
             }
-            for (k = 0; k < body->record_count; ++k) {
-                if (body_to_plan[k] >= (int16_t)insert_at) body_to_plan[k]++;
+            if (!compose_validate_plan_model(hair_model)) return 0;
+            for (body_index = 0; body_index < body->record_count; ++body_index) {
+                const PortZwModelRecord *body_record = &body->records[body_index];
+                int hair_record_index;
+                int16_t primary_index;
+                uint32_t insert_at, k;
+                PortZwComposeRecordPlanEntry hair_entry;
+                if (!PortZwCompose_IsHeadNode(body_record->node)) continue;
+                hair_record_index = find_record_by_node(hair_model, body_record->node);
+                if (hair_record_index < 0 ||
+                    hair_model->records[hair_record_index].size <= PORT_ZW_MODEL_RECORD_DATA_OFFSET) continue;
+                primary_index = body_to_plan[body_index];
+                if (primary_index < 0 || (uint32_t)primary_index >= plan.record_count ||
+                    plan.record_count >= PORT_ZW_MODEL_MAX_RECORDS) return 0;
+                insert_at = (uint32_t)primary_index + 1u;
+                while (insert_at < plan.record_count &&
+                       plan.entries[insert_at].depth > plan.entries[primary_index].depth) ++insert_at;
+                for (k = 0; k < plan.record_count; ++k) {
+                    if (plan.entries[k].parent_plan_index >= (int16_t)insert_at)
+                        plan.entries[k].parent_plan_index++;
+                }
+                for (k = 0; k < body->record_count; ++k) {
+                    if (body_to_plan[k] >= (int16_t)insert_at) body_to_plan[k]++;
+                }
+                memmove(&plan.entries[insert_at + 1u], &plan.entries[insert_at],
+                        (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
+                memset(&hair_entry, 0, sizeof(hair_entry));
+                hair_entry.header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                hair_entry.geometry_origin = (int16_t)hair_origin;
+                hair_entry.skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+                hair_entry.parent_plan_index = plan.entries[primary_index].parent_plan_index;
+                hair_entry.source_record_index = (uint16_t)body_index;
+                hair_entry.geometry_record_index = (uint16_t)hair_record_index;
+                hair_entry.source_node = body_record->node;
+                hair_entry.node = body_record->node;
+                hair_entry.depth = body_record->depth;
+                hair_entry.flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER;
+                plan.entries[insert_at] = hair_entry;
+                plan.record_count++;
             }
-            memmove(&plan.entries[insert_at + 1u], &plan.entries[insert_at],
-                    (size_t)(plan.record_count - insert_at) * sizeof(plan.entries[0]));
-            memset(&hair_entry, 0, sizeof(hair_entry));
-            hair_entry.header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
-            hair_entry.geometry_origin = PORT_ZW_SLOT_HAIR;
-            hair_entry.skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
-            hair_entry.parent_plan_index = plan.entries[primary_index].parent_plan_index;
-            hair_entry.source_record_index = (uint16_t)i;
-            hair_entry.geometry_record_index = (uint16_t)hair_record_index;
-            hair_entry.source_node = body_record->node;
-            hair_entry.node = body_record->node;
-            hair_entry.depth = body_record->depth;
-            hair_entry.flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER;
-            plan.entries[insert_at] = hair_entry;
-            plan.record_count++;
         }
     }
 
@@ -1801,7 +1813,8 @@ static int compose_build_mesh_stream_filtered(
                 filters[i].mode > 2u ||
                 (filters[i].mode == 2u &&
                  ((entry->flags & PORT_ZW_PLAN_LAYER) == 0u ||
-                  entry->geometry_origin != PORT_ZW_SLOT_HAIR))) goto fail;
+                  (entry->geometry_origin != PORT_ZW_SLOT_HAIR &&
+                   entry->geometry_origin != PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR)))) goto fail;
             if (filters[i].mode == 1u && filters[i].face_threshold != 0.0f) goto fail;
             if (filters[i].mode == 2u) {
                 int face_origin = filters[i].face_origin < 0 ? source_origin : filters[i].face_origin;
