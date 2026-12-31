@@ -128,6 +128,55 @@ fail:
     return 0;
 }
 
+int PortZwTexture_Inspect(const void *data, size_t size, PortZwTextureInfo *out) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    PortZwTextureInfo info;
+    uint32_t count, offset_words, i;
+    size_t entries_offset, table_size;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&info, 0, sizeof(info));
+    if (bytes == NULL || size < 0x20u || size > UINT32_MAX) return 0;
+    count = read_le32(bytes);
+    offset_words = read_le32(bytes + 4u);
+    if (count == 0u || count > PORT_ZW_TEXTURE_MAX_ENTRIES || offset_words > UINT32_MAX / 4u) return 0;
+    entries_offset = (size_t)offset_words * 4u;
+    table_size = (size_t)count * PORT_ZW_TEXTURE_ENTRY_SIZE;
+    if (entries_offset < 0x20u || entries_offset > size || table_size > size - entries_offset) return 0;
+    info.entry_count = count;
+    info.entries_offset = (uint32_t)entries_offset;
+    info.base_pixel_block = read_le32(bytes + 8u);
+    info.base_palette_block = read_le32(bytes + 12u);
+    for (i = 0; i < count; ++i) {
+        const unsigned char *entry = bytes + entries_offset + (size_t)i * PORT_ZW_TEXTURE_ENTRY_SIZE;
+        PortZwTextureEntry *dst = &info.entries[i];
+        uint64_t tex0;
+        dst->pixel_offset_words = read_le32(entry + 0x00u);
+        dst->palette_offset_words = read_le32(entry + 0x04u);
+        dst->pixel_size = read_le32(entry + 0x08u);
+        dst->palette_size = read_le32(entry + 0x0cu);
+        dst->pixel_block_step = read_le32(entry + 0x10u);
+        dst->palette_block_step = read_le32(entry + 0x14u);
+        dst->pixel_blit = read_le32(entry + 0x18u);
+        dst->palette_blit = read_le32(entry + 0x1cu);
+        dst->pixel_block_offset = read_le32(entry + 0x20u);
+        dst->palette_block_offset = read_le32(entry + 0x24u);
+        dst->unknown_28 = read_le32(entry + 0x28u);
+        dst->unknown_2c = read_le32(entry + 0x2cu);
+        tex0 = (uint64_t)read_le32(entry + 0x30u) | ((uint64_t)read_le32(entry + 0x34u) << 32);
+        dst->tex0 = tex0;
+        if (dst->pixel_offset_words != 0u) {
+            size_t at = (size_t)PORT_ZW_TEXTURE_DATA_BASE + (size_t)dst->pixel_offset_words * 4u;
+            if (at > size || dst->pixel_size > size - at) return 0;
+        } else if (dst->pixel_size != 0u) return 0;
+        if (dst->palette_offset_words != 0u) {
+            size_t at = (size_t)PORT_ZW_TEXTURE_DATA_BASE + (size_t)dst->palette_offset_words * 4u;
+            if (at > size || dst->palette_size > size - at) return 0;
+        } else if (dst->palette_size != 0u) return 0;
+    }
+    *out = info;
+    return 1;
+}
 static uint32_t read_le32(const unsigned char *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
