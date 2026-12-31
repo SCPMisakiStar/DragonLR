@@ -176,6 +176,35 @@ int main(void) {
     CHECK(record_plan.entries[4].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
     CHECK((record_plan.entries[4].flags & PORT_ZW_PLAN_HAS_MESH) == 0u);
 
+    memset(&body, 0, sizeof(body));
+    body.record_count = 3u;
+    set_record(&body, 0u, 16u, -1, 0u);
+    set_record(&body, 1u, 0x40u, 0, 1u);
+    set_record(&body, 2u, 17u, 0, 1u);
+    body.records[0].size = 0x80u;
+    body.records[1].size = 0x80u;
+    body.records[2].size = 0x80u;
+    memset(&donor, 0, sizeof(donor));
+    donor.record_count = 2u;
+    set_record(&donor, 0u, 16u, -1, 0u);
+    set_record(&donor, 1u, 0x40u, 0, 1u);
+    donor.records[0].size = 0x40u;
+    donor.records[1].size = 0x80u;
+    memset(donors, 0, sizeof(donors));
+    donors[PORT_ZW_SLOT_EXTRAS].selected = 1;
+    donors[PORT_ZW_SLOT_EXTRAS].model = &donor;
+    CHECK(PortZwCompose_BuildRecordPlan(&body, donors, &record_plan));
+    CHECK(record_plan.record_count == 3u);
+    CHECK(record_plan.entries[0].node == 16u);
+    CHECK(record_plan.entries[1].node == 0x40u);
+    CHECK(record_plan.entries[1].header_origin == PORT_ZW_SLOT_EXTRAS);
+    CHECK(record_plan.entries[1].geometry_origin == PORT_ZW_SLOT_EXTRAS);
+    CHECK(record_plan.entries[1].skeleton_origin == PORT_ZW_COMPOSE_BODY_ORIGIN);
+    CHECK((record_plan.entries[1].flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_SPECIAL_OBJECT)) ==
+          (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_SPECIAL_OBJECT));
+    CHECK(record_plan.entries[1].parent_plan_index == 0);
+    CHECK(record_plan.entries[2].node == 17u && record_plan.entries[2].parent_plan_index == 0);
+
     memset(&model, 0, sizeof(model));
     model.record_count = 14;
     {
