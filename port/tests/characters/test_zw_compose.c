@@ -70,6 +70,10 @@ int main(void) {
     for (i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i) {
         CHECK(PortZwCompose_SlotForNode(slots[i].node) == slots[i].slot);
     }
+    CHECK(PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE == 12);
+    CHECK(PORT_ZW_COMPOSE_BODY_ORIGIN == 24);
+    CHECK(PORT_ZW_COMPOSE_EXTRA_LAYER_ORIGIN_BASE == 25);
+    CHECK(PORT_ZW_COMPOSE_SHADE_ORIGIN == 29);
     CHECK(PortZwCompose_IsHeadNode(46));
     CHECK(PortZwCompose_IsHeadNode(47));
     CHECK(PortZwCompose_IsHeadNode(48));
@@ -209,6 +213,40 @@ int main(void) {
         CHECK((record_plan.entries[3].flags & (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER)) ==
               (PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER));
         CHECK(record_plan.entries[4].node == 8u && record_plan.entries[4].parent_plan_index == -1);
+
+        /* The emitted overlay must follow the whole node subtree and retain its layer origin. */
+        {
+            unsigned char body_bytes[0x1d0u] = {0};
+            unsigned char layer_bytes[0x110u] = {0};
+            PortZwModelInfo parsed;
+            PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
+            void *mesh = NULL;
+            size_t mesh_size = 0u;
+            uint32_t offsets[4] = {0x90u, 0xd0u, 0x150u, 0x190u};
+            write_le32(body_bytes, 0x6c646d70u);
+            write_le32(body_bytes + 0x6cu, 0x90u);
+            write_le32(layer_bytes, 0x6c646d70u);
+            write_le32(layer_bytes + 0x6cu, 0x90u);
+            for (i = 0; i < 4u; ++i) write_le32(body_bytes + offsets[i], i == 1u ? 0x80u : 0x40u);
+            write_le32(layer_bytes + 0x90u, 0x80u);
+            write_le_float(layer_bytes + 0x90u + 0x10u, 9.0f);
+            memset(sources, 0, sizeof(sources));
+            sources[PORT_ZW_COMPOSE_BODY_ORIGIN].bytes = body_bytes;
+            sources[PORT_ZW_COMPOSE_BODY_ORIGIN].size = sizeof(body_bytes);
+            sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model = &body;
+            sources[PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_CHEST].bytes = layer_bytes;
+            sources[PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_CHEST].size = sizeof(layer_bytes);
+            sources[PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_CHEST].model = &layer_model;
+            CHECK(PortZwCompose_BuildMeshStream(sources, &record_plan, &mesh, &mesh_size));
+            CHECK(mesh_size == 0x250u);
+            CHECK(read_le32((const unsigned char *)mesh + 8u) == 5u);
+            CHECK(read_le32((const unsigned char *)mesh + 0x190u) == 0x80u);
+            CHECK(read_le32((const unsigned char *)mesh + 0x190u + 0x0au) == 17u);
+            CHECK(read_le_float((const unsigned char *)mesh + 0x190u + 0x10u) == 9.0f);
+            CHECK(PortZwModel_InspectMesh(mesh, mesh_size, &parsed));
+            CHECK(parsed.record_count == 5u && parsed.records[3].node == 17u);
+            free(mesh);
+        }
     }
 
     memset(&body, 0, sizeof(body));
