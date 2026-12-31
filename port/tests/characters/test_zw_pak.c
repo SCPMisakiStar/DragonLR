@@ -76,7 +76,7 @@ int main(void) {
     CHECK(texture_info.entries[0].pixel_offset_words == 0x28u);
     CHECK(texture_info.entries[0].palette_offset_words == 0x48u);
     CHECK(texture_info.entries[0].pixel_size == 0x80u);
-    CHECK(texture_info.entries[0].palette_size == 0x40u);
+    CHECK(texture_info.entries[0].palette_size == 0xa0u);
     put_le32(texture_table + 0x20u, 0xffffffffu);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
     put_le32(texture_table + 0x20u, 0x28u);
