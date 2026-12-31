@@ -158,7 +158,7 @@ int PortZwCompose_GetBoneLine(const PortZwModelInfo *model, uint16_t node,
     int ia, ib;
     uint32_t q;
 
-    if (model == NULL || origin == NULL || direction == NULL ||
+    if (model == NULL || origin == NULL || direction == NULL || node >= PORT_ZW_MODEL_NODE_COUNT ||
         model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
     line_bone_pair(node, &a, &b);
     ia = find_record_by_node(model, a);
@@ -183,7 +183,7 @@ int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *do
     float body_girth = 0.0f, donor_girth = 0.0f, torso_scale;
     uint32_t i, q;
 
-    if (body == NULL || donor == NULL || out == NULL ||
+    if (body == NULL || donor == NULL || out == NULL || node >= PORT_ZW_MODEL_NODE_COUNT ||
         body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         donor->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
 
@@ -336,13 +336,14 @@ int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModel
     int slot;
     uint32_t q;
 
-    if (body == NULL || donor == NULL || out == NULL ||
+    if (body == NULL || donor == NULL || out == NULL || node >= PORT_ZW_MODEL_NODE_COUNT ||
         body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         donor->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         target_record_index < -1) return 0;
     donor_index = find_record_by_node(donor, node);
     if (donor_index < 0 || donor->records[donor_index].size <= PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
     record = &donor->records[donor_index];
+    if (record->parent < -1) return 0;
     if (target_record_index >= 0 &&
         ((uint32_t)target_record_index >= body->record_count ||
          body->records[target_record_index].node != node)) return 0;
