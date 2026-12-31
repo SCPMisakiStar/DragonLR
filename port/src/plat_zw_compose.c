@@ -1477,7 +1477,9 @@ int PortZwCompose_BuildModelMesh(
     if (!PortZwCompose_BuildMeshStream(sources, plan, &mesh_bytes, &mesh_size)) return 0;
     if (!PortZwModel_InspectMesh(mesh_bytes, mesh_size, out_model) ||
         out_model->record_count != plan->record_count ||
-        !PortZwCompose_TransformPlannedMesh(mesh_bytes, mesh_size, out_model, sources, plan)) {
+        !PortZwCompose_TransformPlannedMesh(mesh_bytes, mesh_size, out_model, sources, plan) ||
+        !PortZwModel_InspectMesh(mesh_bytes, mesh_size, out_model) ||
+        out_model->record_count != plan->record_count) {
         free(mesh_bytes);
         memset(out_model, 0, sizeof(*out_model));
         return 0;
