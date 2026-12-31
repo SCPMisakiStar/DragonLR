@@ -441,7 +441,7 @@ void BObjChainB_StepAll(BObj *obj) {
     s32 i;
     s8 slot;
     s8 depth;
-    s8 id;
+    s32 id;
 
     for (i = 0; i < obj->chainB.count; i++) {
         slot = obj->chainB.links[i].slot;
@@ -818,7 +818,7 @@ void BObjChainA_StepAll(BObj *obj) {
     s32 i;
     s8 slot;
     s8 depth;
-    s8 id;
+    s32 id;
 
     for (i = 0; i < obj->chainA.count; i++) {
         slot = obj->chainA.links[i].slot;
