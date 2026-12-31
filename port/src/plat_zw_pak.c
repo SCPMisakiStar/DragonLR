@@ -1986,6 +1986,35 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     if (base == NULL || spec == NULL ||
         !PortZwPak_InspectEffectsFile(base_bytes, base_size, &base_info)) return 0;
 
+    for (j = 0; j < 2; ++j) {
+        if (spec->skill_fx_paks[j] == NULL) {
+            if (spec->skill_fx_sizes[j] != 0u) return 0;
+            continue;
+        }
+        if (spec->skill_fx_from[j] > 1u) return 0;
+        donor_data[j] = (const unsigned char *)spec->skill_fx_paks[j];
+        donor_size[j] = spec->skill_fx_sizes[j];
+        donor_index[j] = spec->skill_fx_from[j];
+    }
+    for (j = 0; j < 3; ++j) {
+        if (spec->technique_fx_paks[j] == NULL) {
+            if (spec->technique_fx_sizes[j] != 0u) return 0;
+            continue;
+        }
+        if (spec->technique_fx_from[j] > 2u) return 0;
+        donor_data[2 + j] = (const unsigned char *)spec->technique_fx_paks[j];
+        donor_size[2 + j] = spec->technique_fx_sizes[j];
+        donor_index[2 + j] = (uint16_t)(2u + spec->technique_fx_from[j]);
+    }
+
+    for (i = 0u; i < base_info.entry_count; ++i) {
+        if (!PortPak_GetEntry(base_bytes, base_size, &base_info, i, &entries[i]) ||
+            entries[i].offset > base_size || entries[i].size > base_size - entries[i].offset)
+            return 0;
+        entry_data[i] = entries[i].size != 0u ? base + entries[i].offset : NULL;
+        entry_size[i] = entries[i].size;
+    }
+
     /* First apply the selected moves fighter's own skill/technique effect donors. */
     {
         const void *base_donors[5] = {spec->skill_paks[0], spec->skill_paks[1],
@@ -2018,35 +2047,6 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
                 ? (const unsigned char *)base_donors[i] + source.offset : NULL;
             entry_size[i] = source.size;
         }
-    }
-
-    for (j = 0; j < 2; ++j) {
-        if (spec->skill_fx_paks[j] == NULL) {
-            if (spec->skill_fx_sizes[j] != 0u) return 0;
-            continue;
-        }
-        if (spec->skill_fx_from[j] > 1u) return 0;
-        donor_data[j] = (const unsigned char *)spec->skill_fx_paks[j];
-        donor_size[j] = spec->skill_fx_sizes[j];
-        donor_index[j] = spec->skill_fx_from[j];
-    }
-    for (j = 0; j < 3; ++j) {
-        if (spec->technique_fx_paks[j] == NULL) {
-            if (spec->technique_fx_sizes[j] != 0u) return 0;
-            continue;
-        }
-        if (spec->technique_fx_from[j] > 2u) return 0;
-        donor_data[2 + j] = (const unsigned char *)spec->technique_fx_paks[j];
-        donor_size[2 + j] = spec->technique_fx_sizes[j];
-        donor_index[2 + j] = (uint16_t)(2u + spec->technique_fx_from[j]);
-    }
-
-    for (i = 0u; i < base_info.entry_count; ++i) {
-        if (!PortPak_GetEntry(base_bytes, base_size, &base_info, i, &entries[i]) ||
-            entries[i].offset > base_size || entries[i].size > base_size - entries[i].offset)
-            return 0;
-        entry_data[i] = entries[i].size != 0u ? base + entries[i].offset : NULL;
-        entry_size[i] = entries[i].size;
     }
 
     /* Native Z Warriors slot mapping: skills occupy 0/1, techniques occupy 2/3/4. */
