@@ -65,6 +65,11 @@ int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *do
 /* Applies the original Z Warriors weighted pivot, bone-length, and cross-section deformation to one vertex. */
 int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo *skeleton,
                              const float input[4], float output[3]);
+/* Prepares the per-batch fit for a donor record. target_record_index is -1 for chain translation;
+   otherwise it identifies the matching body record. delta is used only when the target index is -1. */
+int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                                  uint16_t node, int target_record_index, const float delta[3],
+                                  PortZwBatchFit *out);
 
 /* Classifies a chain record by its topmost chain root and its body-skeleton anchor.
    Returns -1 for an invalid record index or a non-chain record. */
