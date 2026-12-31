@@ -661,7 +661,7 @@ static int scan_directory(const char *directory, CharPackage *packages,
             continue;
         }
         packages[count++] = candidate;
-        if (diagnostics) fprintf(stderr, "bt3: characters: registered metadata '%s' (base 0x%02X, not selectable yet)\\n",
+        if (diagnostics) fprintf(stderr, "bt3: characters: registered fighter '%s' (base 0x%02X; battle entry gated)\\n",
                                  candidate.info.name, candidate.info.base_character_id);
     }
     if (diagnostics && n > PORT_CHARACTER_MAX)
