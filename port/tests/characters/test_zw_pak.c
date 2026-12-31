@@ -176,7 +176,9 @@ int main(void) {
                                       &composed_anim, &composed_anim_size, &anim_pak_info));
     CHECK(composed_anim != NULL && composed_anim_size != 0u);
     CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
-    CHECK(PortPak_GetEntry(companion, companion_size, &companion_info, 0u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(companion, companion_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(companion, companion_size, &composed_anim_info, 0u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(composed_anim, composed_anim_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(composed_anim, composed_anim_size, &composed_anim_info, 0u, &output_anim_entry));
     CHECK(source_anim_entry.size == output_anim_entry.size);
     CHECK(memcmp((const unsigned char *)companion + source_anim_entry.offset,
