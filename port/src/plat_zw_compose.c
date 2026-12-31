@@ -2373,7 +2373,12 @@ int PortZwCompose_BuildModelMeshFiltered(
     const PortZwComposeRecordPlan *plan,
     const PortZwComposeOverlayFilter *filters, size_t filter_count,
     PortZwModelInfo *out_model, void **out_mesh_bytes, size_t *out_mesh_size) {
-    if (filters == NULL) return 0;
+    if (filters == NULL) {
+        if (out_mesh_bytes != NULL) *out_mesh_bytes = NULL;
+        if (out_mesh_size != NULL) *out_mesh_size = 0u;
+        if (out_model != NULL) memset(out_model, 0, sizeof(*out_model));
+        return 0;
+    }
     return compose_build_model_mesh_filtered(sources, plan, filters, filter_count,
                                               out_model, out_mesh_bytes, out_mesh_size);
 }
