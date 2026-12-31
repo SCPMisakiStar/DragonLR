@@ -2202,8 +2202,14 @@ int PortZwLab_Apply(const void *super_bytes, size_t super_size,
         super_size < 0x244u || skill_size < 0xC8u) return 0;
 
     for (t = 0; t < 5; ++t) {
+        int field;
         if ((spec->set[t] & ~allowed_mask) != 0u) return 0;
         if (t >= 2 && (spec->set[t] & (1u << ZW_LAB_LIKE)) != 0u) return 0;
+        for (field = 0; field < 15; ++field) {
+            if ((spec->set[t] & (1u << field)) != 0u &&
+                field != ZW_LAB_HEAL && field != ZW_LAB_KI &&
+                spec->values[t][field] < 0) return 0;
+        }
     }
     super_copy = (unsigned char *)malloc(super_size);
     skill_copy = (unsigned char *)malloc(skill_size);
