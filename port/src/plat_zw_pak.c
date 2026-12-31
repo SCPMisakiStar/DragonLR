@@ -203,6 +203,10 @@ int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out)
                                               !isfinite(record->bounds_half_size[axis]) ||
                                               record->bounds_half_size[axis] < 0.0f))) goto fail;
             }
+            if (!isfinite(read_le_float(bytes + offset + 0x1cu)) ||
+                !isfinite(read_le_float(bytes + offset + 0x2cu)) ||
+                !isfinite(read_le_float(bytes + offset + 0x3cu))) goto fail;
+            if (record_size >= 0x60u && !isfinite(read_le_float(bytes + offset + 0x4cu))) goto fail;
             if (record_size >= 0x60u) {
                 record->bounds_radius = read_le_float(bytes + offset + 0x5cu);
                 if (!isfinite(record->bounds_radius) || record->bounds_radius < 0.0f) goto fail;
