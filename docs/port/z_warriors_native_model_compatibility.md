@@ -158,3 +158,33 @@ The module validates parent-first indices while walking the hierarchy and does n
 
 
 The standalone composer tests cover donor record-plan ordering, body-chain suppression, chain ID collisions, special-object replacement, separate geometry/skeleton origins, and texture-key remapping with atomic failure behavior, native mesh-stream emission, translated chain pivots, rebuilt bounds, and batch-origin derivation. The PAK tests include multi-origin texture fixtures, payload preservation, independent block allocation, fixed-address face preservation, automatic face/fade inclusion, overlap avoidance, missing-source and duplicate-key rejection, block-budget rejection, face-only and fade-only output, and atomic pack-plus-VIF-remap success/failure.
+
+
+## 13. Visual layers and seam-section rules verified in the source composer
+
+The source composer has more than one geometry contribution per body record. A normal slot can have a primary donor and a separate overlay donor (WP_LAYER + slot); additional overlay origins are also supported through the extended-layer table. These are not interchangeable with the primary donor:
+
+- The primary donor contributes the slot's base geometry, fitted to the body's pivots and bone dimensions.
+- A normal overlay contributes geometry on the same body node, receives the same body pivot fitting, and is lifted by WP_PUFF so it sits above the underlying surface.
+- Hair overlays are a special case: they are taken as hair-only geometry, are not puffed, and use face-point filtering so facial geometry is not duplicated.
+- Extra/tail overlays have their own routing rules. Tail overlays can replace/add chain records on body nodes 4..7 and import only the associated waist/hip-attached tail chains; they must not be treated as ordinary torso clothing layers.
+- The source's shading selection is per slot and per layer (two entries per slot). Its modes can inherit the underlying body's/part's ramp, use the overlay's own ramp, or reference skin/outfit shading. The source scans actual batch usage to choose the most-used ramps and glow metadata, rather than assigning one ramp to every record.
+
+Fusion's current PortZwComposeRecordPlanEntry describes one geometry origin and one geometry record per output record. It does not yet represent a second geometry contribution for the same output node, a puff/lift value, hair-only selection, extended overlays, or a per-slot shading policy. Therefore, do not mark visual layers as supported merely because the primary donor record plan and texture packer work. The next safe composition change is an explicit layer-contribution plan (primary plus ordered overlays) that retains each contribution's origin, record index, filtering mode, fit target, lift, and shading policy. The emitter can then append each contribution's native VIF batches to the owning output record without losing per-batch texture origin.
+
+### Seam-section wire layout and invalidation rules
+
+The native model header's +0x70 field points to an optional seam section. Its 16-byte header is four little-endian 32-bit values: seam vertex count, seam triangle count, seam vertex-array offset, and seam triangle-array offset. Each seam vertex is 0x70 bytes; its owning body node ID is a 32-bit value at vertex +0x1C. Each seam triangle is 0x20 bytes: three 32-bit seam-vertex indices at +0x00, with the base-picture TEX0 at +0x10 and shading-ramp TEX0 at +0x18.
+
+The source composer preserves body seams only when their vertices still refer to retained body nodes. If a triangle touches a replaced node, it degenerates the triangle by repeating a valid index; it also remaps the seam's picture and ramp TEX0 addresses through the same origin-aware texture packer. If any required seam picture or ramp cannot be retained, the composer disables the seam section instead of leaving stale references.
+
+Fusion's parser already validates seam offsets, array bounds, finite vertex fields, node ownership, and triangle indices, and records the section metadata in PortZwModelInfo.seams. However, the current mesh-stream emitter intentionally sets the output seam pointer to zero and does not copy the trailing seam arrays. The current batch texture remapper also only updates VIF batches, not seam triangles. This is deliberate: copying the old body section after record replacement would leave potentially stale node ownership, indices, and texture addresses.
+
+The seam port should therefore be a separate transactional stage after the final record/layer plan and texture-source selection are known. It must:
+1. retain only seam triangles whose three vertex nodes remain body-owned and unchanged, or explicitly rebuild/retarget vertices for changed nodes;
+2. compact the referenced seam vertices and rewrite all triangle indices;
+3. copy and remap both TEX0 values for every retained seam triangle using the body texture origin;
+4. update the +0x70 section pointer and both array offsets after final record/layer byte sizes are known;
+5. disable the section atomically if no valid triangles remain or any required texture mapping is missing.
+
+The source composer also has an optional skirt/patch-holes feature that imports neighboring donor triangles around an opened part boundary. This is distinct from the native seam section: skirts are added as ordinary VIF strips to the composed record, while seam triangles weld retained body nodes. They should remain separate features in the port.
