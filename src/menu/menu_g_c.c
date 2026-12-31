@@ -31,7 +31,7 @@ static void DuelMenu_RulesSaved(s32 arg) {
 static void DuelMenu_RulesSnapshot(void) {
     s32 i;
 
-    if (sDuelRuleSavePending || sDuelRuleSnapshotValid) {
+    if (sDuelRuleSavePending) {
         return;
     }
     for (i = 0; i < 6; i++) {
@@ -43,7 +43,9 @@ static void DuelMenu_RulesSnapshot(void) {
 static void DuelMenu_SaveRulesIfChanged(void) {
     s32 i;
 
-    DuelMenu_RulesSnapshot();
+    if (!sDuelRuleSnapshotValid) {
+        DuelMenu_RulesSnapshot();
+    }
     if (!sDuelRuleSavePending) {
         for (i = 0; i < 6; i++) {
             if (sDuelRuleSnapshot[i] != gSaveData->rule[i]) {
