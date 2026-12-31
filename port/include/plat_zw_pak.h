@@ -160,6 +160,10 @@ int PortZwPak_InspectChainPart(const void *bytes, size_t size, PortZwChainInfo *
 int PortZwPak_InspectAnimationFile(const void *bytes, size_t size, PortPakInfo *out);
 /* Validates the effects companion PAK used as BtlResSlot.file[2]. */
 int PortZwPak_InspectEffectsFile(const void *bytes, size_t size, PortPakInfo *out);
+/* Validates mesh, texture, chain and native material references as one model PAK. */
+int PortZwPak_ValidateNativeModel(const void *bytes, size_t size,
+                                 PortZwModelInfo *model, PortZwTextureInfo *textures,
+                                 PortZwChainInfo *chains);
 /* Checks the model's material texture range against the native alpha-slot/CLUT binding rules. */
 int PortZwPak_ValidateNativeTextureBinding(const void *bytes, size_t size);
 /* Resolves a batch picture key (TBP | CBP<<16) to a texture-table index. */
