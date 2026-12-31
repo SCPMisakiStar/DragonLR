@@ -602,7 +602,9 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
         remap->ramp_count > 16u || mesh_size > UINT32_MAX) return 0;
     for (i = 0; i < remap->picture_count; ++i) {
         uint32_t j;
-        if ((remap->pictures[i].source_key & ~0x3fff3fffu) != 0u ||
+        if (remap->pictures[i].source_origin < 0 ||
+            remap->pictures[i].source_origin >= PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            (remap->pictures[i].source_key & ~0x3fff3fffu) != 0u ||
             (remap->pictures[i].destination_key & ~0x3fff3fffu) != 0u) return 0;
         for (j = 0; j < i; ++j) {
             if (remap->pictures[j].source_origin == remap->pictures[i].source_origin &&
@@ -611,7 +613,9 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
     }
     for (i = 0; i < remap->ramp_count; ++i) {
         uint32_t j;
-        if (remap->ramps[i].source_key > 0x3fffu ||
+        if (remap->ramps[i].source_origin < 0 ||
+            remap->ramps[i].source_origin >= PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            remap->ramps[i].source_key > 0x3fffu ||
             remap->ramps[i].destination_key > 0x3fffu) return 0;
         for (j = 0; j < i; ++j) {
             if (remap->ramps[j].source_origin == remap->ramps[i].source_origin &&
@@ -635,6 +639,7 @@ int PortZwCompose_RemapBatchTextures(void *mesh_data, size_t mesh_size,
                                     ((uint64_t)compose_read_le32(bytes + offset + 24u) << 32);
             uint64_t ramp_tex0 = (uint64_t)compose_read_le32(bytes + offset + 36u) |
                                  ((uint64_t)compose_read_le32(bytes + offset + 40u) << 32);
+            if (batch_origins[i] < 0 || batch_origins[i] >= PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
             picture_key = (uint32_t)(picture_tex0 & 0x3fffu) |
                           ((uint32_t)((picture_tex0 >> 37) & 0x3fffu) << 16);
             ramp_key = (uint32_t)((ramp_tex0 >> 37) & 0x3fffu);
