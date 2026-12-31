@@ -36,6 +36,22 @@ typedef struct PortZwSkeletonInfo {
     PortZwSkeletonSegment segments[11];
 } PortZwSkeletonInfo;
 
+#define PORT_ZW_COMPOSE_BODY_ORIGIN 12
+#define PORT_ZW_COMPOSE_NO_ORIGIN (-1)
+
+typedef struct PortZwComposeDonor {
+    const PortZwModelInfo *model;
+    int selected;
+    int empty;
+} PortZwComposeDonor;
+
+typedef struct PortZwNodeSource {
+    int16_t slot;
+    int16_t geometry_origin;
+    int16_t skeleton_origin;
+    int has_mesh_record;
+} PortZwNodeSource;
+
 typedef enum PortZwPartSlot {
     PORT_ZW_SLOT_HAIR = 0,
     PORT_ZW_SLOT_HEAD,
@@ -55,6 +71,9 @@ typedef enum PortZwPartSlot {
 /* Maps the native skeleton node IDs to the creator's twelve selectable part slots. */
 int PortZwCompose_SlotForNode(uint16_t node);
 int PortZwCompose_IsHeadNode(uint16_t node);
+int PortZwCompose_ResolveBodyNode(const PortZwModelInfo *body, uint16_t node,
+                                  const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
+                                  PortZwNodeSource *out);
 /* Extracts the 11 body-fitting bone segments used by the original Z Warriors composer. */
 int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out);
 /* Computes the donor bone axis/origin and length/thickness fit used by the original part composer. */
