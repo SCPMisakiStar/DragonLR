@@ -9,6 +9,18 @@ typedef struct PortZwSkeletonSegment {
     float end[3];
 } PortZwSkeletonSegment;
 
+typedef struct PortZwTextureRemapEntry {
+    uint32_t source_key;
+    uint32_t destination_key;
+} PortZwTextureRemapEntry;
+
+typedef struct PortZwTextureRemap {
+    uint32_t picture_count;
+    uint32_t ramp_count;
+    PortZwTextureRemapEntry pictures[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    PortZwTextureRemapEntry ramps[16];
+} PortZwTextureRemap;
+
 typedef struct PortZwBatchFit {
     float pivot_a[3];
     float pivot_b[3];
@@ -97,6 +109,11 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_bytes, size_t mesh_size,
                                         const PortZwModelInfo *model, uint32_t batch_index,
                                         const PortZwBatchFit *fit,
                                         const PortZwSkeletonInfo *skeleton);
+/* Rewrites picture and shading-ramp TEX0 block keys in every parsed VIF batch.
+   The operation validates all mappings and offsets before changing any batch. */
+int PortZwCompose_RemapBatchTextures(void *mesh_bytes, size_t mesh_size,
+                                     const PortZwModelInfo *model,
+                                     const PortZwTextureRemap *remap);
 /* Prepares the per-batch fit for a donor record. target_record_index is -1 for chain translation;
    otherwise it identifies the matching body record. delta is used only when the target index is -1. */
 int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
