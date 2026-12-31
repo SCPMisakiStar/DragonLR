@@ -511,7 +511,8 @@ s32 BtlLoad_StepChara(BtlJob *job) {
         {
             BtlResWork *work = BtlRes_GetWork();
             BtlResSlot *slot = BtlRes_GetSlot(BattleSide_GetModelSlot(job->side));
-            if (work != NULL && work->next != NULL && slot != NULL) {
+            if (work != NULL && work->next != NULL && slot != NULL &&
+                work->pending == slot->number) {
                 Port_StageBoundCharacterResources(job->side, job->chara,
                                                    work->next, &slot->file[1], &slot->file[2]);
             }
