@@ -12,13 +12,23 @@
 #define PORT_ZW_METADATA_HEADER_SIZE 16u
 #define PORT_ZW_METADATA_RANGE_SIZE 8u
 
+typedef struct PortZwMotionRange {
+    uint16_t first_motion;
+    uint16_t motion_count;
+    float scale;
+} PortZwMotionRange;
+
 typedef struct PortZwPakInfo {
     PortPakInfo pak;
     uint32_t metadata_offset;
     uint32_t metadata_size;
     uint32_t metadata_range_count;
+    uint32_t tail_clip_offset;
+    uint32_t tail_clip_size;
     float motion_scale;
+    PortZwMotionRange ranges[PORT_ZW_METADATA_MAX_RANGES];
     int has_warrior_metadata;
+    int has_tail_clip;
 } PortZwPakInfo;
 
 typedef struct PortZwModelPart {
