@@ -575,3 +575,22 @@ The earlier changes to the companion minimums were therefore over-restrictive an
 The 252-part model invariant is consistent with the same mapping: native argument `0xFC` maps to zero-based PAK part `0xFB` (251), the final part in a 252-part model. No model part-count change is needed for the alternate-language lip lookup.
 
 The source-level changes and fixtures are committed, but tests have **not** been executed in this environment. No Android build or APK compilation was started.
+
+
+## Host-test entry point for the current character pipeline
+
+The standalone host runner at `port/tests/characters/run_zw_tests.sh` now executes three suites in sequence:
+
+1. `test_zw_pak`: native model/texture/chain PAK parsing, animation/effects minimums, native texture-binding checks, and package composition.
+2. `test_zw_compose`: mesh hierarchy, skeleton fitting, texture remapping, overlay filtering, and composed mesh stream behavior.
+3. `test_character_runtime`: package registry/binding lifecycle and transactional battle-resource staging. This third suite deliberately stubs the three native payload validators so it tests the runtime copy/rollback boundary independently; the real native validators are exercised by the first suite.
+
+Run it from the repository root with:
+
+```sh
+sh port/tests/characters/run_zw_tests.sh
+```
+
+A successful run prints `Z Warriors parser, composer, and character runtime staging tests passed.` This host test suite does not prove the external engine renderer/model-create path and does not authorize opening custom-fighter battles. The in-game combat gate remains closed until that native lifecycle is verified.
+
+The runner was extended in this pass, but it could not be executed in the current environment because the repository checkout is not mounted locally and outbound Git access is unavailable. No test pass is claimed.
