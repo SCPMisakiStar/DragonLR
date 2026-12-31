@@ -789,10 +789,6 @@ void CharSel_Term(void) {
     gUiNameIdx = -1; /* drop the port's name overlays */
     gUiSongIdx = -1;
 #endif
-    #ifdef PORT
-    PortCharacterRuntime_Clear(0);
-    PortCharacterRuntime_Clear(1);
-    #endif
     IconWin_Term();
     ItemHelp_Term();
     ItemPanel_Term(1);
@@ -2368,6 +2364,14 @@ s32 CharSel_Run(s32 section) {
         BattleSetup_Finish();
     }
     CharSel_Term();
+#ifdef PORT
+    /* A cancelled selection must not leak its package binding into another mode.
+       Successful selections keep it alive until BtlObj_Term after the battle. */
+    if (!result) {
+        PortCharacterRuntime_Clear(0);
+        PortCharacterRuntime_Clear(1);
+    }
+#endif
     Dma_ResetBuffers();
     return result;
 }
