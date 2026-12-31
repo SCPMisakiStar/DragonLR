@@ -1210,7 +1210,9 @@ int PortZwCompose_BuildBatchOrigins(const PortZwModelInfo *output_model,
         if ((entry->flags & PORT_ZW_PLAN_HAS_MESH) == 0u ||
             entry->geometry_origin < 0 ||
             entry->geometry_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS) return 0;
-        batch_origins[i] = entry->geometry_origin;
+    }
+    for (i = 0; i < output_model->batch_count; ++i) {
+        batch_origins[i] = plan->entries[output_model->batches[i].record_index].geometry_origin;
     }
     return 1;
 }
