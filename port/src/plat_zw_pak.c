@@ -3,6 +3,67 @@
 #include <string.h>
 #include "plat_zw_pak.h"
 
+#define PORT_ZW_MODEL_SIGNATURE 0x6c646d70u /* pmdl */
+
+static uint16_t read_le16(const unsigned char *p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+int PortZwModel_InspectMesh(const void *data, size_t size, PortZwModelInfo *out) {
+    const unsigned char *bytes = (const unsigned char *)data;
+    PortZwModelInfo info;
+    uint32_t offset;
+    uint32_t count = 0;
+    int depth = 0;
+    int stack[PORT_ZW_MODEL_MAX_DEPTH];
+
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&info, 0, sizeof(info));
+    if (bytes == NULL || size < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
+        size > UINT32_MAX || read_le32(bytes) != PORT_ZW_MODEL_SIGNATURE) return 0;
+
+    offset = read_le32(bytes + 0x6cu);
+    if (offset < PORT_ZW_MODEL_HEADER_MIN_SIZE || offset > size ||
+        size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+    info.records_offset = offset;
+
+    while (count < PORT_ZW_MODEL_MAX_RECORDS) {
+        uint32_t record_size;
+        uint16_t pop, terminal, node;
+        int next_depth;
+        PortZwModelRecord *record;
+
+        if (offset > size || size - offset < PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+        record_size = read_le32(bytes + offset);
+        pop = read_le16(bytes + offset + 4u);
+        terminal = read_le16(bytes + offset + 6u);
+        node = read_le16(bytes + offset + PORT_ZW_MODEL_RECORD_NODE_OFFSET);
+        if (record_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE ||
+            record_size > size - offset || node >= PORT_ZW_MODEL_NODE_COUNT ||
+            pop > (uint16_t)(depth + 1) || terminal > 1u) return 0;
+
+        record = &info.records[count];
+        record->offset = offset;
+        record->size = record_size;
+        record->node = node;
+        record->depth = (uint16_t)depth;
+        record->parent = depth > 0 ? (int16_t)stack[depth - 1] : -1;
+        stack[depth] = (int)count;
+        next_depth = depth + 1 - (int)pop;
+        if (next_depth < 0 || next_depth >= (int)PORT_ZW_MODEL_MAX_DEPTH) return 0;
+        count++;
+        if (terminal != 0) {
+            info.record_count = count;
+            *out = info;
+            return 1;
+        }
+        depth = next_depth;
+        offset += record_size;
+    }
+    return 0;
+}
+
 static uint32_t read_le32(const unsigned char *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
