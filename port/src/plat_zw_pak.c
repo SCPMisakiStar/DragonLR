@@ -1651,27 +1651,38 @@ int PortZwTexture_BuildPacked(const PortZwTextureSource *sources, uint32_t sourc
 }
 
 
+static int zw_anim_append_mapped_range(PortZwAnimDonorRange *ranges,
+                                       size_t *count,
+                                       const void *pak, size_t pak_size,
+                                       uint16_t source_first, uint16_t destination_first,
+                                       uint16_t part_count) {
+    PortZwAnimDonorRange *range;
+    if (ranges == NULL || count == NULL || pak == NULL || pak_size == 0u ||
+        part_count == 0u || *count >= PORT_ZW_ANIM_MAX_WARRIOR_RANGES) return 0;
+    range = &ranges[(*count)++];
+    range->pak_bytes = pak;
+    range->pak_size = pak_size;
+    range->source_first_part = source_first;
+    range->destination_first_part = destination_first;
+    range->part_count = part_count;
+    return 1;
+}
+
 static int zw_anim_append_category_range(PortZwAnimDonorRange *ranges,
                                          size_t *count,
                                          const PortZwAnimWarriorSpec *spec,
                                          PortZwAnimCategory category,
                                          uint16_t first_part,
                                          uint16_t part_count) {
-    PortZwAnimDonorRange *range;
     if (ranges == NULL || count == NULL || spec == NULL ||
         category >= PORT_ZW_ANIM_CATEGORY_COUNT || part_count == 0u ||
         *count >= PORT_ZW_ANIM_MAX_WARRIOR_RANGES) return 0;
-    if (spec->category_paks[category] == NULL) {
+    if (spec->category_paks[category] == NULL)
         return spec->category_sizes[category] == 0u;
-    }
-    if (spec->category_sizes[category] == 0u) return 0;
-    range = &ranges[(*count)++];
-    range->pak_bytes = spec->category_paks[category];
-    range->pak_size = spec->category_sizes[category];
-    range->source_first_part = first_part;
-    range->destination_first_part = first_part;
-    range->part_count = part_count;
-    return 1;
+    return zw_anim_append_mapped_range(ranges, count,
+                                       spec->category_paks[category],
+                                       spec->category_sizes[category],
+                                       first_part, first_part, part_count);
 }
 
 int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
@@ -1679,9 +1690,16 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
                               void *scratch, size_t scratch_size,
                               void **out_bytes, size_t *out_size,
                               PortZwAnimPakInfo *out_info) {
+    static const uint16_t finisher_ranges[][2] = {
+        {0x41u, 9u}, {0x56u, 6u}, {0x90u, 4u}, {0x199u, 3u}
+    };
+    static const uint16_t stance_ranges[][2] = {
+        {0u, 2u}, {7u, 1u}, {0x26u, 2u}, {0x18bu, 1u}
+    };
     PortZwAnimDonorRange ranges[PORT_ZW_ANIM_MAX_WARRIOR_RANGES];
     PortZwAnimPakInfo local_info;
     size_t count = 0u, i;
+    int j;
     if (out_bytes == NULL || out_size == NULL) return 0;
     *out_bytes = NULL;
     *out_size = 0u;
@@ -1691,7 +1709,7 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
         spec->override_count > PORT_ZW_ANIM_MAX_WARRIOR_RANGES ||
         (spec->override_count != 0u && spec->overrides == NULL)) return 0;
 
-    /* Movement: locomotion, dash/step, and the shared transition motion. */
+    /* The nine original Z Warriors action categories, in WarriorSpec order. */
     if (!zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x0eu, 0x18u) ||
         !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x28u, 0x0cu) ||
         !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_MOVE, 0x18cu, 1u) ||
@@ -1703,15 +1721,70 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
         !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GRAB, 0x186u, 5u) ||
         !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GRAB, 0x198u, 1u) ||
         !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_GUARD, 0xecu, 0x12u) ||
-        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_INTRO, 385u, 1u) ||
-        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_VICTORY, 387u, 1u) ||
-        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_TAUNT, 389u, 1u)) return 0;
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_INTRO, 385u, 2u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_VICTORY, 387u, 2u) ||
+        !zw_anim_append_category_range(ranges, &count, spec, PORT_ZW_ANIM_TAUNT, 389u, 2u)) return 0;
 
+    /* Blast 1 selections copy one donor slot into each of the two destination slots. */
+    for (j = 0; j < 2; ++j) {
+        if (spec->skill_paks[j] == NULL) {
+            if (spec->skill_sizes[j] != 0u) return 0;
+            continue;
+        }
+        if (spec->skill_from[j] > 1u ||
+            !zw_anim_append_mapped_range(ranges, &count, spec->skill_paks[j],
+                                         spec->skill_sizes[j],
+                                         (uint16_t)(0x103u + spec->skill_from[j]),
+                                         (uint16_t)(0x103u + j), 1u)) return 0;
+    }
+
+    /* Finisher and standing/idle banks are copied in the same fixed ranges as the source builder. */
+    if (spec->finisher_pak == NULL) {
+        if (spec->finisher_size != 0u) return 0;
+    } else {
+        for (i = 0u; i < sizeof(finisher_ranges) / sizeof(finisher_ranges[0]); ++i) {
+            if (!zw_anim_append_mapped_range(ranges, &count, spec->finisher_pak,
+                                             spec->finisher_size,
+                                             finisher_ranges[i][0], finisher_ranges[i][0],
+                                             finisher_ranges[i][1])) return 0;
+        }
+    }
+    if (spec->stance_pak == NULL) {
+        if (spec->stance_size != 0u) return 0;
+    } else {
+        for (i = 0u; i < sizeof(stance_ranges) / sizeof(stance_ranges[0]); ++i) {
+            if (!zw_anim_append_mapped_range(ranges, &count, spec->stance_pak,
+                                             spec->stance_size,
+                                             stance_ranges[i][0], stance_ranges[i][0],
+                                             stance_ranges[i][1])) return 0;
+        }
+    }
+
+    /* Each technique contributes 0x22 motions; the Ultimate may also replace its opening pose. */
+    for (j = 0; j < 3; ++j) {
+        uint16_t destination = (uint16_t)(0x105u + 0x22u * (uint16_t)j);
+        uint16_t source;
+        if (spec->technique_paks[j] == NULL) {
+            if (spec->technique_sizes[j] != 0u) return 0;
+            continue;
+        }
+        if (spec->technique_from[j] > 2u) return 0;
+        source = (uint16_t)(0x105u + 0x22u * spec->technique_from[j]);
+        if (!zw_anim_append_mapped_range(ranges, &count, spec->technique_paks[j],
+                                         spec->technique_sizes[j],
+                                         source, destination, 0x22u)) return 0;
+        if (j == 2 && spec->technique_from[j] == 2u &&
+            !zw_anim_append_mapped_range(ranges, &count, spec->technique_paks[j],
+                                         spec->technique_sizes[j], 0x16bu, 0x16bu, 1u)) return 0;
+    }
+
+    /* Additional caller-resolved ranges intentionally have the final override priority. */
     if (spec->override_count > PORT_ZW_ANIM_MAX_WARRIOR_RANGES - count) return 0;
     for (i = 0u; i < spec->override_count; ++i) {
-        if (spec->overrides[i].pak_bytes == NULL || spec->overrides[i].pak_size == 0u ||
-            spec->overrides[i].part_count == 0u) return 0;
-        ranges[count++] = spec->overrides[i];
+        const PortZwAnimDonorRange *range = &spec->overrides[i];
+        if (range->pak_bytes == NULL || range->pak_size == 0u || range->part_count == 0u)
+            return 0;
+        ranges[count++] = *range;
     }
     return PortZwAnim_BuildComposedPak(base_bytes, base_size, ranges, count,
                                        scratch, scratch_size, out_bytes, out_size,
