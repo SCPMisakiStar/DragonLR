@@ -36,7 +36,7 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
         words = qwc * 4u + 2u;
         while (p + 22u <= words) {
             const unsigned char *w = bytes + cursor + 8u + (size_t)p * 4u;
-            uint32_t nv, texture_key;
+            uint32_t nv, texture_key, shading_ramp_key;
             size_t needed;
             if (read_le32(w) != PORT_ZW_MODEL_VIF_BATCH) break;
             nv = read_le32(w + 13u * 4u) & 0x7fffu;
@@ -44,11 +44,14 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             if (needed > (size_t)(words - p) || info->batch_count >= PORT_ZW_MODEL_MAX_BATCHES ||
                 nv > UINT32_MAX - info->vertex_count) return 0;
             texture_key = read_texture_key(w + 1u);
+            /* TEX0 for the shading ramp is stored in header words 8..9. */
+            shading_ramp_key = read_texture_key(w + 1u + 4u);
             info->batches[info->batch_count].offset = (uint32_t)(cursor + 8u + (size_t)p * 4u);
             info->batches[info->batch_count].vertex_offset = info->batches[info->batch_count].offset +
                 22u * 4u;
             info->batches[info->batch_count].vertex_count = nv;
             info->batches[info->batch_count].texture_key = texture_key;
+            info->batches[info->batch_count].shading_ramp_key = shading_ramp_key;
             info->batches[info->batch_count].record_index = (uint16_t)record_index;
             info->batch_count++;
             info->vertex_count += nv;
