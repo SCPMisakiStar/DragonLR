@@ -1188,16 +1188,37 @@ static int compose_seams_keep_body_only(const PortZwComposeModelSource *body_sou
                                          const PortZwComposeRecordPlan *plan) {
     const PortZwModelInfo *model = body_source->model;
     const unsigned char *bytes = (const unsigned char *)body_source->bytes;
-    uint32_t i, j;
+    uint32_t i, j, record_end = 0u;
+    size_t vertex_bytes, triangle_bytes, vertex_end, triangle_end;
     if (model->seams.offset == 0u) return 0;
-    if (model->seams.vertex_count == 0u || model->seams.triangle_count == 0u ||
+    if (model->record_count == 0u || model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        model->seams.vertex_count == 0u || model->seams.triangle_count == 0u ||
+        (model->seams.offset & 0x0fu) != 0u ||
         model->seams.offset > body_source->size || body_source->size - model->seams.offset < 0x10u ||
+        (model->seams.vertex_offset & 0x0fu) != 0u ||
+        (model->seams.triangle_offset & 0x0fu) != 0u ||
+        model->seams.vertex_offset < model->seams.offset + 0x10u ||
+        model->seams.triangle_offset < model->seams.offset + 0x10u ||
         model->seams.vertex_offset > body_source->size ||
         model->seams.triangle_offset > body_source->size ||
         (size_t)model->seams.vertex_count >
             (body_source->size - model->seams.vertex_offset) / PORT_ZW_MODEL_SEAM_VERTEX_STRIDE ||
         (size_t)model->seams.triangle_count >
             (body_source->size - model->seams.triangle_offset) / PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE) return 0;
+    for (i = 0; i < model->record_count; ++i) {
+        uint64_t end = (uint64_t)model->records[i].offset + model->records[i].size;
+        if (end > body_source->size || end > UINT32_MAX) return 0;
+        if (end > record_end) record_end = (uint32_t)end;
+    }
+    vertex_bytes = (size_t)model->seams.vertex_count * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
+    triangle_bytes = (size_t)model->seams.triangle_count * PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE;
+    vertex_end = (size_t)model->seams.vertex_offset + vertex_bytes;
+    triangle_end = (size_t)model->seams.triangle_offset + triangle_bytes;
+    if (model->seams.offset < record_end || model->seams.vertex_offset < record_end ||
+        model->seams.triangle_offset < record_end ||
+        vertex_end > body_source->size || triangle_end > body_source->size ||
+        (model->seams.vertex_offset < triangle_end &&
+         model->seams.triangle_offset < vertex_end)) return 0;
     for (i = 0; i < model->seams.vertex_count; ++i) {
         const unsigned char *vertex = bytes + model->seams.vertex_offset +
             (size_t)i * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE;
