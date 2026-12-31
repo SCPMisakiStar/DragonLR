@@ -123,7 +123,7 @@ int PortZwCompose_ShouldIncludeDonorChain(const PortZwModelInfo *donor, uint32_t
                                           const PortZwComposeDonor selected[PORT_ZW_SLOT_COUNT]);
 /* Selects body records and donor-owned chains, preserving depth-first parent indices.
    Per-slot overlay records are added as sibling meshes after the complete body subtree.
-   Puff/lifting, hair filtering, extended layers, and paint/shading policy remain later stages. */
+   Hair/face filtering, extended layers, tail-layer chain rules, and paint/shading policy remain later stages. */
 int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
                                   const PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT],
                                   PortZwComposeRecordPlan *out);
