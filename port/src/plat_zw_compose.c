@@ -33,6 +33,38 @@ static int chain_root_and_anchor(const PortZwModelInfo *model, uint32_t record_i
     return 1;
 }
 
+
+static int find_record_by_node(const PortZwModelInfo *model, uint16_t node) {
+    uint32_t i;
+
+    for (i = 0; i < model->record_count && i < PORT_ZW_MODEL_MAX_RECORDS; ++i) {
+        if (model->records[i].node == node) return (int)i;
+    }
+    return -1;
+}
+
+int PortZwCompose_ExtractSkeleton(const PortZwModelInfo *model, PortZwSkeletonInfo *out) {
+    static const uint8_t pairs[11][2] = {
+        {16, 46}, {9, 10}, {10, 11}, {13, 14}, {14, 15},
+        {46, 19}, {46, 33}, {19, 20}, {20, 21}, {33, 34}, {34, 35}
+    };
+    uint32_t i;
+
+    if (model == NULL || out == NULL || model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    out->segment_count = 0;
+    for (i = 0; i < 11u; ++i) {
+        int a = find_record_by_node(model, pairs[i][0]);
+        int b = find_record_by_node(model, pairs[i][1]);
+        PortZwSkeletonSegment *segment;
+
+        if (a < 0 || b < 0) continue;
+        segment = &out->segments[out->segment_count++];
+        memcpy(segment->start, model->records[a].pivot_a, sizeof(segment->start));
+        memcpy(segment->end, model->records[b].pivot_a, sizeof(segment->end));
+    }
+    return 1;
+}
+
 int PortZwCompose_SlotForNode(uint16_t node) {
     switch (node) {
     case 46:
