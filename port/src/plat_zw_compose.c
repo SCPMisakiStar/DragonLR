@@ -1506,6 +1506,39 @@ static int compose_rebuild_record_bounds(unsigned char *mesh_bytes, size_t mesh_
     return 1;
 }
 
+static int compose_lift_layer_batch(unsigned char *mesh_bytes, size_t mesh_size,
+                                       const PortZwModelInfo *model, uint32_t batch_index) {
+    const PortZwModelBatch *batch;
+    uint32_t vertex_index;
+    if (mesh_bytes == NULL || model == NULL || batch_index >= model->batch_count) return 0;
+    batch = &model->batches[batch_index];
+    if (batch->vertex_offset > mesh_size ||
+        (size_t)batch->vertex_count >
+            (mesh_size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
+    for (vertex_index = 0; vertex_index < batch->vertex_count; ++vertex_index) {
+        unsigned char *vertex = mesh_bytes + batch->vertex_offset +
+            (size_t)vertex_index * PORT_ZW_MODEL_VERTEX_STRIDE;
+        float normal[3], length_sq = 0.0f;
+        uint32_t axis;
+        for (axis = 0; axis < 3u; ++axis) {
+            float position = compose_read_le_float(vertex + axis * 4u);
+            normal[axis] = compose_read_le_float(vertex + 0x10u + axis * 4u);
+            if (!isfinite(position) || !isfinite(normal[axis])) return 0;
+            length_sq += normal[axis] * normal[axis];
+        }
+        if (length_sq > 1.0e-10f) {
+            float inverse_length = 1.0f / sqrtf(length_sq);
+            for (axis = 0; axis < 3u; ++axis) {
+                float position = compose_read_le_float(vertex + axis * 4u) +
+                    normal[axis] * inverse_length * PORT_ZW_COMPOSE_LAYER_PUFF;
+                if (!isfinite(position)) return 0;
+                compose_write_le_float(vertex + axis * 4u, position);
+            }
+        }
+    }
+    return 1;
+}
+
 int PortZwCompose_TransformPlannedMesh(
     void *mesh_data, size_t mesh_size, const PortZwModelInfo *output_model,
     const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
@@ -1582,6 +1615,8 @@ int PortZwCompose_TransformPlannedMesh(
             has_batch = 1;
             if (!PortZwCompose_TransformBatchInPlace(copy, mesh_size, output_model,
                                                      j, &fit, fit_skeleton)) goto fail;
+            if ((entry->flags & PORT_ZW_PLAN_LAYER) != 0u &&
+                !compose_lift_layer_batch(copy, mesh_size, output_model, j)) goto fail;
         }
         if (!has_batch) goto fail;
         if ((entry->flags & (PORT_ZW_PLAN_CHAIN | PORT_ZW_PLAN_SPECIAL_OBJECT)) != 0u &&
