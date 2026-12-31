@@ -381,7 +381,7 @@ int main(void) {
             remap.pictures[0].source_key = 0x00070006u;
             remap.pictures[0].destination_key = 0x00080009u;
             remap.ramp_count = 0u;
-            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
             remap.ramp_count = 1u;
             model.batches[0].texture_key = 0x00020001u;
@@ -389,16 +389,16 @@ int main(void) {
             remap.pictures[0].source_key = 0x00020001u;
             remap.pictures[0].destination_key = 0x00070006u;
             model.batches[0].offset = 0x7fu;
-            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
             model.batches[0].offset = 0u;
             remap.pictures[0].destination_key = 0x40000000u;
-            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
             remap.pictures[0].destination_key = 0x00070006u;
             remap.picture_count = 2u;
             remap.pictures[1] = remap.pictures[0];
-            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap));
+            CHECK(!PortZwCompose_RemapBatchTextures(texture_mesh, sizeof(texture_mesh), &model, &remap, batch_origins));
             CHECK(memcmp(texture_snapshot, texture_mesh, sizeof(texture_snapshot)) == 0);
         }
     }
