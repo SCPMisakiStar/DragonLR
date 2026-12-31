@@ -103,6 +103,8 @@ int main(void) {
     size_t pak_size = 0;
     void *deep_pak = NULL;
     size_t deep_pak_size = 0;
+    void *composed_pak = NULL;
+    size_t composed_pak_size = 0u;
     uint32_t i;
     unsigned char mesh[0x210u + 0x10u + 3u * PORT_ZW_MODEL_SEAM_VERTEX_STRIDE + PORT_ZW_MODEL_SEAM_TRIANGLE_STRIDE];
     unsigned char deep_mesh[0x90u + 32u * 0x60u];
@@ -504,6 +506,39 @@ int main(void) {
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
     CHECK(PortZwPak_InspectChainPart(pak, pak_size, &chain_info));
     CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+    CHECK(PortZwPak_BuildComposedModel(pak, pak_size, mesh, sizeof(mesh),
+                                       texture_table, sizeof(texture_table),
+                                       &composed_pak, &composed_pak_size));
+    CHECK(composed_pak != NULL && composed_pak_size > 0u);
+    {
+        PortZwPakInfo composed_info;
+        PortZwModelInfo composed_model;
+        PortZwTextureInfo composed_textures;
+        PortZwChainInfo composed_chains;
+        PortPakEntryInfo base_part, mesh_part, texture_part;
+        CHECK(PortZwPak_InspectModel(composed_pak, composed_pak_size, &composed_info));
+        CHECK(PortZwPak_ValidateNativeModel(composed_pak, composed_pak_size,
+                                             &composed_model, &composed_textures,
+                                             &composed_chains));
+        CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak, 0u, &base_part));
+        CHECK(base_part.size == sizeof(tiny));
+        CHECK(memcmp((const unsigned char *)composed_pak + base_part.offset, tiny, sizeof(tiny)) == 0);
+        CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak,
+                               PORT_ZW_MODEL_MESH_PART, &mesh_part));
+        CHECK(mesh_part.size == sizeof(mesh));
+        CHECK(memcmp((const unsigned char *)composed_pak + mesh_part.offset, mesh, sizeof(mesh)) == 0);
+        CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak,
+                               PORT_ZW_MODEL_TEXTURE_PART, &texture_part));
+        CHECK(texture_part.size == sizeof(texture_table));
+        CHECK(memcmp((const unsigned char *)composed_pak + texture_part.offset,
+                     texture_table, sizeof(texture_table)) == 0);
+    }
+    free(composed_pak);
+    composed_pak = NULL;
+    composed_pak_size = 0u;
+    CHECK(!PortZwPak_BuildComposedModel(pak, pak_size, mesh, sizeof(mesh),
+                                        NULL, 0u, &composed_pak, &composed_pak_size));
+    CHECK(composed_pak == NULL && composed_pak_size == 0u);
     put_le32(mesh + 0xf8u + 34u * 4u, 0u);
     CHECK(!PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     put_le32(mesh + 0xf8u + 34u * 4u, PORT_ZW_MODEL_VIF_END);
@@ -709,6 +744,7 @@ int main(void) {
     CHECK(!PortZwPak_InspectModel(pak, pak_size, &info));
 
     free(deep_pak);
+    free(composed_pak);
     free(pak);
     pak = NULL;
     parts[11].size = 1u;
