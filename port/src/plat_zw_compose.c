@@ -266,6 +266,16 @@ int PortZwCompose_FitPart(const PortZwModelInfo *body, const PortZwModelInfo *do
     return 1;
 }
 
+int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                                  uint16_t node, int target_record_index, const float delta[3],
+                                  PortZwBatchFit *out) {
+    int donor_index;
+    if (donor == NULL || donor->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+    donor_index = find_record_by_node(donor, node);
+    return compose_prepare_batch_fit_record(body, donor, node, donor_index,
+                                            target_record_index, delta, out);
+}
+
 
 int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo *skeleton,
                              const float input[4], float output[3]) {
@@ -330,10 +340,10 @@ int PortZwCompose_MoveVertex(const PortZwBatchFit *fit, const PortZwSkeletonInfo
 }
 
 
-int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
-                                  uint16_t node, int target_record_index, const float delta[3],
-                                  PortZwBatchFit *out) {
-    int donor_index;
+static int compose_prepare_batch_fit_record(const PortZwModelInfo *body, const PortZwModelInfo *donor,
+                                                   uint16_t node, int donor_index,
+                                                   int target_record_index, const float delta[3],
+                                                   PortZwBatchFit *out) {
     const PortZwModelRecord *record;
     int slot;
     uint32_t q;
@@ -342,8 +352,9 @@ int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModel
         body->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         donor->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
         target_record_index < -1) return 0;
-    donor_index = find_record_by_node(donor, node);
-    if (donor_index < 0 || donor->records[donor_index].size <= PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
+    if (donor_index < 0 || (uint32_t)donor_index >= donor->record_count ||
+        donor->records[donor_index].node != node ||
+        donor->records[donor_index].size <= PORT_ZW_MODEL_RECORD_HEADER_SIZE) return 0;
     record = &donor->records[donor_index];
     if (record->parent < -1) return 0;
     if (target_record_index >= 0 &&
@@ -1323,8 +1334,9 @@ int PortZwCompose_TransformPlannedMesh(
             if (entry->header_origin != PORT_ZW_COMPOSE_BODY_ORIGIN ||
                 entry->source_record_index >= body->record_count ||
                 body->records[entry->source_record_index].node != entry->node ||
-                !PortZwCompose_PrepareBatchFit(body, donor, entry->source_node,
-                                               entry->source_record_index, NULL, &fit)) goto fail;
+                !compose_prepare_batch_fit_record(body, donor, entry->source_node,
+                                                          donor_record, entry->source_record_index,
+                                                          NULL, &fit)) goto fail;
             fit_skeleton = &skeleton;
         } else {
             if (!compose_make_translation_fit(body, donor, plan, i, donor_record, &fit)) goto fail;
