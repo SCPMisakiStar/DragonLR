@@ -353,3 +353,33 @@ the 162-node model limit.
 
 This section records source-derived requirements only. No animation composer,
 animation PAK, runtime loader change, or APK build is claimed by this note.
+
+
+## 19. Animation PAK compositor implementation
+
+Fusion now exposes `PortZwAnim_BuildComposedPak()` and
+`PortZwAnimDonorRange` in `plat_zw_pak.h`. The caller supplies the already
+resolved donor companion PAKs and their part ranges. Ranges are applied in
+array order, so later ranges override earlier ranges exactly as the source
+builder's special skill/finisher/stance/technique stages override the general
+motion categories.
+
+The implementation validates the base companion PAK and every donor PAK,
+requires identical entry counts, copies the selected compressed entry bytes
+without decoding/re-encoding them, retains all unselected base entries and
+empty entries, rebuilds the offset table with 0x40 alignment, and enforces
+`PORT_ZW_ANIM_MAX_FILE_SIZE`. It then validates every non-empty output entry
+through the existing BPE decoder and `PortZwAnim_Inspect()`. Output pointers,
+size and summary are cleared on failure and published only after complete
+validation.
+
+A focused fixture test was added for a successful selected-range copy,
+byte-for-byte preservation, and rejection of an out-of-range selection.
+Tests have not been executed in this environment.
+
+This is the native PAK assembly layer, not yet the complete `WarriorSpec`
+adapter: the caller still needs to resolve the nine category donor IDs and
+the later special donor IDs into the exact ranges listed in section 18.
+Pose editing/retargeting, resource-slot registration, battle-loader integration,
+and the UI remain separate work. The base fighter's animation/chain pairing
+must be retained until skeleton compatibility is proven.
