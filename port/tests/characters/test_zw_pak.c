@@ -148,7 +148,7 @@ int main(void) {
     put_le32(chain_table + 0x10u, 0x7fc00000u); /* NaN in axisX */
     CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     put_le32(chain_table + 0x10u, 0u);
-    CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info);
+    CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.records[2].parent == 0);
     CHECK(model_info.batch_count == 1u);
