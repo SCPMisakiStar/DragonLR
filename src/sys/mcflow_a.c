@@ -2842,7 +2842,7 @@ void McFlow_UpdateReplayAsk(void) {
 }
 
 /* Allocates the work area, loads the card resources and builds the replay block to save. */
-void McFlow_Init(void) {
+void McFlow_Init(s32 mode) {
     McFlow *work;
     McFlowHeader *hdr;
     McFlowReplay *rep;
