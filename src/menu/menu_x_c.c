@@ -251,7 +251,7 @@ s32 Option_Init(s32 section) {
         Dialog_Init(MPACK_AT(gOption->res, 35), NULL, 0);
         gOption->dialogMsg = MPACK_AT(gOption->res, 38);
         McFlow_Init(1);
-        McFlow_SetDoneCb(0, Option_OnSaved, NULL);
+        McFlow_RegisterDoneCallback(0, Option_OnSaved, NULL);
         gOption->subtitles = MPACK_AT(gOption->res, 36);
         OPT_RES(18);
         IconWin_Init(MPACK_AT(gOption->res, 32), res);
