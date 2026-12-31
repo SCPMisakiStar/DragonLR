@@ -1462,3 +1462,28 @@ int PortZwCompose_PackPlannedMeshTextures(
     return result;
 }
 
+
+
+int PortZwCompose_BuildModelMesh(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, PortZwModelInfo *out_model,
+    void **out_mesh_bytes, size_t *out_mesh_size) {
+    void *mesh_bytes = NULL;
+    size_t mesh_size = 0u;
+    if (out_mesh_bytes == NULL || out_mesh_size == NULL || out_model == NULL) return 0;
+    *out_mesh_bytes = NULL;
+    *out_mesh_size = 0u;
+    memset(out_model, 0, sizeof(*out_model));
+    if (!PortZwCompose_BuildMeshStream(sources, plan, &mesh_bytes, &mesh_size)) return 0;
+    if (!PortZwModel_InspectMesh(mesh_bytes, mesh_size, out_model) ||
+        out_model->record_count != plan->record_count ||
+        !PortZwCompose_TransformPlannedMesh(mesh_bytes, mesh_size, out_model, sources, plan)) {
+        free(mesh_bytes);
+        memset(out_model, 0, sizeof(*out_model));
+        return 0;
+    }
+    *out_mesh_bytes = mesh_bytes;
+    *out_mesh_size = mesh_size;
+    return 1;
+}
+
