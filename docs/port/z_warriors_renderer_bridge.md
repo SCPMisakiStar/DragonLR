@@ -110,3 +110,37 @@ The battle loop confirms the intended integration sequence:
 4. `Battle_Draw` / `Battle_DrawSplit` call the external `BtlObjDraw_Draw` as the fighter pass, after pre-effects and before the following effects pass. In split screen this fighter pass is called once for the frame while the current view context is controlled by the battle renderer; stage and scene passes are handled separately per view.
 
 This narrows the bridge requirement: a Z Warriors character must become a valid native `BtlObj` resource with compatible node matrices, bounds, materials and animation bindings, and must be present in the normal object list. Drawing an independent mesh outside `BtlObjDraw_Draw` would bypass the native visibility, ordering, alpha and effects integration. The exact implementation of `BtlObjDraw_Draw` and `BtlObjMdl_Create` remains unresolved; no runtime patch is justified yet.
+
+
+## Renderer and model-binding implementation (confirmed in Fusion)
+
+The previously external declarations have now been located in the graphics modules:
+
+- `BtlObjDraw_Draw` is implemented in `src/sys/gfxm_d_b.c` (symbol 0x10FF40).
+- The per-object renderer is in `src/sys/gfxm_d_c.c`: `BtlObjDraw_DrawModel`, `ObjDraw_DrawParts`, seam skinning and the fade pass.
+- `BtlObjMdl_Create/Destroy` and the model setup steps are in `src/sys/gfxm_e_b.c` (0x113598 / 0x1135F0).
+- `MdlTex_RebaseChain` is in `src/sys/gfxm_e_c.c`.
+
+### Native model-file header and mesh records
+
+The full model-file header is `ObjMdlFile` in `include/sys/gfxm_e.h`, with a compatible partial view in `include/sys/gfxm_d_c.h`:
+
+- `meshOfs` at +0x6C points to the variable-length mesh list.
+- Each mesh record has `next` (+0x00), `last` (+0x06), `enabled` (+0x08), `node` (+0x0A), renderer flags (+0x0C), two pivot vectors `ofsA/ofsB` (+0x10/+0x20), and its VIF chain at +0x60.
+- The renderer treats the same record as `ObjDrawPart`; `flags & 1` selects participation in the distance-fade pass.
+- `BtlObjMdl_AllocParts` allocates one pool entry per mesh record, stores the record's node, and walks by `next` until `last`. The native pool contains 512 entries; the per-node first-part lookup has 162 slots.
+- `ObjDraw_DrawParts` visits enabled records, obtains the associated pose node, and for normal rendering calls VU1 program 0 with the record's VIF chain, both node matrices and both pivot vectors. The special head node 0x33 is deliberately drawn last. Program 1 reuses the same records for fade; program 2 draws flat parts for shadows.
+
+This is a strong structural match to the Z Warriors source records already parsed by `PortZwModel_InspectMesh`: the shared record prefix, node field, terminal/last field, pivot offsets and VIF-chain start coincide. It is **not yet proof that a finished Z Warriors PAK can be passed directly to `BtlObjMdl_Create`**. The container/header and resource-slot inputs still have to be normalized, and the source node IDs still need a verified mapping to DragonLR's animation/pose nodes. In particular, do not assume that accepting 162 source nodes means all 162 can be indexed safely by the native pose/animation code; DragonLR's animation interface has a separate 71-node limit.
+
+### Texture binding is mutating
+
+`BtlObjMdl_BindFiles` points the object at the model header and mesh list, assigns fixed GS texture/CLUT blocks, claims an alpha-table row, and calls `MdlTex_RebaseChain`. That routine walks every enabled mesh's VIF chain and rewrites both TEX0 references in every recognized texture block. It also relocates the texture-file pointers and updates alpha-slot data. A generated model therefore needs valid texture-entry metadata and valid VIF texture blocks before binding; the binder is not a passive reader. Reusing one mutable model buffer across different texture layouts would be unsafe.
+
+### Full native draw sequence
+
+`BtlObjDraw_Draw` checks global visibility, clears the destination alpha, draws every view's ordered object list, runs the alpha-copy/outline/glow passes, draws the distance-fade lists, draws flat or projected shadows, then restores the GS environment. `BtlObjDraw_DrawModel` uploads model textures, prepares the GS environment and CLUT, selects lighting, uploads VU1 program 0, transforms seam vertices, draws each mesh record, and finally draws the seam triangles. This confirms that a custom fighter must satisfy the native resource, mesh-chain, texture, pose-node, bounds and shadow contracts; a stand-alone mesh submit would omit several required passes.
+
+### Safe integration boundary
+
+The first implementation milestone should remain offline: validate/normalize a generated model-file image and its texture/animation companions, then add tests for the native header, record traversal, node-map bounds, VIF chain termination, texture references and pool limits. Only after those checks should a separate adapter feed a normal `BtlResSlot` and use `BtlObj_CreateChara/BtlObj_Rebind`. Do not hook the live battle loader yet.
