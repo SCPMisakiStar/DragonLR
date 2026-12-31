@@ -1057,3 +1057,101 @@ int PortZwCompose_BuildRecordPlan(const PortZwModelInfo *body,
     *out = plan;
     return 1;
 }
+
+
+int PortZwCompose_BuildMeshStream(
+    const PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS],
+    const PortZwComposeRecordPlan *plan, void **out_bytes, size_t *out_size) {
+    const PortZwComposeModelSource *body_source;
+    const PortZwModelInfo *body_model;
+    unsigned char *output = NULL;
+    size_t total, offset;
+    uint32_t i;
+
+    if (out_bytes == NULL || out_size == NULL) return 0;
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (sources == NULL || plan == NULL || plan->record_count == 0u ||
+        plan->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+
+    body_source = &sources[PORT_ZW_COMPOSE_BODY_ORIGIN];
+    body_model = body_source->model;
+    if (body_source->bytes == NULL || body_model == NULL ||
+        body_source->size < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
+        body_source->size > UINT32_MAX ||
+        compose_read_le32((const unsigned char *)body_source->bytes) != 0x6c646d70u ||
+        body_model->record_count == 0u ||
+        body_model->record_count > PORT_ZW_MODEL_MAX_RECORDS ||
+        body_model->records_offset < PORT_ZW_MODEL_HEADER_MIN_SIZE ||
+        body_model->records_offset > body_source->size ||
+        (body_model->records_offset & 0x0fu) != 0u) return 0;
+
+    total = body_model->records_offset;
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        int use_geometry = (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u;
+        int source_origin = use_geometry ? entry->geometry_origin : entry->header_origin;
+        uint16_t source_index = use_geometry ? entry->geometry_record_index : entry->source_record_index;
+        const PortZwComposeModelSource *source;
+        const PortZwModelRecord *record;
+        size_t copy_size;
+
+        if (entry->depth > PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH ||
+            source_origin < 0 || source_origin >= (int)PORT_ZW_TEXTURE_MAX_ORIGINS ||
+            source_index == UINT16_MAX) return 0;
+        source = &sources[source_origin];
+        if (source->bytes == NULL || source->model == NULL ||
+            source->size > UINT32_MAX ||
+            source_index >= source->model->record_count ||
+            source->model->record_count > PORT_ZW_MODEL_MAX_RECORDS) return 0;
+        record = &source->model->records[source_index];
+        copy_size = use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE;
+        if (record->offset > source->size || copy_size > source->size - record->offset ||
+            copy_size < PORT_ZW_MODEL_RECORD_HEADER_SIZE || (copy_size & 0x0fu) != 0u ||
+            record->node != entry->source_node || entry->node >= PORT_ZW_MODEL_NODE_COUNT) return 0;
+        if (entry->parent_plan_index < -1 ||
+            (entry->parent_plan_index >= 0 &&
+             ((uint32_t)entry->parent_plan_index >= i ||
+              plan->entries[entry->parent_plan_index].depth + 1u != entry->depth)) ||
+            (entry->parent_plan_index < 0 && entry->depth != 0u)) return 0;
+        if (total > SIZE_MAX - copy_size || total + copy_size > UINT32_MAX) return 0;
+        total += copy_size;
+    }
+
+    output = (unsigned char *)calloc(1u, total);
+    if (output == NULL) return 0;
+    memcpy(output, body_source->bytes, body_model->records_offset);
+    offset = body_model->records_offset;
+
+    for (i = 0; i < plan->record_count; ++i) {
+        const PortZwComposeRecordPlanEntry *entry = &plan->entries[i];
+        int use_geometry = (entry->flags & PORT_ZW_PLAN_HAS_MESH) != 0u;
+        int source_origin = use_geometry ? entry->geometry_origin : entry->header_origin;
+        uint16_t source_index = use_geometry ? entry->geometry_record_index : entry->source_record_index;
+        const PortZwComposeModelSource *source = &sources[source_origin];
+        const PortZwModelRecord *record = &source->model->records[source_index];
+        size_t copy_size = use_geometry ? record->size : PORT_ZW_MODEL_RECORD_HEADER_SIZE;
+        uint16_t next_depth = i + 1u < plan->record_count ? plan->entries[i + 1u].depth : 0u;
+        uint16_t pop;
+        unsigned char *dst = output + offset;
+
+        if (next_depth > (uint16_t)(entry->depth + 1u)) {
+            free(output);
+            return 0;
+        }
+        pop = (uint16_t)(entry->depth + 1u - next_depth);
+        memcpy(dst, (const unsigned char *)source->bytes + record->offset, copy_size);
+        compose_write_le32(dst, (uint32_t)copy_size);
+        compose_write_le16(dst + 4u, pop);
+        compose_write_le16(dst + 6u, i + 1u == plan->record_count ? 1u : 0u);
+        compose_write_le16(dst + PORT_ZW_MODEL_RECORD_NODE_OFFSET, entry->node);
+        if (!use_geometry) compose_write_le16(dst + 8u, 0u);
+        offset += copy_size;
+    }
+
+    compose_write_le32(output + 8u, plan->record_count);
+    compose_write_le32(output + 0x70u, 0u); /* body seam table is invalid after donor geometry replacement */
+    *out_bytes = output;
+    *out_size = total;
+    return 1;
+}
