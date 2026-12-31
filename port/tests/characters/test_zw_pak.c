@@ -379,6 +379,22 @@ int main(void) {
             CHECK(face_only_info.entries[0].pixel_block_offset == 0x08u);
             free(face_only_packed);
         }
+        {
+            PortZwTextureRemap fade_only;
+            PortZwTextureInfo fade_only_info;
+            void *fade_only_packed = NULL;
+            size_t fade_only_size = 0u;
+            memset(&fade_only, 0, sizeof(fade_only));
+            fade_only.has_fade = 1u;
+            fade_only.fade_source_origin = 0;
+            fade_only.fade_source_index = 0u;
+            CHECK(PortZwTexture_BuildPacked(sources, 2u, &fade_only,
+                                            &fade_only_packed, &fade_only_size));
+            CHECK(fade_only.picture_count == 1u && fade_only.fade_output_index == 0u);
+            CHECK(PortZwTexture_Inspect(fade_only_packed, fade_only_size, &fade_only_info));
+            CHECK(fade_only_info.entry_count == 1u);
+            free(fade_only_packed);
+        }
 
         invalid_remap = remap;
         sources[1].picture_count = 0u;
