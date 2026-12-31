@@ -368,4 +368,25 @@ int PortZwAnim_BuildWarriorPak(const void *base_bytes, size_t base_size,
                               void **out_bytes, size_t *out_size,
                               PortZwAnimPakInfo *out_info);
 
+
+/* Effect-file donor selections from the Z Warriors WarriorSpec. Skill effects
+   replace destination parts 0/1 from the selected donor part; technique effects
+   replace destination parts 2/3/4 from donor slot 2+technique_from. */
+typedef struct PortZwEffectsWarriorSpec {
+    const void *skill_fx_paks[2];
+    size_t skill_fx_sizes[2];
+    uint16_t skill_fx_from[2];
+    const void *technique_fx_paks[3];
+    size_t technique_fx_sizes[3];
+    uint16_t technique_fx_from[3];
+} PortZwEffectsWarriorSpec;
+
+/* Rebuilds the base effects PAK with the selected Blast 1 and technique effect
+   packs. The base common/camera pack (part 5) and all unrelated parts are
+   preserved unchanged; camera sub-pack composition is a separate step. */
+int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
+                                  const PortZwEffectsWarriorSpec *spec,
+                                  void **out_bytes, size_t *out_size,
+                                  PortPakInfo *out_info);
+
 #endif
