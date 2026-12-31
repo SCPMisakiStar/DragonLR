@@ -1773,7 +1773,7 @@ int PortZwCompose_RewriteRecordBatches(
     const PortZwModelRecord *record;
     unsigned char *output;
     size_t cursor, end, write_at, tail_size;
-    uint32_t batch_seen = 0u, kept_vertices = 0u, i;
+    uint32_t batch_seen = 0u, expected_batches = 0u, kept_vertices = 0u, i;
     float lo[3] = {FLT_MAX, FLT_MAX, FLT_MAX};
     float hi[3] = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
     int have_vertex = 0, dma_end = 0;
@@ -1790,6 +1790,7 @@ int PortZwCompose_RewriteRecordBatches(
     for (i = 0; i < model->batch_count; ++i) {
         const PortZwModelBatch *batch = &model->batches[i];
         if (batch->record_index != record_index) continue;
+        ++expected_batches;
         if (batch->vertex_count > (UINT32_MAX - kept_vertices)) return 0;
         if (keep_mask[i]) {
             uint32_t v;
@@ -1894,9 +1895,10 @@ int PortZwCompose_RewriteRecordBatches(
     if (tail_size != 0u) memcpy(output + write_at, bytes + cursor, tail_size);
     write_at += tail_size;
     write_at = compose_align16_size(write_at);
-    if (write_at > record->size || batch_seen == 0u) goto fail;
+    if (write_at > record->size || batch_seen == 0u || batch_seen != expected_batches ||
+        kept_vertices > 0xffffu) goto fail;
     compose_write_le32(output, (uint32_t)write_at);
-    compose_write_le16(output + 8u, (uint16_t)(kept_vertices > 0xffffu ? 0xffffu : kept_vertices));
+    compose_write_le16(output + 8u, (uint16_t)kept_vertices);
     if (have_vertex) {
         float radius2 = 0.0f;
         uint32_t axis;
