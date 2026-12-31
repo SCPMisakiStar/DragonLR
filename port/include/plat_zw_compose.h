@@ -10,6 +10,8 @@ typedef struct PortZwSkeletonSegment {
 } PortZwSkeletonSegment;
 
 typedef struct PortZwTextureRemapEntry {
+    int16_t source_origin;
+    uint16_t reserved;
     uint32_t source_key;
     uint32_t destination_key;
 } PortZwTextureRemapEntry;
@@ -113,7 +115,7 @@ int PortZwCompose_TransformBatchInPlace(void *mesh_bytes, size_t mesh_size,
    The operation validates all mappings and offsets before changing any batch. */
 int PortZwCompose_RemapBatchTextures(void *mesh_bytes, size_t mesh_size,
                                      const PortZwModelInfo *model,
-                                     const PortZwTextureRemap *remap);
+                                     const PortZwTextureRemap *remap, const int16_t *batch_origins);
 /* Prepares the per-batch fit for a donor record. target_record_index is -1 for chain translation;
    otherwise it identifies the matching body record. delta is used only when the target index is -1. */
 int PortZwCompose_PrepareBatchFit(const PortZwModelInfo *body, const PortZwModelInfo *donor,
