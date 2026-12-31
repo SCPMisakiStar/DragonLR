@@ -96,6 +96,32 @@ int main(void) {
     model.records[2].parent = 1;
     model.records[1].parent = 2; /* malformed cycle / non-parent-first link */
     CHECK(PortZwCompose_ChainSlotForRecord(&model, 2) == -1);
+    model.records[1].parent = 0;
+
+    memset(donors, 0, sizeof(donors));
+    CHECK(PortZwCompose_ShouldKeepBodyChain(&model, 2, donors));
+    CHECK(PortZwCompose_ShouldKeepBodyChain(&model, 5, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 2, PORT_ZW_SLOT_HAIR, 0, 0, donors));
+    CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 2, PORT_ZW_SLOT_EXTRAS, 0, 0, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 3, PORT_ZW_SLOT_EXTRAS, 0, 0, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 5, PORT_ZW_SLOT_EXTRAS, 0, 0, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 5, PORT_ZW_SLOT_WAIST, 0, 0, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_CHEST, 0, 0, donors));
+    CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_CHEST, 1, 0, donors));
+    CHECK(PortZwCompose_ShouldIncludeDonorChain(&model, 10, PORT_ZW_SLOT_EXTRAS, 1, 1, donors));
+    CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_EXTRAS, 1, 1, donors));
+    donors[PORT_ZW_SLOT_HAIR].selected = 1;
+    CHECK(!PortZwCompose_ShouldKeepBodyChain(&model, 2, donors));
+    CHECK(PortZwCompose_ShouldKeepBodyChain(&model, 3, donors));
+    donors[PORT_ZW_SLOT_HAIR].selected = 0;
+    donors[PORT_ZW_SLOT_CHEST].selected = 1;
+    CHECK(!PortZwCompose_ShouldKeepBodyChain(&model, 8, donors));
+    CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 8, PORT_ZW_SLOT_EXTRAS, 0, 0, donors));
+    CHECK(PortZwCompose_ShouldKeepBodyChain(&model, 5, donors));
+    donors[PORT_ZW_SLOT_CHEST].selected = 0;
+    donors[PORT_ZW_SLOT_WAIST].selected = 1;
+    CHECK(!PortZwCompose_ShouldKeepBodyChain(&model, 5, donors));
+    CHECK(!PortZwCompose_ShouldIncludeDonorChain(&model, 5, PORT_ZW_SLOT_EXTRAS, 0, 0, donors));
 
     memset(&model, 0, sizeof(model));
     model.record_count = 14;
