@@ -128,6 +128,10 @@ int PortZwModel_ReadBatchVertices(const void *bytes, size_t size,
 int PortZwTexture_Inspect(const void *bytes, size_t size, PortZwTextureInfo *out);
 /* Reads the texture table from part 3 of a validated Z Warriors model PAK. */
 int PortZwPak_InspectTexturePart(const void *bytes, size_t size, PortZwTextureInfo *out);
+/* Resolves a batch picture key (TBP | CBP<<16) to a texture-table index. */
+int PortZwTexture_FindPicture(const PortZwTextureInfo *info, uint32_t key, uint32_t *entry_index);
+/* Resolves the shading-ramp block key to a texture-table entry index. */
+int PortZwTexture_FindRamp(const PortZwTextureInfo *info, uint32_t block_key, uint32_t *entry_index);
 /* Validates a Z Warriors PAK and inspects its native mesh payload (part 2). */
 int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
