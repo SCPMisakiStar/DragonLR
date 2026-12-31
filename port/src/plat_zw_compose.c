@@ -11,6 +11,7 @@ int PortZwCompose_CollectHairTextureKeys(
     const PortZwModelInfo *model, uint32_t *keys, size_t capacity, size_t *out_count) {
     uint32_t candidates[PORT_ZW_TEXTURE_MAX_ENTRIES];
     uint32_t skin[PORT_ZW_TEXTURE_MAX_ENTRIES];
+    uint32_t result[PORT_ZW_TEXTURE_MAX_ENTRIES];
     size_t candidate_count = 0u, skin_count = 0u, result_count = 0u;
     uint32_t i;
     if (out_count == NULL) return 0;
@@ -51,8 +52,9 @@ int PortZwCompose_CollectHairTextureKeys(
         }
         if (is_skin) continue;
         if (result_count >= capacity) return 0;
-        keys[result_count++] = candidates[i];
+        result[result_count++] = candidates[i];
     }
+    if (result_count != 0u) memcpy(keys, result, result_count * sizeof(result[0]));
     *out_count = result_count;
     return 1;
 }
