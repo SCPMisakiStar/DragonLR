@@ -246,7 +246,7 @@ The record compactor was added in commits `f8ee03d` and `9a32f07`; its synthetic
 
 Filtered assembly entry points were added in commits `e096879`, `76e22f3`, `c7706fd`, `338ae61`, and `52380eb`. The combined classifier/writer path has a synthetic fixture in `c3f5823`; deterministic failure outputs were tightened in `643c114`.
 
-A plan fixture now covers importing head/skull/face geometry from both the primary hair donor and the hair overlay bank, retaining the separate source origins and sibling ordering (`782b603`, with ordering assertions corrected in `6a455bf`). This verifies record-plan construction only; it does not yet exercise a full filtered multi-origin mesh build.
+A plan fixture now covers importing head/skull/face geometry from both the primary hair donor and the hair overlay bank, retaining the separate source origins and sibling ordering (`782b603`, with ordering assertions corrected in `6a455bf`). A new synthetic fixture now builds a filtered two-origin head stream: it derives hair texture keys from each source's hair chain, removes hair-painted batches from the base head, retains the donor's hair batch, compacts the first DMA packet, and reparses the emitted stream. The fixture is source-level coverage only and has not yet been compiled or executed.
 
 `PortZwCompose_BuildOverlayFilters` initializes its output transactionally and has a plan fixture covering the primary hair source (mode 2 without face rejection), secondary hair overlay (mode 2 with the 0.25 face threshold), and matching non-hair head sources (mode 1). The fixture also checks sibling parent indices and depth values (`104b529`).
 
