@@ -9,6 +9,68 @@
 
 
 
+
+static void write_le16(unsigned char *p, uint16_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+}
+
+static uint32_t write_test_mesh_record(
+    unsigned char *bytes, uint32_t offset, PortZwModelInfo *model,
+    uint32_t record_index, uint16_t node, int16_t parent, uint16_t depth,
+    uint16_t pop, uint16_t terminal, const uint32_t *texture_keys,
+    const float *x_positions, uint32_t batch_count) {
+    uint32_t words = batch_count * 35u + 1u;
+    uint32_t qwc, packet_size, record_size, word_cursor = 0u, i;
+    while ((words & 3u) != 2u) ++words;
+    qwc = (words - 2u) / 4u;
+    packet_size = 16u + qwc * 16u;
+    record_size = PORT_ZW_MODEL_RECORD_DATA_OFFSET + packet_size;
+
+    write_le32(bytes + offset, record_size);
+    write_le16(bytes + offset + 4u, pop);
+    write_le16(bytes + offset + 6u, terminal);
+    write_le16(bytes + offset + 8u, (uint16_t)batch_count);
+    write_le16(bytes + offset + PORT_ZW_MODEL_RECORD_NODE_OFFSET, node);
+    write_le32(bytes + offset + 0x4cu, 0x3f800000u);
+    write_le32(bytes + offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET,
+               0x60000000u | qwc);
+
+    model->records[record_index].offset = offset;
+    model->records[record_index].size = record_size;
+    model->records[record_index].node = node;
+    model->records[record_index].parent = parent;
+    model->records[record_index].depth = depth;
+    model->records[record_index].pop = pop;
+    model->records[record_index].terminal = terminal;
+    model->records[record_index].enabled = (uint16_t)batch_count;
+
+    for (i = 0u; i < batch_count; ++i) {
+        uint32_t batch_offset = offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET +
+                                8u + word_cursor * 4u;
+        uint32_t vertex_offset = batch_offset + 22u * 4u;
+        PortZwModelBatch *batch = &model->batches[model->batch_count++];
+        write_le32(bytes + batch_offset, PORT_ZW_MODEL_VIF_BATCH);
+        write_le32(bytes + batch_offset + 20u, texture_keys[i] & 0x3fffu);
+        write_le32(bytes + batch_offset + 24u,
+                   ((texture_keys[i] >> 16) & 0x3fffu) << 5);
+        write_le32(bytes + batch_offset + 13u * 4u, 1u);
+        write_le_float(bytes + vertex_offset, x_positions[i]);
+        write_le_float(bytes + vertex_offset + 4u, 0.0f);
+        write_le_float(bytes + vertex_offset + 8u, 0.0f);
+        batch->offset = batch_offset;
+        batch->vertex_offset = vertex_offset;
+        batch->vertex_count = 1u;
+        batch->texture_key = texture_keys[i];
+        batch->record_index = (uint16_t)record_index;
+        model->vertex_count++;
+        word_cursor += 35u;
+    }
+    write_le32(bytes + offset + PORT_ZW_MODEL_RECORD_DATA_OFFSET + 8u +
+               word_cursor * 4u, PORT_ZW_MODEL_VIF_END);
+    return record_size;
+}
+
 static void write_le32(unsigned char *p, uint32_t value) {
     p[0] = (unsigned char)value;
     p[1] = (unsigned char)(value >> 8);
@@ -224,6 +286,97 @@ static int test_rewrite_record_multiple_dma_packets(void) {
 }
 
 
+
+static int test_filtered_multi_origin_mesh_stream(void) {
+    unsigned char body_bytes[0x320u] = {0};
+    unsigned char hair_bytes[0x290u] = {0};
+    PortZwModelInfo body_model, hair_model, output_model;
+    PortZwComposeModelSource sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
+    PortZwComposeRecordPlan plan;
+    PortZwComposeOverlayFilter filters[2];
+    const uint32_t body_head_keys[2] = {0x00020001u, 0x00040003u};
+    const float body_head_x[2] = {0.0f, 1.0f};
+    const uint32_t chain_key[1] = {0x00020001u};
+    const float chain_x[1] = {0.0f};
+    const uint32_t hair_head_key[1] = {0x00020001u};
+    const float hair_head_x[1] = {0.5f};
+    void *stream = NULL;
+    size_t stream_size = 0u;
+
+    memset(&body_model, 0, sizeof(body_model));
+    memset(&hair_model, 0, sizeof(hair_model));
+    memset(&output_model, 0, sizeof(output_model));
+    memset(sources, 0, sizeof(sources));
+    memset(&plan, 0, sizeof(plan));
+    write_le32(body_bytes, 0x6c646d70u);
+    write_le32(body_bytes + 0x6cu, 0x90u);
+    write_le32(hair_bytes, 0x6c646d70u);
+    write_le32(hair_bytes + 0x6cu, 0x90u);
+    body_model.records_offset = 0x90u;
+    body_model.record_count = 2u;
+    hair_model.records_offset = 0x90u;
+    hair_model.record_count = 2u;
+
+    {
+        uint32_t size0 = write_test_mesh_record(body_bytes, 0x90u, &body_model,
+            0u, 46u, -1, 0u, 0u, 0u, body_head_keys, body_head_x, 2u);
+        uint32_t size1 = write_test_mesh_record(body_bytes, 0x90u + size0, &body_model,
+            1u, 71u, 0, 1u, 2u, 1u, chain_key, chain_x, 1u);
+        CHECK(0x90u + size0 + size1 == sizeof(body_bytes));
+    }
+    {
+        uint32_t size0 = write_test_mesh_record(hair_bytes, 0x90u, &hair_model,
+            0u, 46u, -1, 0u, 0u, 0u, hair_head_key, hair_head_x, 1u);
+        uint32_t size1 = write_test_mesh_record(hair_bytes, 0x90u + size0, &hair_model,
+            1u, 71u, 0, 1u, 2u, 1u, chain_key, chain_x, 1u);
+        CHECK(0x90u + size0 + size1 == sizeof(hair_bytes));
+    }
+
+    sources[PORT_ZW_COMPOSE_BODY_ORIGIN].bytes = body_bytes;
+    sources[PORT_ZW_COMPOSE_BODY_ORIGIN].size = sizeof(body_bytes);
+    sources[PORT_ZW_COMPOSE_BODY_ORIGIN].model = &body_model;
+    sources[PORT_ZW_SLOT_HAIR].bytes = hair_bytes;
+    sources[PORT_ZW_SLOT_HAIR].size = sizeof(hair_bytes);
+    sources[PORT_ZW_SLOT_HAIR].model = &hair_model;
+
+    plan.record_count = 2u;
+    plan.entries[0].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    plan.entries[0].geometry_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    plan.entries[0].skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    plan.entries[0].parent_plan_index = -1;
+    plan.entries[0].source_record_index = 0u;
+    plan.entries[0].geometry_record_index = 0u;
+    plan.entries[0].source_node = 46u;
+    plan.entries[0].node = 46u;
+    plan.entries[0].depth = 0u;
+    plan.entries[0].flags = PORT_ZW_PLAN_HAS_MESH;
+
+    plan.entries[1].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    plan.entries[1].geometry_origin = PORT_ZW_SLOT_HAIR;
+    plan.entries[1].skeleton_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
+    plan.entries[1].parent_plan_index = -1;
+    plan.entries[1].source_record_index = 0u;
+    plan.entries[1].geometry_record_index = 0u;
+    plan.entries[1].source_node = 46u;
+    plan.entries[1].node = 46u;
+    plan.entries[1].depth = 0u;
+    plan.entries[1].flags = PORT_ZW_PLAN_HAS_MESH | PORT_ZW_PLAN_LAYER;
+
+    CHECK(PortZwCompose_BuildOverlayFilters(&plan, filters, 2u));
+    CHECK(filters[0].mode == 1u && filters[1].mode == 2u);
+    CHECK(PortZwCompose_BuildMeshStreamFiltered(sources, &plan, filters, 2u,
+                                                 &stream, &stream_size));
+    CHECK(stream != NULL && stream_size == 0x2a0u);
+    CHECK(PortZwModel_InspectMesh(stream, stream_size, &output_model));
+    CHECK(output_model.record_count == 2u && output_model.batch_count == 2u);
+    CHECK(output_model.records[0].size == 0x110u);
+    CHECK(output_model.records[1].size == 0x100u);
+    CHECK(output_model.batches[0].texture_key == 0x00040003u);
+    CHECK(output_model.batches[1].texture_key == 0x00020001u);
+    free(stream);
+    return 0;
+}
+
 static int test_filter_empty_overlay_record(void) {
     unsigned char bytes[0x200u] = {0};
     PortZwModelInfo model;
@@ -372,6 +525,7 @@ int main(void) {
     CHECK(test_rewrite_record_batches() == 0);
     CHECK(test_rewrite_record_multiple_dma_packets() == 0);
     CHECK(test_filter_empty_overlay_record() == 0);
+    CHECK(test_filtered_multi_origin_mesh_stream() == 0);
     CHECK(test_collect_face_points() == 0);
 
     CHECK(test_hair_texture_key_collection() == 0);
