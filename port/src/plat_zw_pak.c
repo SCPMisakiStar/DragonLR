@@ -374,7 +374,8 @@ static int chain_float_slots_valid(const unsigned char *bytes, size_t offset,
                                       const uint8_t *nodes, size_t count) {
     size_t i;
     for (i = 0; i < count; ++i) {
-        if (nodes[i] >= 0x47u && !isfinite(read_le_float(bytes + offset + i * 4u))) return 0;
+        if (nodes[i] != 0xffu && nodes[i] >= 0x47u &&
+            !isfinite(read_le_float(bytes + offset + i * 4u))) return 0;
     }
     return 1;
 }
@@ -392,13 +393,13 @@ int PortZwChain_Inspect(const void *data, size_t size, PortZwChainInfo *out) {
         uint8_t node = bytes[i];
         if (!chain_node_valid(node)) return 0;
         info.node_a[i] = node;
-        if (node >= 0x47u) info.active_a++;
+        if (node != 0xffu && node >= 0x47u) info.active_a++;
     }
     for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
         uint8_t node = bytes[0x2f0u + i];
         if (!chain_node_valid(node)) return 0;
         info.node_b[i] = node;
-        if (node >= 0x47u) info.active_b++;
+        if (node != 0xffu && node >= 0x47u) info.active_b++;
     }
 
     if (!chain_float_slots_valid(bytes, 0x010u, info.node_a, PORT_ZW_CHAIN_A_SLOTS) ||
@@ -487,10 +488,12 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
             !PortZwTexture_FindRamp(textures, batch->shading_ramp_key, &resolved)) return 0;
     }
     for (i = 0; i < PORT_ZW_CHAIN_A_SLOTS; ++i) {
-        if (chains->node_a[i] >= 0x47u && !model_has_node(model, chains->node_a[i])) return 0;
+        if (chains->node_a[i] != 0xffu && chains->node_a[i] >= 0x47u &&
+            !model_has_node(model, chains->node_a[i])) return 0;
     }
     for (i = 0; i < PORT_ZW_CHAIN_B_SLOTS; ++i) {
-        if (chains->node_b[i] >= 0x47u && !model_has_node(model, chains->node_b[i])) return 0;
+        if (chains->node_b[i] != 0xffu && chains->node_b[i] >= 0x47u &&
+            !model_has_node(model, chains->node_b[i])) return 0;
     }
     return 1;
 }
