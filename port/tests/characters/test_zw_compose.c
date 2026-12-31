@@ -44,6 +44,35 @@ static void set_record(PortZwModelInfo *model, uint32_t index, uint16_t node, in
 }
 
 
+
+static int test_hair_texture_key_collection(void) {
+    PortZwModelInfo model;
+    uint32_t keys[2] = {0xaaaaaaaau, 0xbbbbbbbbu};
+    size_t count = 99u;
+    memset(&model, 0, sizeof(model));
+    model.record_count = 4u;
+    model.batch_count = 4u;
+    set_record(&model, 0u, 46u, -1, 0u);
+    set_record(&model, 1u, 71u, 0, 1u);
+    set_record(&model, 2u, 48u, -1, 0u);
+    set_record(&model, 3u, 20u, -1, 0u);
+    model.batches[0].record_index = 1u;
+    model.batches[0].texture_key = 0x111u;
+    model.batches[1].record_index = 1u;
+    model.batches[1].texture_key = 0x222u;
+    model.batches[2].record_index = 2u;
+    model.batches[2].texture_key = 0x111u;
+    model.batches[3].record_index = 3u;
+    model.batches[3].texture_key = 0x333u;
+    CHECK(PortZwCompose_CollectHairTextureKeys(&model, keys, 2u, &count));
+    CHECK(count == 1u && keys[0] == 0x222u);
+    keys[0] = 0xaaaaaaaau;
+    count = 77u;
+    CHECK(!PortZwCompose_CollectHairTextureKeys(&model, keys, 0u, &count));
+    CHECK(count == 0u && keys[0] == 0xaaaaaaaau);
+    return 0;
+}
+
 static int test_overlay_batch_filter(void) {
     unsigned char bytes[0x240] = {0};
     PortZwModelInfo model;
@@ -105,6 +134,8 @@ static int test_overlay_batch_filter(void) {
 }
 
 int main(void) {
+    CHECK(test_hair_texture_key_collection() == 0);
+
     CHECK(test_overlay_batch_filter() == 0);
 
     static const struct {
