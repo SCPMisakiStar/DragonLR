@@ -307,6 +307,14 @@ int PortZwTexture_FindRamp(const PortZwTextureInfo *info, uint32_t block_key, ui
 int PortZwPak_InspectMeshPart(const void *bytes, size_t size, PortZwModelInfo *out);
 int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
                          void **out_bytes, size_t *out_size);
+/* Reconstruct the original Z Warriors donor split: body parts 0..16 and 22,
+   MOVES parts 17..51, VOICE parts 52+, with STYLE stats and body dimensions
+   merged into part 17. The resulting PAK is independently validated. */
+int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
+                                    const void *moves_pak, size_t moves_size,
+                                    const void *voice_pak, size_t voice_size,
+                                    const void *style_pak, size_t style_size,
+                                    void **out_pak, size_t *out_size);
 /* Preserves all base-model PAK parts except mesh (2) and texture (11), then
    validates the rebuilt mesh/texture/chain combination before publishing it. */
 /* As above, but substitutes the composed chain-parameter table as PAK part 22. */
