@@ -512,3 +512,11 @@ The recipe layer now resolves more than raw `key=value` text:
 The host workflow now passes all seven suites: native PAK parsing, mesh composition, character decoding, package loading, identity, runtime resource staging, and recipe persistence/resolution. The recipe suite covers core defaults, grouped slots, explicit empty slots, overlay donors, extra layers, case-insensitive catalogue matching, costume selection, and transactional failure. The result is available in the [Z Warriors host-test workflow](https://github.com/SCPMisakiStar/DragonLR/actions/runs/53065813413).
 
 This verifies the portable parsing and composition foundation only. Android UI, preview rendering, file save/import integration, complete package generation from Android resources, and playable custom-fighter enablement are still outstanding. No APK was produced by this host-test run.
+
+## 29. Extra-layer recipe slot normalization
+
+The recipe adapter now accepts extra-layer target names case-insensitively and trims surrounding spaces or tabs. For example, `extra1= Hair :Raditz, costume 1` resolves to the hair slot, and `extra4= ACCESSORIES , Vegeta` resolves to accessories. The original creator's accepted slot vocabulary remains unchanged: hair, head, face, chest, waist, upperarms, forearms, hands, hips, shins, feet, accessories, and tail.
+
+This normalization applies only to the target-slot token. Donor resolution still requires an exact catalogue identity (fighter-name comparison is ASCII case-insensitive) and an exact costume number. The original Dragon Rage creator also supports `mod/<folder>` references by consulting its Mod Manager registry; Fusion's recipe catalogue does not yet discover those folders. A future Android resource-provider must explicitly resolve that prefix and map its selected base/costume resources into catalogue bindings. Treating a `mod/` string as an ordinary roster name is not sufficient.
+
+The change and regression cases are committed. They have not been reported as passing a complete host test run; no APK was built.
