@@ -26,6 +26,9 @@ int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t
    original kind-4..7 and kind-1..3 fallback order around this exact lookup. */
 #define PORT_ZW_PROVIDER_MAX_MODS 256u
 #define PORT_ZW_PROVIDER_METADATA_CAPACITY 65536u
+#define PORT_ZW_PROVIDER_SCAN_BUDGET 3000u
+#define PORT_ZW_PROVIDER_SCAN_MAX_FIGHTERS 8u
+#define PORT_ZW_PROVIDER_SCAN_KIND_COUNT 11u
 
 typedef struct PortZwProviderRegistry {
     uint32_t count;
@@ -67,6 +70,44 @@ int PortZwProvider_ClassifyResource(const char *filename, int content_kind,
    character table data; fighter_out is the zero-based roster fighter ID. */
 int PortZwProvider_MapArchiveIndex(int archive_index, int content_kind,
                                    int *fighter_out, int *kind_out);
+
+
+typedef struct PortZwProviderScannedFighter {
+    int fighter_id;
+    char files[PORT_ZW_PROVIDER_SCAN_KIND_COUNT][PORT_ZW_PROVIDER_PATH_CAPACITY];
+    uint64_t sizes[PORT_ZW_PROVIDER_SCAN_KIND_COUNT];
+} PortZwProviderScannedFighter;
+
+typedef struct PortZwProviderScanResult {
+    uint32_t fighter_count;
+    uint32_t entries_seen;
+    PortZwProviderScannedFighter fighters[PORT_ZW_PROVIDER_SCAN_MAX_FIGHTERS];
+} PortZwProviderScanResult;
+
+/* list_entry enumerates one directory in stable order: 1 entry, 0 end, -1 error.
+   is_directory/is_symlink are explicit so the portable scanner never follows links.
+   inspect_content returns 0 for model PAK, 8 for animation PAK, 9 for effects,
+   10 for a validated portrait, and -1 for unrelated/invalid content.
+   resolve_fighter returns 1 with an ID, 0 when no fighter can be inferred, -1 on error.
+   archive_index is -1 for ordinary names; otherwise it is the number in "(n)".
+   The scanner is transactional: any callback/path/budget failure leaves out unchanged. */
+typedef struct PortZwProviderScanOps {
+    void *context;
+    int (*list_entry)(void *context, const char *relative_directory, uint32_t index,
+                      char *name, size_t name_capacity, int *is_directory,
+                      int *is_symlink, uint64_t *size_bytes);
+    int (*inspect_content)(void *context, const char *relative_path,
+                           const char *filename, uint64_t size_bytes);
+    int (*resolve_fighter)(void *context, const char *filename, int archive_index,
+                           int *fighter_id);
+    uint32_t model_file;
+    uint32_t face_file;
+    uint32_t data_file;
+    uint32_t fighter_count;
+} PortZwProviderScanOps;
+
+int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
+                           PortZwProviderScanResult *out);
 
 typedef struct PortZwProvider {
     void *context;
