@@ -174,6 +174,7 @@ static int test_rewrite_record_batches(void) {
     CHECK(read_le32(out + 8u) == 0u);
     CHECK((read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET) & 0xffffu) == 1u);
     CHECK(read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET + 8u) == PORT_ZW_MODEL_VIF_END);
+    /* VIF_END occupies the first embedded VIF word after the DMA tag. */
     /* The DMA header's two embedded words are retained before this terminator. */
     free(rewritten);
     rewritten = NULL;
