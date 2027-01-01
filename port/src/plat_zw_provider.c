@@ -509,7 +509,9 @@ static int provider_fs_list_folder(void *context, uint32_t wanted,
         char full[PORT_ZW_PROVIDER_PATH_CAPACITY];
         const char *name = entries[i]->d_name;
         size_t n;
-        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || name[0] == '.') continue;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || name[0] == '.' ||
+            strcasecmp(name, "characters") == 0 ||
+            strcasecmp(name, "warrior-recipes") == 0) continue;
         n = strlen(name);
         if (n == 0u || n >= PORT_ZW_PROVIDER_FOLDER_CAPACITY) continue;
         {
