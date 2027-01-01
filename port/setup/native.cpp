@@ -295,6 +295,20 @@ bool regular_file_exists(const std::string &path) {
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
 }
 
+bool safe_repair_relative_path(const std::string &path) {
+    if (path.empty() || path[0] == '/' || path.find('\\\\') != std::string::npos
+            || path.find(':') != std::string::npos) return false;
+    size_t start = 0;
+    while (start <= path.size()) {
+        size_t end = path.find('/', start);
+        std::string part = path.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (part.empty() || part == "." || part == "..") return false;
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return true;
+}
+
 // Compare an installed output with the exact byte range in the source ISO. Size alone
 // cannot distinguish a damaged file from a same-size file, or an intentional mod.
 bool file_matches_iso(const std::string &path, Iso &iso, Uint64 offset, Uint64 size) {
@@ -325,6 +339,9 @@ bool file_matches_iso(const std::string &path, Iso &iso, Uint64 offset, Uint64 s
 // Preserve every existing file before replacing it. Backups live outside the game's
 // active lookup folders and are never overwritten by a later repair.
 void backup_repair_file(const std::string &path, const std::string &data, const std::string &relative) {
+    if (!safe_repair_relative_path(relative)) {
+        throw Stop{"Refusing an unsafe path from the source ISO during repair: " + relative};
+    }
     struct stat sourceInfo;
     if (stat(path.c_str(), &sourceInfo) != 0) {
         if (errno == ENOENT) return;
@@ -845,6 +862,9 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     for (auto &f : iso.files) {
         if ((scanned++ % 8) == 0) say(std::string("[diag] Scanning ISO directory entry ") + std::to_string(scanned));
         std::string u = upper(f.path);
+        if (repair && !safe_repair_relative_path(u)) {
+            throw Stop{"Repair refused an unsafe path in the source ISO: " + u};
+        }
         if (u == "SLUS_216.78" || u.rfind("BIN/", 0) == 0 || u.rfind("DATA/", 0) == 0) {
             take.push_back(&f);
             if (f.size > UINT64_MAX - total) {
