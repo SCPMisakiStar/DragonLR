@@ -4,6 +4,21 @@
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
+static PortZwModelInfo gModels[2];
+
+static int resolve_model(const char *donor, const PortZwModelInfo **model, void *context) {
+    (void)context;
+    if (strcmp(donor, "Trunks:2") == 0) {
+        *model = &gModels[0];
+        return 1;
+    }
+    if (strcmp(donor, "Future Trunks") == 0) {
+        *model = &gModels[1];
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     static const PortZwModelInfo body_model = {0};
     static const PortZwModelInfo hair_model = {0};
@@ -45,6 +60,20 @@ int main(void) {
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks:2") == 0);
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 1), "Future Trunks") == 0);
         CHECK(PortZwRecipe_GetPartDonor(&recipe, 12u, 0) == NULL);
+        {
+            PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
+            CHECK(PortZwRecipe_ResolveDonors(&recipe, resolve_model, NULL, donors));
+            CHECK(donors[PORT_ZW_SLOT_HAIR].selected == 1);
+            CHECK(donors[PORT_ZW_SLOT_HAIR].model == &gModels[0]);
+            CHECK(donors[PORT_ZW_SLOT_HAIR].layer_selected == 1);
+            CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &gModels[1]);
+            CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
+            memset(donors, 0x5a, sizeof(donors));
+            CHECK(PortZwRecipe_Set(&recipe, "head", "missing donor"));
+            CHECK(!PortZwRecipe_ResolveDonors(&recipe, resolve_model, NULL, donors));
+            CHECK(((const unsigned char *)donors)[0] == 0x5a);
+            CHECK(PortZwRecipe_Remove(&recipe, "head"));
+        }
     }
     CHECK(PortZwRecipe_Set(&recipe, "body", "Vegeta, costume 1"));
     CHECK(PortZwRecipe_Set(&recipe, "new_option", "1,2,3"));
