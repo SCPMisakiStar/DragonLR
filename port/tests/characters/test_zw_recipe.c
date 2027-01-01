@@ -45,10 +45,10 @@ static int test_filesystem_scan(void) {
     if (!PortZwProvider_InitFilesystemScan(&filesystem, root, PORT_ZW_PROVIDER_MODEL_FILE,
             PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
             PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &ops)) goto done;
-    if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
+    if (!PortZwProvider_ScanMod(&ops, &result)) { fprintf(stderr, "filesystem scan callback failed\\n"); goto done; }
     if (result.fighter_count != 1u ||
         strcmp(result.fighters[0].files[10], "Goku_0_img.unk") != 0 ||
-        result.fighters[0].sizes[10] != sizeof(portrait)) goto done;
+        result.fighters[0].sizes[10] != sizeof(portrait)) { fprintf(stderr, "filesystem scan result: fighters=%u file='%s' size=%llu\\n", result.fighter_count, result.fighter_count ? result.fighters[0].files[10] : "", (unsigned long long)(result.fighter_count ? result.fighters[0].sizes[10] : 0u)); goto done; }
     ok = 1;
 done:
     unlink(link_path);
@@ -330,6 +330,11 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 }
 
 int main(void) {
+    {
+        int fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterFilename(NULL, "Goku_0_1p.pak", -1, &fighter_id) == 1);
+        CHECK(fighter_id == 0);
+    }
     CHECK(test_filesystem_scan());
     CHECK(test_filesystem_registry());
     CHECK(test_provider_pak_classification());
