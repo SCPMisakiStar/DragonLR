@@ -25,15 +25,14 @@ int PortZwRuntime_BuildRecipeModel(
 
 /* Convenience layers that resolve stock resources through the game's ADXF
    archive and mod resources below BT3_MODS, then release all source buffers
-   after composition. stock_partition_id is the real ADXF partition ID for
-   pzs3us1, supplied by the game rather than guessed here. */
+   after composition. stock files are read by the game File_LoadSync path; loose overrides are preferred. */
 int PortZwRuntime_BuildRecipeModelFromProvider(
     const PortZwRecipe *recipe, const PortZwProvider *provider,
     const char *currently_building_folder, PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size);
 int PortZwRuntime_BuildRecipeModelFromAndroid(
-    const PortZwRecipe *recipe, int stock_partition_id,
-    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    const PortZwRecipe *recipe, const char *currently_building_folder,
+    PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size);
 
 #endif
