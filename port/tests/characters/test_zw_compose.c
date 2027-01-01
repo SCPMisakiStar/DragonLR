@@ -744,6 +744,7 @@ int main(void) {
                 }
             }
             CHECK(layer_nodes == 7u && primary_nodes == 7u);
+            /* Plan indices are deliberately resolved from node and origin identity. */
             CHECK(layer_index[1] >= 0 && layer_index[2] >= 0 && primary_index[0] >= 0);
             CHECK(record_plan.entries[layer_index[1]].parent_plan_index == 0 &&
                   record_plan.entries[layer_index[1]].depth == 1u);
