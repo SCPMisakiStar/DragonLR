@@ -588,6 +588,14 @@ int PortZwProvider_InitFilesystemFolderOpsFromEnv(PortZwProviderFilesystem *file
         PortZwProvider_InitFilesystemFolderOps(filesystem, root, out_ops) : 0;
 }
 
+int PortZwProvider_InitSharedRegistry(PortZwProviderFilesystem *filesystem,
+                                      PortZwProviderRegistry *out_registry) {
+    PortZwProviderFolderOps ops;
+    if (filesystem == NULL || out_registry == NULL ||
+        !PortZwProvider_InitFilesystemFolderOpsFromEnv(filesystem, &ops)) return 0;
+    return PortZwProvider_BuildRegistry(&ops, out_registry);
+}
+
 static int provider_fs_join(const PortZwProviderFilesystem *fs,
                             const char *relative, char *out, size_t capacity) {
     int n;
