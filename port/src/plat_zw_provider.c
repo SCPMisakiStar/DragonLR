@@ -263,7 +263,7 @@ static int provider_scan_directory(ProviderScanState *state,
                                         name, sizeof(name), &is_directory,
                                         &is_symlink, &size_bytes);
         if (listed == 0) return 1;
-        if (listed != 1 || name[0] == '\0' ||
+        if (listed != 1 || memchr(name, '\0', sizeof(name)) == NULL || name[0] == '\0' ||
             strchr(name, '/') != NULL || strchr(name, '\\') != NULL ||
             strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
         if (++state->result.entries_seen > PORT_ZW_PROVIDER_SCAN_BUDGET) return 0;
@@ -284,7 +284,7 @@ static int provider_scan_directory(ProviderScanState *state,
                 !provider_scan_directory(state, path, depth + 1u)) return 0;
             continue;
         }
-        if (size_bytes == 0u || size_bytes > 0x7fffffffULL) continue;
+        if (size_bytes < 16u || size_bytes > 268435456ULL) continue;
         {
             int archive_index = provider_scan_archive_index(name);
             int content_kind = state->ops->inspect_content(
