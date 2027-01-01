@@ -286,6 +286,50 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
     return 1;
 }
 
+
+static int recipe_ascii_equal_prefix(const char *value, const char *prefix) {
+    while (*prefix != '\\0') {
+        unsigned char a = (unsigned char)*value++;
+        unsigned char b = (unsigned char)*prefix++;
+        if (a >= 'A' && a <= 'Z') a = (unsigned char)(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z') b = (unsigned char)(b - 'A' + 'a');
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+int PortZwRecipe_ParseDonorIdentity(const char *value, PortZwRecipeDonorIdentity *out) {
+    PortZwRecipeDonorIdentity parsed;
+    char name[PORT_ZW_RECIPE_VALUE_CAPACITY];
+    uint32_t costume;
+    size_t i, n;
+    if (value == NULL || out == NULL ||
+        !recipe_parse_fighter(value, name, sizeof(name), &costume)) return 0;
+    memset(&parsed, 0, sizeof(parsed));
+    parsed.costume = costume;
+    if (recipe_ascii_equal_prefix(name, "mod/")) {
+        const char *folder = name + 4;
+        n = strlen(folder);
+        if (n == 0u || n >= sizeof(parsed.name) ||
+            (n == 1u && folder[0] == '.') ||
+            (n == 2u && folder[0] == '.' && folder[1] == '.')) return 0;
+        for (i = 0u; i < n; ++i) {
+            unsigned char ch = (unsigned char)folder[i];
+            if (ch == '/' || ch == '\\\\' || ch == ':' || ch < 0x20u || ch == 0x7fu)
+                return 0;
+        }
+        memcpy(parsed.name, folder, n + 1u);
+        parsed.kind = PORT_ZW_RECIPE_DONOR_MOD_FOLDER;
+    } else {
+        n = strlen(name);
+        if (n == 0u || n >= sizeof(parsed.name)) return 0;
+        memcpy(parsed.name, name, n + 1u);
+        parsed.kind = PORT_ZW_RECIPE_DONOR_ROSTER;
+    }
+    *out = parsed;
+    return 1;
+}
+
 static int recipe_name_equal(const char *a, const char *b) {
     while (*a != '\0' && *b != '\0') {
         unsigned char ca = (unsigned char)*a++;
