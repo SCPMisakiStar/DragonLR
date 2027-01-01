@@ -251,7 +251,7 @@ static void Port_LoadGameData(void) {
         const char *tlot = getenv("BT3_TLOT_ISO_COMPAT");
         if (tlot != NULL && strcmp(tlot, "1") == 0) {
             fprintf(stderr,
-                    "TLOT: accepting modified game program data; hash=%016llX expected=%016llX; structural checks passed\\n",
+                    "TLOT: accepting modified game program data; hash=%016llX expected=%016llX; structural checks passed\n",
                     (unsigned long long)hash, (unsigned long long)want);
         } else {
             data_fail("the game's programs in your game data are not the unmodified USA release (SLUS-21678)", NULL);
