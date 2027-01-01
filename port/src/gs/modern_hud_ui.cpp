@@ -176,7 +176,7 @@ void ModernHud_FontWarm(void) {
             sHudFontCache[sHudFontChoice] = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
             if (sHudFontCache[sHudFontChoice] != NULL) {
                 const char *name = MenuText_FontName(sHudFontChoice);
-                fprintf(stderr, "bt3: Modern HUD font loaded: %s (%s)\\n", name != NULL ? name : "font", path);
+                fprintf(stderr, "bt3: Modern HUD font loaded: %s (%s)\n", name != NULL ? name : "font", path);
             }
         }
     }
@@ -187,7 +187,7 @@ void ModernHud_FontWarm(void) {
             char path[1400];
             if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
-            if (sModernHudFont != NULL) fprintf(stderr, "bt3: Modern HUD fallback font: Anton loaded from %s\\n", path);
+            if (sModernHudFont != NULL) fprintf(stderr, "bt3: Modern HUD fallback font: Anton loaded from %s\n", path);
             break;
         }
     }
@@ -199,7 +199,7 @@ void ModernHud_FontWarm(void) {
             char path[1400];
             if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
             sVictoryFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
-            if (sVictoryFont != NULL) fprintf(stderr, "bt3: Victory lettering font loaded: %s\\n", path);
+            if (sVictoryFont != NULL) fprintf(stderr, "bt3: Victory lettering font loaded: %s\n", path);
             break;
         }
     }
@@ -898,7 +898,7 @@ static void pause_menu_diag(const char *stage, int reason, int visible, int coun
                       stage[0] == 's' ? &sLastSubmitReason : &sLastDrawReason;
     if (*lastReason == reason) return;
     *lastReason = reason;
-    fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\\n", stage, reason, visible, count);
+    fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\n", stage, reason, visible, count);
 }
 /* The draw thread suppresses the native menu only after the overlay backend has submitted this menu. */
 static std::atomic<bool> sPauseMenuDrawn{false};
