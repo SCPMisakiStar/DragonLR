@@ -2,7 +2,6 @@
 #include "sys/common.h"
 #include "sys/file.h"
 #include "sys/heap.h"
-#include "sys/snd.h"
 #include <stdio.h>
 
 /* libc */
@@ -42,19 +41,22 @@ void Common_Reload(void) {
     while (!File_UpdateRequests()) {
     }
     File_CancelRequests();
-    if (bank != NULL && bankSize >= (s32)sizeof(SndBankFile)) {
-        const SndBankFile *header = (const SndBankFile *)bank;
-        if (header->bodyOfs >= sizeof(SndBankFile) &&
-            header->bodyOfs <= header->hdOfs &&
-            header->hdOfs <= header->seqOfs &&
-            header->seqOfs <= header->endOfs &&
-            header->endOfs <= (u32)bankSize) {
+    if (bank != NULL && bankSize >= 5 * (s32)sizeof(u32)) {
+        const u32 *header = (const u32 *)bank;
+        const u32 bodyOfs = header[1];
+        const u32 hdOfs = header[2];
+        const u32 seqOfs = header[3];
+        const u32 endOfs = header[4];
+        if (bodyOfs >= 5 * sizeof(u32) &&
+            bodyOfs <= hdOfs &&
+            hdOfs <= seqOfs &&
+            seqOfs <= endOfs &&
+            endOfs <= (u32)bankSize) {
             Snd_LoadBank(1, bank, 1);
         } else {
             fprintf(stderr,
                     "[snddiag] common bank file=%d bytes=%d invalid offsets body=%u hd=%u seq=%u end=%u\n",
-                    COMMON_FILE_SND_BANK, bankSize, header->bodyOfs, header->hdOfs,
-                    header->seqOfs, header->endOfs);
+                    COMMON_FILE_SND_BANK, bankSize, bodyOfs, hdOfs, seqOfs, endOfs);
         }
     } else {
         fprintf(stderr, "[snddiag] common bank file=%d invalid buffer bytes=%d\n",
