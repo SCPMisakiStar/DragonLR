@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #include "plat_zw_runtime.h"
 
@@ -12,6 +13,46 @@ int Port_FilePath(int partition_id, int file_id, const char *filename,
 }
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+
+static int gFileGetSizeCalls;
+static int gFileLoadSyncCalls;
+static int gHeapFreeCalls;
+
+int Port_FilePath(int partition_id, int file_id, const char *filename,
+                  char *out, int out_capacity) {
+    (void)partition_id; (void)file_id; (void)filename; (void)out; (void)out_capacity;
+    return 0;
+}
+int File_GetSize(int file_id) {
+    (void)file_id;
+    ++gFileGetSizeCalls;
+    return 2048;
+}
+void *File_LoadSync(int file_id, void *buffer, int unused) {
+    (void)file_id; (void)buffer; (void)unused;
+    ++gFileLoadSyncCalls;
+    return calloc(1u, 2048u);
+}
+void Heap_Free(void *buffer) {
+    ++gHeapFreeCalls;
+    free(buffer);
+}
+
+typedef struct ProviderFixture { int unused; } ProviderFixture;
+static int fixture_resolve_roster(void *context, const char *name, int *fighter_id) {
+    (void)context;
+    if (name == NULL || fighter_id == NULL || strcmp(name, "Goku") != 0) return 0;
+    *fighter_id = 0;
+    return 1;
+}
+static int fixture_stock_file(void *context, int fighter_id, uint32_t kind,
+                              char *path, size_t capacity) {
+    int n;
+    (void)context;
+    if (fighter_id != 0 || kind != 1u || path == NULL) return 0;
+    n = snprintf(path, capacity, "@afs:1502");
+    return n > 0 && (size_t)n < capacity ? 1 : 0;
+}
 
 typedef struct LoaderFixture {
     int status;
@@ -56,6 +97,21 @@ int main(void) {
     CHECK(memcmp(&remap, &remap_before, sizeof(remap)) == 0);
     CHECK(!PortZwRuntime_BuildRecipeModel(&recipe, NULL, NULL,
                                            &remap, &output, &output_size));
+    {
+        PortZwProvider provider;
+        memset(&provider, 0, sizeof(provider));
+        provider.resolve_roster = fixture_resolve_roster;
+        provider.stock_file = fixture_stock_file;
+        gFileGetSizeCalls = 0;
+        gFileLoadSyncCalls = 0;
+        gHeapFreeCalls = 0;
+        CHECK(!PortZwRuntime_BuildRecipeModelFromProvider(&recipe, &provider,
+              NULL, &remap, &output, &output_size));
+        CHECK(gFileGetSizeCalls == 1 && gFileLoadSyncCalls == 1 &&
+              gHeapFreeCalls == 1);
+        CHECK(output == (void *)(uintptr_t)0x1234u && output_size == 0x5678u);
+        CHECK(memcmp(&remap, &remap_before, sizeof(remap)) == 0);
+    }
     puts("Z Warriors runtime composition transaction tests passed.");
     return 0;
 }
