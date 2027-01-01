@@ -40,6 +40,9 @@ static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
 static int gModFileStatus;
 static int gLastStockFighter;
 static uint32_t gLastStockKind;
+static uint32_t gModFileKind;
+static uint32_t gModCalls[4];
+static uint32_t gModCallCount;
 
 static int provider_roster(void *context, const char *name, int *fighter_id) {
     (void)context;
@@ -61,8 +64,9 @@ static int provider_inspect_mod(void *context, const char *folder,
 static int provider_mod_file(void *context, const char *folder, uint32_t kind,
                              char *path, size_t capacity) {
     (void)context;
-    (void)kind;
     if (strcmp(folder, "Test Fighter") != 0) return -1;
+    if (gModCallCount < 4u) gModCalls[gModCallCount++] = kind;
+    if (kind != gModFileKind) return 0;
     if (gModFileStatus == 1) {
         if (capacity < 18u) return -1;
         strcpy(path, "mods/custom.pak");
@@ -295,17 +299,33 @@ int main(void) {
 
         CHECK(PortZwRecipe_ParseDonorIdentity("mod/Test Fighter, costume 2", &donor));
         gModFileStatus = 1;
+        gModFileKind = 5u;
+        gModCallCount = 0u;
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, "Another Fighter", 5u,
                                              path, sizeof(path)));
         CHECK(strcmp(path, "mods/custom.pak") == 0);
 
         gModFileStatus = 0;
+        gModFileKind = 6u;
+        gModCallCount = 0u;
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                              path, sizeof(path)));
         CHECK(strcmp(path, "stock/12/5.bin") == 0);
         CHECK(gLastStockFighter == 12 && gLastStockKind == 5u);
 
+        /* Damaged kind 6 tries 6, then undamaged kind 2, then base kind 0. */
+        gModFileStatus = 1;
+        gModFileKind = 0u;
+        gModCallCount = 0u;
+        CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
+                                             path, sizeof(path)));
+        CHECK(strcmp(path, "mods/custom.pak") == 0);
+        CHECK(gModCallCount == 3u && gModCalls[0] == 6u &&
+              gModCalls[1] == 2u && gModCalls[2] == 0u);
+
         gModFileStatus = -1;
+        gModFileKind = 6u;
+        gModCallCount = 0u;
         strcpy(path, "unchanged");
         CHECK(!PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                               path, sizeof(path)));
