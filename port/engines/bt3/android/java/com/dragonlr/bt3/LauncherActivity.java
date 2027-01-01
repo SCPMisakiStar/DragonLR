@@ -5452,9 +5452,9 @@ public class LauncherActivity extends Activity {
                                 });
                             }
                         });
-                LauncherActivity activity = activityRef.get();
-                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                    activity.runOnUiThread(() -> {
+                LauncherActivity copyActivity = activityRef.get();
+                if (copyActivity != null && !copyActivity.isFinishing() && !copyActivity.isDestroyed()) {
+                    copyActivity.runOnUiThread(() -> {
                         LauncherActivity current = activityRef.get();
                         if (current != null && !current.isFinishing() && !current.isDestroyed()) {
                             current.updateIsoProgressPhase("VERIFICANDO Y REPARANDO ARCHIVOS", 0, true);
@@ -5465,9 +5465,9 @@ public class LauncherActivity extends Activity {
                 DiagnosticsManager.record("Inicio de reparación ISO estricta para la instalación: " + folder);
                 result = IsoExtractionService.repair(installDirectory, copiedIso,
                         installerLog.getAbsolutePath(), percent -> {
-                            LauncherActivity activity = activityRef.get();
-                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                                activity.runOnUiThread(() -> {
+                            LauncherActivity progressActivity = activityRef.get();
+                            if (progressActivity != null && !progressActivity.isFinishing() && !progressActivity.isDestroyed()) {
+                                progressActivity.runOnUiThread(() -> {
                                     LauncherActivity current = activityRef.get();
                                     if (current != null && !current.isFinishing() && !current.isDestroyed()) {
                                         current.updateIsoProgressPhase("REPARANDO ARCHIVOS", percent, false);
