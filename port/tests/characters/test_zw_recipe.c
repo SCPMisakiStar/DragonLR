@@ -26,7 +26,7 @@ static int test_filesystem_scan(void) {
     FILE *fp;
     int ok = 0;
     if (mkdtemp(root) == NULL) return 0;
-    snprintf(image_path, sizeof(image_path), "%s/Goku_0_img.unk", root);
+    snprintf(image_path, sizeof(image_path), "%s/Goku_0_1p.pak", root);
     snprintf(link_path, sizeof(link_path), "%s/linked_img.unk", root);
     snprintf(outside_path, sizeof(outside_path), "%s/outside", root);
     fp = fopen(image_path, "wb");
