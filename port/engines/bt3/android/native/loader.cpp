@@ -713,7 +713,13 @@ int main(int, char **) {
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
     const bool tlotDiagnostics = activity_extra_boolean("dragonlr.tlot.enabled");
-    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: ON; entering Android_LoadGame\n");
+    if (setenv("BT3_TLOT_ISO_COMPAT", tlotDiagnostics ? "1" : "0", 1) != 0) {
+        return fail("No se pudo transferir el estado de TLOT al cargador del juego.");
+    }
+    if (tlotDiagnostics) {
+        fprintf(stderr, "TLOT startup diagnostics: ON; compatibility flag passed to game loader\\n");
+        fprintf(stderr, "TLOT startup diagnostics: entering Android_LoadGame\\n");
+    }
     std::string why;
     fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\n");
     void *game = Android_LoadGame(why, tlotDiagnostics);
