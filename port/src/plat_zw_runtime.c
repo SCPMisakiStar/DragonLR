@@ -1,5 +1,8 @@
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "plat_pak_inspector.h"
 #include "plat_zw_runtime.h"
@@ -214,4 +217,113 @@ done:
     free(plan);
     free(resolver.models);
     return ok;
+}
+
+
+typedef struct PortZwRuntimeProviderLoadContext {
+    const PortZwProvider *provider;
+    char currently_building_folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
+    uint32_t count;
+    PortZwRecipeDonorIdentity identities[PORT_ZW_RUNTIME_MAX_MODELS];
+    void *buffers[PORT_ZW_RUNTIME_MAX_MODELS];
+    size_t sizes[PORT_ZW_RUNTIME_MAX_MODELS];
+} PortZwRuntimeProviderLoadContext;
+
+static int runtime_provider_load_model(void *context,
+                                       const PortZwRecipeDonorIdentity *identity,
+                                       const void **pak_bytes, size_t *pak_size) {
+    PortZwRuntimeProviderLoadContext *loader =
+        (PortZwRuntimeProviderLoadContext *)context;
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    struct stat st;
+    FILE *fp;
+    void *buffer;
+    size_t got;
+    uint32_t i;
+    if (loader == NULL || loader->provider == NULL || identity == NULL ||
+        pak_bytes == NULL || pak_size == NULL) return 0;
+    for (i = 0u; i < loader->count; ++i) {
+        if (runtime_identity_equal(&loader->identities[i], identity)) {
+            *pak_bytes = loader->buffers[i];
+            *pak_size = loader->sizes[i];
+            return 1;
+        }
+    }
+    if (loader->count >= PORT_ZW_RUNTIME_MAX_MODELS ||
+        !PortZwProvider_ResolveResource(loader->provider, identity,
+            loader->currently_building_folder[0] != '\0' ?
+                loader->currently_building_folder : NULL,
+            0u, path, sizeof(path)) ||
+        lstat(path, &st) != 0 || S_ISLNK(st.st_mode) ||
+        !S_ISREG(st.st_mode) || st.st_size < 16 ||
+        (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) return 0;
+    fp = fopen(path, "rb");
+    if (fp == NULL) return 0;
+    if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) ||
+        st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+        fclose(fp);
+        return 0;
+    }
+    buffer = malloc((size_t)st.st_size);
+    if (buffer == NULL) {
+        fclose(fp);
+        return 0;
+    }
+    got = fread(buffer, 1u, (size_t)st.st_size, fp);
+    {
+        int failed = ferror(fp);
+        if (fclose(fp) != 0) failed = 1;
+        if (failed || got != (size_t)st.st_size) {
+            free(buffer);
+            return 0;
+        }
+    }
+    loader->identities[loader->count] = *identity;
+    loader->buffers[loader->count] = buffer;
+    loader->sizes[loader->count] = got;
+    *pak_bytes = buffer;
+    *pak_size = got;
+    ++loader->count;
+    return 1;
+}
+
+static void runtime_provider_release(PortZwRuntimeProviderLoadContext *loader) {
+    uint32_t i;
+    if (loader == NULL) return;
+    for (i = 0u; i < loader->count; ++i) free(loader->buffers[i]);
+    memset(loader, 0, sizeof(*loader));
+}
+
+int PortZwRuntime_BuildRecipeModelFromProvider(
+    const PortZwRecipe *recipe, const PortZwProvider *provider,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size) {
+    PortZwRuntimeProviderLoadContext loader;
+    size_t n;
+    int result;
+    if (provider == NULL || out_pak_bytes == NULL || out_pak_size == NULL)
+        return 0;
+    memset(&loader, 0, sizeof(loader));
+    loader.provider = provider;
+    if (currently_building_folder != NULL && currently_building_folder[0] != '\0') {
+        n = strlen(currently_building_folder);
+        if (n >= sizeof(loader.currently_building_folder)) return 0;
+        memcpy(loader.currently_building_folder, currently_building_folder, n + 1u);
+    }
+    result = PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
+        &loader, texture_remap, out_pak_bytes, out_pak_size);
+    runtime_provider_release(&loader);
+    return result;
+}
+
+int PortZwRuntime_BuildRecipeModelFromAndroid(
+    const PortZwRecipe *recipe, int stock_partition_id,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size) {
+    PortZwProviderFilesystemModContext provider_context;
+    PortZwProvider provider;
+    if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context,
+            stock_partition_id, &provider)) return 0;
+    return PortZwRuntime_BuildRecipeModelFromProvider(recipe, &provider,
+        currently_building_folder, texture_remap, out_pak_bytes, out_pak_size);
 }
