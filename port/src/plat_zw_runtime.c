@@ -862,20 +862,26 @@ static int runtime_package_is_generated(const char *directory,
     char expected_id[128];
     char contents[4096];
     FILE *fp;
+    struct stat st;
     size_t got;
-    int n;
+    int n, failed;
     n = snprintf(path, sizeof(path), "%s/character.json", directory);
     if (n < 0 || (size_t)n >= sizeof(path)) return 0;
     n = snprintf(expected_id, sizeof(expected_id), "\"id\":\"%s\"", package_id);
     if (n < 0 || (size_t)n >= sizeof(expected_id)) return 0;
+    if (lstat(path, &st) != 0 || S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode))
+        return 0;
     fp = fopen(path, "rb");
     if (fp == NULL) return 0;
     got = fread(contents, 1u, sizeof(contents) - 1u, fp);
-    if (ferror(fp) || fclose(fp) != 0) return 0;
+    failed = ferror(fp);
+    if (fclose(fp) != 0) failed = 1;
+    if (failed) return 0;
     contents[got] = '\0';
     return strstr(contents, "\"creator\":\"z_warriors\"") != NULL &&
            strstr(contents, expected_id) != NULL;
 }
+
 
 int PortZwRuntime_InstallRecipePackageFromAndroid(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
@@ -888,11 +894,13 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     char target_dir[PORT_ZW_PROVIDER_PATH_CAPACITY];
     char temp_template[PORT_ZW_PROVIDER_PATH_CAPACITY];
     char temp_dir[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char backup_template[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char backup_dir[PORT_ZW_PROVIDER_PATH_CAPACITY];
     char manifest[4096];
     const char *configured_root;
     struct stat st;
     uint32_t i, runtime_id = 0u;
-    int n, installed = 0;
+    int n, installed = 0, target_exists = 0, backup_active = 0;
     if (recipe == NULL || !runtime_valid_package_id(package_id) ||
         display_name == NULL || display_name[0] == '\0' ||
         strlen(display_name) >= 256u || out_runtime_id == NULL) return 0;
@@ -921,16 +929,23 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     }
     if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) goto done;
     n = snprintf(target_dir, sizeof(target_dir), "%s/%s", characters_root, package_id);
-    if (n < 0 || (size_t)n >= sizeof(target_dir) || lstat(target_dir, &st) == 0)
+    if (n < 0 || (size_t)n >= sizeof(target_dir)) goto done;
+    if (lstat(target_dir, &st) == 0) {
+        if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode) ||
+            !runtime_package_is_generated(target_dir, package_id)) goto done;
+        target_exists = 1;
+    } else if (errno != ENOENT) {
         goto done;
+    }
     PortCharacters_Refresh();
     for (i = 0u; i < PortCharacters_Count(); ++i) {
         const PortCharacterInfo *info = PortCharacters_Get(i);
-        if (info != NULL && strcmp(info->package_id, package_id) == 0) goto done;
+        if (info != NULL && strcmp(info->package_id, package_id) == 0 &&
+            !target_exists) goto done;
     }
     n = snprintf(temp_template, sizeof(temp_template), "%s/.zwtmpXXXXXX", characters_root);
-    if (n < 0 || (size_t)n >= sizeof(temp_template)) goto done;
-    if (mkdtemp(temp_template) == NULL) goto done;
+    if (n < 0 || (size_t)n >= sizeof(temp_template) ||
+        mkdtemp(temp_template) == NULL) goto done;
     memcpy(temp_dir, temp_template, strlen(temp_template) + 1u);
     if (!runtime_write_file(temp_dir, "portrait.cdbt",
             resources.portrait_cdbt, resources.portrait_size) ||
@@ -954,7 +969,25 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
                                   manifest, sizeof(manifest)) ||
         !runtime_write_file(temp_dir, "character.json", manifest, strlen(manifest)))
         goto cleanup_temp;
-    if (rename(temp_dir, target_dir) != 0) goto cleanup_temp;
+    if (target_exists) {
+        n = snprintf(backup_template, sizeof(backup_template),
+                     "%s/.zwoldXXXXXX", characters_root);
+        if (n < 0 || (size_t)n >= sizeof(backup_template) ||
+            mkdtemp(backup_template) == NULL) goto cleanup_temp;
+        memcpy(backup_dir, backup_template, strlen(backup_template) + 1u);
+        if (rmdir(backup_dir) != 0 || rename(target_dir, backup_dir) != 0) {
+            rmdir(backup_dir);
+            goto cleanup_temp;
+        }
+        backup_active = 1;
+    }
+    if (rename(temp_dir, target_dir) != 0) {
+        if (backup_active) {
+            (void)rename(backup_dir, target_dir);
+            backup_active = 0;
+        }
+        goto cleanup_temp;
+    }
     installed = 1;
     PortCharacters_Refresh();
     for (i = 0u; i < PortCharacters_Count(); ++i) {
@@ -966,9 +999,17 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     }
     if (runtime_id == 0u) {
         runtime_remove_package_directory(target_dir);
+        if (backup_active) {
+            (void)rename(backup_dir, target_dir);
+            backup_active = 0;
+        }
         PortCharacters_Refresh();
         installed = 0;
         goto done;
+    }
+    if (backup_active) {
+        runtime_remove_package_directory(backup_dir);
+        backup_active = 0;
     }
     *out_runtime_id = runtime_id;
     installed = 1;
