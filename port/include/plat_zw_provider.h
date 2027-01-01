@@ -1,6 +1,10 @@
 #ifndef PORT_PLAT_ZW_PROVIDER_H
 #define PORT_PLAT_ZW_PROVIDER_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stddef.h>
 #include <stdint.h>
 #include "plat_zw_recipe.h"
@@ -222,5 +226,9 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
                                    const char *currently_building_folder,
                                    uint32_t kind, char *out_path,
                                    size_t out_path_capacity);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
