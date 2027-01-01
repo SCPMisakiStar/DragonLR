@@ -509,10 +509,10 @@ static s32 Snd_ValidateBankFile(u32 mask, const SndBankFile *file) {
         file->seqOfs > file->endOfs || file->endOfs > 0x7FFFFFFFu) {
         if (file != NULL) {
             fprintf(stderr,
-                    "[snddiag] rejected bank mask=0x%X offsets body=%u hd=%u seq=%u end=%u\\n",
+                    "[snddiag] rejected bank mask=0x%X offsets body=%u hd=%u seq=%u end=%u\n",
                     mask, file->bodyOfs, file->hdOfs, file->seqOfs, file->endOfs);
         } else {
-            fprintf(stderr, "[snddiag] rejected null bank mask=0x%X\\n", mask);
+            fprintf(stderr, "[snddiag] rejected null bank mask=0x%X\n", mask);
         }
         return 0;
     }
