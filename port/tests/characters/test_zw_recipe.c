@@ -58,6 +58,48 @@ done:
     return ok;
 }
 
+static int test_filesystem_registry(void) {
+    char root[] = "/tmp/zw-registry-XXXXXX";
+    char folder_a[512], folder_b[512], link_path[512], metadata_path[512];
+    PortZwProviderFilesystem filesystem;
+    PortZwProviderFolderOps folder_ops;
+    PortZwProviderRegistry registry;
+    PortZwProviderScanOps scan_ops;
+    const PortZwProviderModInfo *mod;
+    FILE *fp;
+    int ok = 0;
+    if (mkdtemp(root) == NULL) return 0;
+    snprintf(folder_a, sizeof(folder_a), "%s/A_Fighter", root);
+    snprintf(folder_b, sizeof(folder_b), "%s/B_Fighter", root);
+    snprintf(link_path, sizeof(link_path), "%s/Linked_Fighter", root);
+    snprintf(metadata_path, sizeof(metadata_path), "%s/mod.txt", folder_a);
+    if (mkdir(folder_a, 0700) != 0 || mkdir(folder_b, 0700) != 0) goto done;
+    fp = fopen(metadata_path, "wb");
+    if (fp == NULL) goto done;
+    if (fputs("mode=new\\ntemplate=7\\n", fp) < 0 || fclose(fp) != 0) {
+        unlink(metadata_path);
+        goto done;
+    }
+    if (symlink(folder_a, link_path) != 0) goto done;
+    if (!PortZwProvider_InitFilesystemFolderOps(&filesystem, root, &folder_ops) ||
+        !PortZwProvider_BuildRegistry(&folder_ops, &registry)) goto done;
+    if (registry.count != 2u) goto done;
+    mod = PortZwProvider_FindMod(&registry, "A_Fighter");
+    if (mod == NULL || mod->is_new != 1 || mod->template_fighter != 7) goto done;
+    mod = PortZwProvider_FindMod(&registry, "B_Fighter");
+    if (mod == NULL || mod->is_new != 0 || mod->target != -1) goto done;
+    if (!PortZwProvider_InitFilesystemModScan(&filesystem, root, "A_Fighter", &scan_ops) ||
+        scan_ops.resolve_fighter == NULL) goto done;
+    ok = 1;
+done:
+    unlink(metadata_path);
+    rmdir(folder_a);
+    rmdir(folder_b);
+    unlink(link_path);
+    rmdir(root);
+    return ok;
+}
+
 static PortZwModelInfo gModels[2];
 
 static int resolve_model(const char *donor, const PortZwModelInfo **model, void *context) {
@@ -231,6 +273,7 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 
 int main(void) {
     CHECK(test_filesystem_scan());
+    CHECK(test_filesystem_registry());
     {
         int fighter_id = -99;
         CHECK(PortZwProvider_ResolveRosterFilename(NULL, "goku_0_1p.pak", -1,
@@ -259,7 +302,7 @@ int main(void) {
               "this-z-warriors-root-must-not-exist", PORT_ZW_PROVIDER_MODEL_FILE,
               PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
               PORT_ZW_PROVIDER_ROSTER_COUNT, filesystem_test_resolver, NULL, &scan_ops));
-        CHECK(!PortZwProvider_InitFilesystemScan(&filesystem, ".",
+        CHECK(PortZwProvider_InitFilesystemScan(&filesystem, ".",
               PORT_ZW_PROVIDER_MODEL_FILE, PORT_ZW_PROVIDER_FACE_FILE,
               PORT_ZW_PROVIDER_DATA_FILE, PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &scan_ops));
     }
