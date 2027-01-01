@@ -3,6 +3,7 @@
 #include "port_thread.h"
 #include "port_addr.h"
 #include "plat_characters.h"
+#include "plat_zw_provider.h"
 #include "plat_device.h"
 #include "gs/gs_texpack.h"
 #include <pthread.h>
@@ -25,6 +26,10 @@ extern int main(int argc, char **argv);
 
 PORT_HOST static int sArgc = 0, sResult = 0;
 PORT_HOST static char **sArgv = NULL;
+/* Keep the bounded Z Warriors mod registry alive for the native creator runtime.
+   Missing/invalid user folders never prevent the vanilla game from starting. */
+static PortZwProviderFilesystem sZwProviderFilesystem;
+static PortZwProviderRegistry sZwProviderRegistry;
 
 /* fn() with the stack pointer at top (gs/state.c: the copy back of a saved state). */
 __asm__(".text\n.globl Port_CallOnStack\n.hidden Port_CallOnStack\n.p2align 2\nPort_CallOnStack:\n"
@@ -53,6 +58,12 @@ static void *game_thread(void *arg) {
        package metadata once on the game thread, outside battle loading and before main()
        can start gameplay work. Resource reads remain explicit and caller-owned. */
     PortCharacters_Init();
+    if (PortZwProvider_InitSharedRegistry(&sZwProviderFilesystem, &sZwProviderRegistry)) {
+        fprintf(stderr, "z-warriors: %u shared mod folders registered from BT3_MODS\\n",
+                (unsigned)sZwProviderRegistry.count);
+    } else {
+        fprintf(stderr, "z-warriors: shared mod registry unavailable; vanilla startup continues\\n");
+    }
 
     sResult = main(sArgc, sArgv);
     return NULL;
