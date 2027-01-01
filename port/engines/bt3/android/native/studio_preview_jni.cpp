@@ -588,6 +588,23 @@ static bool read_afs_or_chd(const std::string &gameDataDir, const std::string &a
     return read_chd_afs_entry(gameDataDir, "DATA/" + afsUpperName, index0, out);
 }
 
+extern "C" int StudioPreview_ExtractAfsEntry(const char *gameDataDir,
+                                               const char *afsName, int index0,
+                                               uint8_t **outBytes, uint32_t *outSize) {
+    if (gameDataDir == nullptr || afsName == nullptr || outBytes == nullptr ||
+        outSize == nullptr || index0 < 0) return 0;
+    std::vector<uint8_t> data;
+    if (!read_afs_or_chd(gameDataDir, afsName, index0, data) ||
+        data.empty() || data.size() > 0x900000u ||
+        data.size() > 0xffffffffu) return 0;
+    uint8_t *copy = (uint8_t *)malloc(data.size());
+    if (copy == nullptr) return 0;
+    memcpy(copy, data.data(), data.size());
+    *outBytes = copy;
+    *outSize = (uint32_t)data.size();
+    return 1;
+}
+
 struct BtbrPtCache {
     std::string dir;
     std::vector<uint32_t> toc[5];
