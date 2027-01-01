@@ -249,9 +249,21 @@ public:
         offset = values[slot];
         size = values[slot + 1];
         const Uint64 tableEnd = (Uint64)count * 8 + 8;
-        if ((Uint64)offset + size > archive.size ||
-            (volLayout && size != 0 && offset < tableEnd)) {
-            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        if ((Uint64)offset + size > archive.size) {
+            const std::string detail = "[diag] VOL/AFS table entry out of archive bounds: " + archive.path +
+                " index=" + std::to_string(index) + " offset=" + std::to_string(offset) +
+                " size=" + std::to_string(size) + " archiveBytes=" + std::to_string(archive.size) +
+                " tableEnd=" + std::to_string(tableEnd);
+            say(detail);
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged: an entry exceeds the archive bounds."};
+        }
+        if (volLayout && size != 0 && offset < tableEnd) {
+            const std::string detail = "[diag] VOL/AFS table entry overlaps header/table: " + archive.path +
+                " index=" + std::to_string(index) + " offset=" + std::to_string(offset) +
+                " size=" + std::to_string(size) + " archiveBytes=" + std::to_string(archive.size) +
+                " tableEnd=" + std::to_string(tableEnd);
+            say(detail);
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged: an entry overlaps its table."};
         }
     }
 };
