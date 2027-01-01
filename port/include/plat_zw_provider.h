@@ -94,6 +94,16 @@ typedef struct PortZwProviderScanResult {
    resolve_fighter returns 1 with an ID, 0 when no fighter can be inferred, -1 on error.
    archive_index is -1 for ordinary names; otherwise it is the number in "(n)".
    The scanner is transactional: any callback/path/budget failure leaves out unchanged. */
+/* POSIX/Android filesystem adapter. The caller owns this context for as long as
+   the scan ops are used. root is normally the BT3_MODS directory. */
+typedef struct PortZwProviderFilesystem {
+    char root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    uint32_t model_file;
+    uint32_t face_file;
+    uint32_t data_file;
+    uint32_t fighter_count;
+} PortZwProviderFilesystem;
+
 typedef struct PortZwProviderScanOps {
     void *context;
     int (*list_entry)(void *context, const char *relative_directory, uint32_t index,
@@ -111,6 +121,14 @@ typedef struct PortZwProviderScanOps {
 
 int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
                            PortZwProviderScanResult *out);
+/* Initialize callbacks that enumerate a real filesystem tree in stable lexical
+   order, reject symlinks, inspect model/animation/effects PAKs, and validate
+   PNG/JPEG portraits. Returns 0 for an invalid root/layout. */
+int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
+                                      const char *root, uint32_t model_file,
+                                      uint32_t face_file, uint32_t data_file,
+                                      uint32_t fighter_count,
+                                      PortZwProviderScanOps *out_ops);
 
 typedef struct PortZwProvider {
     void *context;
