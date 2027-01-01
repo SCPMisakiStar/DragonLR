@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.util.AtomicFile;
 import android.view.Gravity;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
