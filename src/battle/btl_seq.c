@@ -1374,8 +1374,8 @@ s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
             pausePressed = ctx->poll();
         }
         if (pausePressed != sPausePollLast) {
-            fprintf(stderr, "bt3: pause input poll=%d mode=%d modern=%d pollFn=%p flags=%08x\\n",
-                    pausePressed, Battle_GetMode(), Port_GameplayModern(), (void *)ctx->poll,
+            fprintf(stderr, "bt3: pause input poll=%d mode=%d modern=%d pollFn=%d flags=%08x\\n",
+                    pausePressed, Battle_GetMode(), Port_GameplayModern(), ctx->poll != NULL,
                     (unsigned)Battle_GetWork()->flags);
             sPausePollLast = pausePressed;
         }
