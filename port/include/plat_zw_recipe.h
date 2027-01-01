@@ -40,6 +40,17 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key);
 /* Validate the minimum native Z Warriors recipe contract: non-empty body= and moves=. */
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key);
 
+typedef struct PortZwRecipeCore {
+    const char *body;
+    const char *moves;
+    const char *effects; /* defaults to moves */
+    const char *voice;   /* defaults to moves */
+    const char *stance;  /* defaults to body */
+    const char *style;   /* optional roster identity */
+} PortZwRecipeCore;
+int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
+                             const char **missing_key);
+
 /* Resolve one of the twelve creator slots from hair= .. accessories= or +hair= .. +accessories=. */
 const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer);
 
