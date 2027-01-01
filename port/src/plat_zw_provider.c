@@ -114,6 +114,34 @@ const PortZwProviderModInfo *PortZwProvider_FindMod(
 }
 
 
+int PortZwProvider_MapArchiveIndex(int archive_index, int content_kind,
+                                   int *fighter_out, int *kind_out) {
+    const int model_base = 0x590;
+    const int face_base = 0x2f9;
+    const int data_base = 8;
+    const int roster_count = 161;
+    int file_id = archive_index + 1;
+    int fighter, slot, kind;
+    if (fighter_out == NULL || kind_out == NULL || archive_index < 0) return 0;
+    if (file_id >= model_base && file_id < model_base + roster_count * 10) {
+        fighter = (file_id - model_base) / 10;
+        slot = (file_id - model_base) % 10;
+        if (content_kind != (slot < 8 ? 0 : slot)) return 0;
+        kind = slot;
+    } else if (file_id >= face_base && file_id < face_base + roster_count) {
+        fighter = file_id - face_base;
+        kind = 10;
+    } else if (file_id >= data_base && file_id < data_base + roster_count * 2) {
+        fighter = (file_id - data_base) / 2;
+        kind = -1;
+    } else {
+        return 0;
+    }
+    *fighter_out = fighter;
+    *kind_out = kind;
+    return 1;
+}
+
 static int provider_ends_with(const char *text, const char *suffix) {
     size_t a = strlen(text), b = strlen(suffix);
     return a >= b && strcmp(text + a - b, suffix) == 0;
