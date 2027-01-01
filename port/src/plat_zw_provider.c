@@ -20,6 +20,14 @@ typedef char ProviderRosterCountMustMatch[
     (sizeof(sProviderRosterPrefix) / sizeof(sProviderRosterPrefix[0]) ==
      PORT_ZW_PROVIDER_ROSTER_COUNT) ? 1 : -1];
 
+static const char *const sProviderRosterName[] = {
+#include "plat_zw_roster_names.inc"
+};
+
+typedef char ProviderRosterNameCountMustMatch[
+    (sizeof(sProviderRosterName) / sizeof(sProviderRosterName[0]) ==
+     PORT_ZW_PROVIDER_ROSTER_COUNT) ? 1 : -1];
+
 int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
                                          int archive_index, int *fighter_id) {
     char lower[256];
@@ -69,6 +77,42 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
     return 1;
 }
 
+
+int PortZwProvider_ResolveRosterName(void *context, const char *fighter_name,
+                                     int *fighter_id) {
+    char name[192];
+    const unsigned char *p;
+    size_t n, i;
+    int numeric = 1;
+    unsigned long value = 0u;
+    (void)context;
+    if (fighter_name == NULL || fighter_id == NULL) return 0;
+    while (*fighter_name == ' ' || *fighter_name == '\\t') ++fighter_name;
+    n = strlen(fighter_name);
+    while (n > 0u && (fighter_name[n - 1u] == ' ' ||
+           fighter_name[n - 1u] == '\\t' || fighter_name[n - 1u] == '\\r' ||
+           fighter_name[n - 1u] == '\\n')) --n;
+    if (n == 0u || n >= sizeof(name)) return 0;
+    memcpy(name, fighter_name, n);
+    name[n] = '\0';
+    for (p = (const unsigned char *)name; *p != '\0'; ++p) {
+        if (*p < '0' || *p > '9') { numeric = 0; break; }
+        value = value * 10u + (unsigned long)(*p - '0');
+        if (value >= PORT_ZW_PROVIDER_ROSTER_COUNT) return 0;
+    }
+    if (numeric) {
+        *fighter_id = (int)value;
+        return 1;
+    }
+    for (i = 0u; i < PORT_ZW_PROVIDER_ROSTER_COUNT; ++i) {
+        if (strcasecmp(name, sProviderRosterName[i]) == 0 ||
+            strcasecmp(name, sProviderRosterPrefix[i]) == 0) {
+            *fighter_id = (int)i;
+            return 1;
+        }
+    }
+    return 0;
+}
 
 static int provider_parse_integer(const char *value, int *out) {
     char *end;
