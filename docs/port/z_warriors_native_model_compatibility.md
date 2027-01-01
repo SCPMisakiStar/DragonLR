@@ -566,3 +566,17 @@ Fusion now has a separate `plat_zw_provider` interface for resolving one resourc
 The resolver applies the original `target_of()` contract: new fighters use `tmpl` when present, otherwise `chara`; replacement mods use `target` when present, otherwise `chara`. It applies an explicit costume to model kinds 0..7, leaves animation/effects and portrait/gauge kinds unchanged, and owns the original mod override fallback order: kinds 4..7 try the requested damaged kind, its undamaged counterpart, then base kind 0; kinds 1..3 try the requested kind, then kind 0. Only after all applicable mod candidates are absent does it fall back to the selected template fighter. An unreadable or invalid override is a hard failure, not a missing-file fallback. Self-reference is rejected, and output paths are only published after a successful resolution.
 
 This is the first executable provider core, not yet the Android filesystem adapter: callbacks still need to be backed by the real Mod Manager folder registry, its `mod.txt` metadata parser, and safe Android file access. In particular, the provider does not yet scan folders or parse `mod.txt` itself. Host tests now include roster mapping, explicit costume selection, mod override precedence, template fallback, malformed-override failure, and self-reference rejection; the full host runner has not yet been executed in this environment.
+
+
+## 31. Dragon Rage mod metadata compatibility parser
+
+The original Mod Manager's `mod.txt` uses one `key=value` pair per line. The compatibility fields that determine a donor's stock fallback are:
+- `mode=new` versus `mode=replace`;
+- `target=<roster id>` for replacement mods;
+- `template=<roster id>` for new fighters.
+
+The original `target_of()` rule is conditional: a new fighter uses `template` when present and otherwise the fighter inferred from its scanned files (`chara`); a replacement uses `target` when present and otherwise `chara`. Other metadata such as voice, items, portraits, transformations, and author information is not needed to locate model resources and must not be mistaken for donor identity.
+
+Fusion now has `PortZwProvider_ParseModMetadata()`, a bounded parser for this resource-resolution subset. It preserves the exact folder name, defaults target/template/chara to -1, accepts comments and surrounding horizontal whitespace, and rejects invalid mode values, malformed numeric fields, overlong lines, embedded NUL bytes, oversized metadata, and unsafe folder names. The caller still supplies `chara` after scanning/classifying the folder's actual resources; metadata alone cannot infer it.
+
+This parser is not yet an Android folder scanner. The platform adapter must enumerate immediate child directories under `<BT3_DATA>/mods`, read each folder's `mod.txt`, scan resource files under the original bounded depth/budget rules, validate PAK contents and sizes, and provide exact-kind paths to `PortZwProvider`. Until that adapter exists, the new parser and provider remain a host-side compatibility core and no in-game creator availability is claimed.
