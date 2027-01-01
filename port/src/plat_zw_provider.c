@@ -570,13 +570,20 @@ int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
                                            const char *mods_root,
                                            PortZwProviderFolderOps *out_ops) {
     struct stat st;
+    char normalized[PORT_ZW_PROVIDER_PATH_CAPACITY];
     size_t n;
     if (filesystem == NULL || mods_root == NULL || mods_root[0] == '\0' ||
-        out_ops == NULL || lstat(mods_root, &st) != 0 ||
-        S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode)) return 0;
+        out_ops == NULL) return 0;
     n = strlen(mods_root);
-    if (n >= sizeof(filesystem->root)) return 0;
-    memcpy(filesystem->root, mods_root, n + 1u);
+    while (n > 1u && mods_root[n - 1u] == '/') --n;
+    if (n >= sizeof(normalized)) return 0;
+    memcpy(normalized, mods_root, n);
+    normalized[n] = '\0';
+    /* lstat the slash-trimmed path: a trailing slash would make POSIX follow a
+       symlink to a directory and defeat the root-link check. */
+    if (lstat(normalized, &st) != 0 || S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode))
+        return 0;
+    memcpy(filesystem->root, normalized, n + 1u);
     memset(out_ops, 0, sizeof(*out_ops));
     out_ops->context = filesystem;
     out_ops->list_folder = provider_fs_list_folder;
