@@ -16,14 +16,6 @@ static int filesystem_test_resolver(void *context, const char *filename,
     return 1;
 }
 
-static int filesystem_test_resolver(void *context, const char *filename,
-                                      int archive_index, int *fighter_id) {
-    (void)context; (void)filename; (void)archive_index;
-    if (fighter_id == NULL) return -1;
-    *fighter_id = 0;
-    return 1;
-}
-
 static int test_filesystem_scan(void) {
     char root[] = "/tmp/zw-provider-XXXXXX";
     char image_path[512], link_path[512], outside_path[512];
@@ -45,7 +37,7 @@ static int test_filesystem_scan(void) {
     }
     fp = fopen(outside_path, "wb");
     if (fp == NULL) goto done;
-    if (fwrite(png, 1u, sizeof(png), fp) != sizeof(png) || fclose(fp) != 0) {
+    if (fwrite(portrait, 1u, sizeof(portrait), fp) != sizeof(portrait) || fclose(fp) != 0) {
         unlink(outside_path);
         goto done;
     }
@@ -115,6 +107,7 @@ typedef struct ProviderScanEntry {
     int symlink;
     uint64_t size;
 } ProviderScanEntry;
+static int gScanInvalidEntryFlag = 0;
 static int provider_scan_list(void *context, const char *directory, uint32_t index,
                               char *name, size_t capacity, int *is_directory,
                               int *is_symlink, uint64_t *size_bytes) {
@@ -131,7 +124,7 @@ static int provider_scan_list(void *context, const char *directory, uint32_t ind
     if (strcmp(directory, "sub") == 0) {
         if (index >= sizeof(sub)/sizeof(sub[0])) return 0;
         entry = &sub[index];
-    } else if (directory[0] == '\\0') {
+    } else if (directory[0] == '\0') {
         if (index >= sizeof(root)/sizeof(root[0])) return 0;
         entry = &root[index];
     } else return -1;
@@ -151,7 +144,6 @@ static int provider_scan_inspect(void *context, const char *path,
     return 0;
 }
 static int gScanResolveStatus = 1;
-static int gScanInvalidEntryFlag = 0;
 static int provider_scan_fighter_id(void *context, const char *filename,
                                     int archive_index, int *fighter_id) {
     (void)context; (void)archive_index;
