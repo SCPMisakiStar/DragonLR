@@ -60,4 +60,9 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/include -I$ROOT/port/
     "$ROOT/port/tests/characters/test_zw_runtime.c" \
     -lm -o "$OUT/test_zw_runtime"
 "$OUT/test_zw_runtime"
-echo "Z Warriors parser, composer, decoder, loader, optional resources, filesystem provider, AFS loading, package install/update, and preview-ID guards passed."
+CXX="${CXX:-c++}"
+"$CXX" -std=c++17 -I"$ROOT/port/include" -c \
+    "$ROOT/port/tests/characters/test_zw_cpp_link.cpp" -o "$OUT/test_zw_cpp_link.o"
+nm -u "$OUT/test_zw_cpp_link.o" | grep -q 'PortZwRuntime_InstallRecipePackageFromAndroidEx'
+nm -u "$OUT/test_zw_cpp_link.o" | grep -q 'PortZwProvider_ResolveResource'
+echo "Z Warriors parser, composer, decoder, loader, optional resources, filesystem provider, AFS loading, package install/update, preview IDs, and JNI C ABI passed."
