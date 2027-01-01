@@ -397,6 +397,9 @@ void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
     free(resources->stance_animation_pak);
     free(resources->voice_model_pak);
     free(resources->style_model_pak);
+    free(resources->portrait_cdbt);
+    free(resources->side_data[0]);
+    free(resources->side_data[1]);
     memset(resources, 0, sizeof(*resources));
 }
 
@@ -432,6 +435,16 @@ int PortZwRuntime_BuildRecipeModelFromAndroid(
             &provider)) return 0;
     return PortZwRuntime_BuildRecipeModelFromProvider(recipe, &provider,
         currently_building_folder, texture_remap, out_pak_bytes, out_pak_size);
+}
+
+static int runtime_validate_portrait(const void *bytes, size_t size) {
+    const unsigned char *data = (const unsigned char *)bytes;
+    uint32_t width, payload;
+    if (data == NULL || size < 8u || size > 0x16800u) return 0;
+    width = runtime_read_le32(data);
+    payload = runtime_read_le32(data + 4u);
+    return width >= 0x100u && width <= 0x20800u && payload != 0u &&
+           (uint64_t)payload + 8u <= size;
 }
 
 static int runtime_validate_animation(const void *bytes, size_t size) {
@@ -636,6 +649,21 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             if (built.style_model_pak == NULL) goto done;
             memcpy(built.style_model_pak, bytes, size);
             built.style_model_size = size;
+
+            if (!runtime_provider_load_kind(&loader, &body_identity, 10u,
+                    &bytes, &size) || !runtime_validate_portrait(bytes, size)) goto done;
+            built.portrait_cdbt = malloc(size);
+            if (built.portrait_cdbt == NULL) goto done;
+            memcpy(built.portrait_cdbt, bytes, size);
+            built.portrait_size = size;
+            for (i = 0u; i < 2u; ++i) {
+                if (!runtime_provider_load_kind(&loader, &body_identity, 11u + i,
+                        &bytes, &size) || size == 0u || size > 0x1000u) goto done;
+                built.side_data[i] = malloc(size);
+                if (built.side_data[i] == NULL) goto done;
+                memcpy(built.side_data[i], bytes, size);
+                built.side_data_sizes[i] = size;
+            }
 
             /* Category overrides. Unspecified categories inherit the moves bank.
                The native builder always keeps melee/rush motions from the moves donor. */
