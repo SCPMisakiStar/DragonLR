@@ -486,6 +486,21 @@ int main(void) {
     CHECK(PortZwRecipe_Set(&reparsed, "body", "Goku, costume 2"));
     CHECK(PortZwRecipe_Set(&reparsed, "hair", "vegeta"));
     CHECK(PortZwRecipe_Set(&reparsed, "+hair", "Raditz, costume 1"));
+    CHECK(PortZwRecipe_Get(&reparsed, "+head") == NULL);
+    {
+        PortZwRecipe minimal;
+        PortZwComposeDonor minimal_donors[PORT_ZW_SLOT_COUNT];
+        const PortZwModelInfo *minimal_body = NULL;
+        uint32_t minimal_costume = 0u;
+        CHECK(PortZwRecipe_Parse("", 0u, &minimal));
+        CHECK(PortZwRecipe_Set(&minimal, "body", "Goku, costume 2"));
+        CHECK(PortZwRecipe_Set(&minimal, "hair", "vegeta"));
+        CHECK(PortZwRecipe_Set(&minimal, "+hair", "Raditz, costume 1"));
+        CHECK(PortZwRecipe_BuildDonors(&minimal, catalogue,
+              sizeof(catalogue) / sizeof(catalogue[0]),
+              &minimal_body, &minimal_costume, minimal_donors));
+        CHECK(minimal_body == &body_model && minimal_costume == 2u);
+    }
     CHECK(PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                    sizeof(catalogue) / sizeof(catalogue[0]),
                                    &resolved_body, &resolved_costume, donors));
