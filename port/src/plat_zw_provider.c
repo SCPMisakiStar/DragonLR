@@ -280,7 +280,9 @@ static int provider_scan_directory(ProviderScanState *state,
                                         name, sizeof(name), &is_directory,
                                         &is_symlink, &size_bytes);
         if (listed == 0) return 1;
-        if (listed != 1 || memchr(name, '\0', sizeof(name)) == NULL || name[0] == '\0' ||
+        if (listed != 1 || (is_directory != 0 && is_directory != 1) ||
+            (is_symlink != 0 && is_symlink != 1) ||
+            memchr(name, '\0', sizeof(name)) == NULL || name[0] == '\0' ||
             strchr(name, '/') != NULL || strchr(name, '\\') != NULL ||
             strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
         if (++state->result.entries_seen > PORT_ZW_PROVIDER_SCAN_BUDGET) return 0;
