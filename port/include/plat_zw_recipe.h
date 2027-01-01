@@ -71,8 +71,9 @@ int PortZwRecipe_Remove(PortZwRecipe *recipe, const char *key);
 /* Serialize in stable order. out_size excludes the trailing NUL. */
 int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, size_t *out_size);
 
-/* Resolve body, twelve primary part donors, and twelve optional overlay donors
-   from warrior.txt keys against an already-inspected resource catalogue.
+/* Resolve body, primary and overlay donors from warrior.txt against an inspected catalogue.
+   Supports individual slot keys, grouped torso/arms/legs keys (including + overlays),
+   and the none sentinel for deliberately empty slots. Individual keys override groups.
    Output is transactional; unresolved or ambiguous names are rejected. */
 int PortZwRecipe_BuildDonors(
     const PortZwRecipe *recipe,
