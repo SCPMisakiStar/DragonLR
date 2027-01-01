@@ -297,7 +297,10 @@ static int recipe_resolve_part_value(
     *out_empty = 0;
     if (value == NULL || value[0] == '\0') return 1;
     while (*value == ' ' || *value == '\t') ++value;
-    if (strncmp(value, "none", 4u) == 0 &&
+    if ((value[0] == 'n' || value[0] == 'N') &&
+        (value[1] == 'o' || value[1] == 'O') &&
+        (value[2] == 'n' || value[2] == 'N') &&
+        (value[3] == 'e' || value[3] == 'E') &&
         (value[4] == '\0' || value[4] == ' ' || value[4] == '\t')) {
         *out_empty = 1;
         return 1;
