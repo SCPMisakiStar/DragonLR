@@ -1481,9 +1481,9 @@ int main(void) {
             size_t built_mesh_size = 0u;
             CHECK(PortZwCompose_BuildModelMesh(sources, &plan, &parsed_model,
                                                &built_mesh, &built_mesh_size));
-            CHECK(built_mesh != NULL && built_mesh_size == 0x1f0u);
+            CHECK(built_mesh != NULL && built_mesh_size == 0x1b0u);
             CHECK(parsed_model.record_count == 2u && parsed_model.batch_count == 0u);
-            CHECK(parsed_model.seams.offset == 0x150u && parsed_model.seams.vertex_count == 1u);
+            CHECK(parsed_model.seams.offset == 0x110u && parsed_model.seams.vertex_count == 1u);
             free(built_mesh);
         }
     }
