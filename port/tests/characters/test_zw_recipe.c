@@ -62,7 +62,7 @@ static PortZwModelInfo gModels[2];
 
 static int resolve_model(const char *donor, const PortZwModelInfo **model, void *context) {
     (void)context;
-    if (strcmp(donor, "Trunks:2") == 0) {
+    if ((strcmp(donor, "Trunks:2") == 0 || strcmp(donor, "Trunks, costume 2") == 0)) {
         *model = &gModels[0];
         return 1;
     }
@@ -339,9 +339,9 @@ int main(void) {
     }
 
     CHECK(PortZwRecipe_Set(&recipe, "body", "Goku"));
-        CHECK(PortZwRecipe_Set(&recipe, "hair", "Trunks:2"));
+        CHECK(PortZwRecipe_Set(&recipe, "hair", "Trunks, costume 2"));
         CHECK(PortZwRecipe_Set(&recipe, "+hair", "Future Trunks"));
-        CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks:2") == 0);
+        CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks, costume 2") == 0);
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 1), "Future Trunks") == 0);
         CHECK(PortZwRecipe_GetPartDonor(&recipe, 12u, 0) == NULL);
         CHECK(PortZwRecipe_Set(&recipe, "head", "mod/My Custom Fighter, costume 2"));
