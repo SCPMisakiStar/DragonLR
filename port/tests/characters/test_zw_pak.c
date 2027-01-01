@@ -1343,7 +1343,6 @@ int main(void) {
     CHECK(model_info.vertex_count == 1u);
     CHECK(model_info.batches[0].record_index == 0u);
     CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
-    fprintf(stderr, "mesh texture key=%08x\n", model_info.batches[0].texture_key);
     CHECK(model_info.batches[0].texture_key != 0u);
     CHECK(model_info.batches[0].texture_key == 0x00011234u);
     CHECK(model_info.batches[0].shading_ramp_key == 0x55u);
