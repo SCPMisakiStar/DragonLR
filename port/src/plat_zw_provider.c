@@ -327,6 +327,8 @@ static int provider_scan_directory(ProviderScanState *state,
             } else {
                 if (!PortZwProvider_ClassifyResource(name, content_kind, 0u, &kind))
                     continue;
+                /* A portrait extension is only a hint; require the image validator to confirm it. */
+                if (kind == 10 && content_kind != 10) continue;
                 resolved = state->ops->resolve_fighter(
                     state->ops->context, name, archive_index, &fighter_id);
                 if (resolved < 0) return 0;
