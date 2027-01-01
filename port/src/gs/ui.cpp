@@ -609,6 +609,10 @@ extern "C" int Port_AndroidUiOpen(void) {
 extern "C" int gPortMenuTouch;
 extern "C" int gPortMiscButton;
 static std::atomic<int> sMiscRequest(0); // the launcher's MISC button was tapped (set on its thread, taken by the draw)
+static std::atomic<bool> sPauseOptionsRequest(false); // the battle pause menu asked to open the port settings window
+extern "C" void Port_UiOpenOptionsFromPause(void) {
+    sPauseOptionsRequest.store(true, std::memory_order_release);
+}
 // click 0: is the MISC button wanted on screen (Options screen / the fight's pause menu); click 1: it was tapped.
 extern "C" int Port_AndroidMiscButton(int click) {
     if (click != 0) {
@@ -2412,6 +2416,12 @@ static bool frame_build(void) {
     // in that state makes Back appear to do nothing even if JNI delivered it correctly.
     if (sReady && sAndroidBackToggle.exchange(false, std::memory_order_acq_rel)) {
         Ui_StartSelectToggle();
+    }
+    if (sReady && sPauseOptionsRequest.exchange(false, std::memory_order_acq_rel) && !sOpen && !sQuit) {
+        sView = VIEW_PAGE;
+        sItem = 2;
+        sMisc = false;
+        set_open(true);
     }
     if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
         sMisc = true;
