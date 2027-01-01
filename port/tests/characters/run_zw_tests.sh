@@ -60,4 +60,4 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/include -I$ROOT/port/
     "$ROOT/port/tests/characters/test_zw_runtime.c" \
     -lm -o "$OUT/test_zw_runtime"
 "$OUT/test_zw_runtime"
-echo "Z Warriors parser, composer, decoder, loader, optional resources, filesystem provider, AFS loading, and package installation guards passed."
+echo "Z Warriors parser, composer, decoder, loader, optional resources, filesystem provider, AFS loading, and atomic package install/update guards passed."
