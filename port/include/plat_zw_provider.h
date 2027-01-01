@@ -155,6 +155,17 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       void *fighter_context,
                                       PortZwProviderScanOps *out_ops);
 
+typedef struct PortZwProviderStockArchive {
+    int partition_id; /* actual ADXF partition ID, supplied by the game */
+    uint32_t model_file;
+    uint32_t fighter_count;
+} PortZwProviderStockArchive;
+
+/* stock_file callback backed by the game's loose-file resolver. */
+int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
+                                        uint32_t kind, char *path,
+                                        size_t path_capacity);
+
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
