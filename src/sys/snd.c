@@ -72,6 +72,7 @@
 #include "sys/file.h"
 #include "sys/heap.h"
 #include "sys/save.h"
+#include <stdio.h>
 
 extern void *memset(void *dst, s32 value, u32 size);
 extern void FlushCache(s32 mode);
@@ -501,11 +502,32 @@ void Snd_Update(void) {
     }
 }
 
+/* Reject malformed bank section offsets before any signed size subtraction or allocation. */
+static s32 Snd_ValidateBankFile(u32 mask, const SndBankFile *file) {
+    if (file == NULL || file->bodyOfs < sizeof(SndBankFile) ||
+        file->bodyOfs > file->hdOfs || file->hdOfs > file->seqOfs ||
+        file->seqOfs > file->endOfs || file->endOfs > 0x7FFFFFFFu) {
+        if (file != NULL) {
+            fprintf(stderr,
+                    "[snddiag] rejected bank mask=0x%X offsets body=%u hd=%u seq=%u end=%u\\n",
+                    mask, file->bodyOfs, file->hdOfs, file->seqOfs, file->endOfs);
+        } else {
+            fprintf(stderr, "[snddiag] rejected null bank mask=0x%X\\n", mask);
+        }
+        return 0;
+    }
+    return 1;
+}
+
 /* Loads a bank file into the slot named by mask (nothing happens when the slot is in use). sync = upload the samples before returning. */
 void Snd_LoadBank(u32 mask, SndBankFile *file, s32 sync) {
-    s32 idx = Snd_BankIndex(mask);
+    s32 idx;
     SndBank *bank;
 
+    if (!Snd_ValidateBankFile(mask, file)) {
+        return;
+    }
+    idx = Snd_BankIndex(mask);
     if (!Snd_IsBankLoaded(mask)) {
         bank = &gSndMgr->bank[idx];
         if (bank->pending) {
@@ -536,6 +558,12 @@ void Snd_ReloadBank(u32 mask, SndBankFile *file, s32 sync) {
         default:
             fixed = 0;
             break;
+    }
+    if (!fixed || !Snd_IsBankLoaded(mask)) {
+        return;
+    }
+    if (!Snd_ValidateBankFile(mask, file)) {
+        return;
     }
     idx = Snd_BankIndex(mask);
     if (fixed && Snd_IsBankLoaded(mask)) {
