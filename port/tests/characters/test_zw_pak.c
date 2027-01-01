@@ -1345,6 +1345,7 @@ int main(void) {
     CHECK(model_info.batches[0].vertex_offset == model_info.batches[0].offset + 88u);
     CHECK(model_info.batches[0].texture_key != 0u);
     CHECK(model_info.batches[0].texture_key == 0x00011234u);
+    /* TEX0 uses a 64-bit GS key split across adjacent VIF words. */
     CHECK(model_info.batches[0].shading_ramp_key == 0x55u);
     CHECK(PortZwTexture_FindPicture(&texture_info, model_info.batches[0].texture_key, &resolved_entry));
     CHECK(resolved_entry == 0u);
