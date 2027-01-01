@@ -113,6 +113,76 @@ const PortZwProviderModInfo *PortZwProvider_FindMod(
     return NULL;
 }
 
+
+static int provider_ends_with(const char *text, const char *suffix) {
+    size_t a = strlen(text), b = strlen(suffix);
+    return a >= b && strcmp(text + a - b, suffix) == 0;
+}
+
+int PortZwProvider_ClassifyResource(const char *filename, int content_kind,
+                                    uint32_t occupied_mask, int *kind_out) {
+    static const char *const damaged[4][2] = {
+        {"1p_dam", "1p_dmg"}, {"2p_dam", "2p_dmg"},
+        {"3p_dam", "3p_dmg"}, {"4p_dam", "4p_dmg"}
+    };
+    static const char *const costumes[4] = {"1p", "2p", "3p", "4p"};
+    char lower[256];
+    size_t i, n;
+    int kind = -1, unk;
+    if (filename == NULL || kind_out == NULL) return 0;
+    n = strlen(filename);
+    if (n == 0u || n >= sizeof(lower)) return 0;
+    for (i = 0u; i < n; ++i) {
+        unsigned char c = (unsigned char)filename[i];
+        lower[i] = (char)(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
+    }
+    lower[n] = '\0';
+    unk = provider_ends_with(lower, ".unk");
+    if (provider_ends_with(lower, ".cdbt") ||
+        (unk && strstr(lower, "_img") != NULL)) {
+        kind = 10;
+    } else if (!provider_ends_with(lower, ".pak") && !unk) {
+        return 0;
+    } else {
+        int k;
+        for (k = 0; k < 4; ++k) {
+            if (strstr(lower, damaged[k][0]) != NULL ||
+                strstr(lower, damaged[k][1]) != NULL) {
+                kind = 4 + k;
+                break;
+            }
+        }
+        if (kind < 0 && strstr(lower, "voice") == NULL) {
+            if (strstr(lower, "anm") != NULL) kind = 8;
+            else if (strstr(lower, "eff") != NULL) kind = 9;
+            else {
+                for (k = 0; k < 4; ++k) {
+                    if (strstr(lower, costumes[k]) != NULL) {
+                        kind = k;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (content_kind == 0) {
+        if (kind < 0 || kind > 7) {
+            for (kind = 0; kind < 4; ++kind) {
+                if ((occupied_mask & (1u << (unsigned)kind)) == 0u) break;
+            }
+            if (kind == 4) return 0;
+        }
+    } else if (content_kind > 0) {
+        kind = content_kind;
+    } else if (kind >= 0 && kind <= 9 &&
+               !provider_ends_with(lower, ".pak") && !unk) {
+        kind = -1;
+    }
+    if (kind < 0 || kind > 12) return 0;
+    *kind_out = kind;
+    return 1;
+}
+
 static int provider_valid_folder(const char *folder) {
     const unsigned char *p = (const unsigned char *)folder;
     if (folder == NULL || folder[0] == '\0' ||
