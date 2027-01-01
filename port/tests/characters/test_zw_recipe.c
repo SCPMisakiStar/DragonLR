@@ -76,7 +76,7 @@ static int test_filesystem_registry(void) {
     if (mkdir(folder_a, 0700) != 0 || mkdir(folder_b, 0700) != 0) goto done;
     fp = fopen(metadata_path, "wb");
     if (fp == NULL) goto done;
-    if (fputs("mode=new\\ntemplate=7\\n", fp) < 0 || fclose(fp) != 0) {
+    if (fputs("mode=new\ntemplate=7\n", fp) < 0 || fclose(fp) != 0) {
         unlink(metadata_path);
         goto done;
     }
