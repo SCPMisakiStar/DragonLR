@@ -507,6 +507,8 @@ int main(void) {
                            source_anim_entry.size, &composed_anim_info, 7u, &nested_common_entry));
     CHECK(PortPak_InspectMemory(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
                                 nested_common_entry.size, &composed_anim_info));
+    CHECK(PortPak_InspectMemory(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
+                                nested_common_entry.size, &composed_anim_info));
     CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
                            nested_common_entry.size, &composed_anim_info, 1u, &nested_camera_entry));
     CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
