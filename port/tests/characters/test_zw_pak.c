@@ -929,7 +929,7 @@ int main(void) {
     /* First node has one DMA packet containing a single VIF vertex batch. */
     put_le32(mesh + 0x90u, 0x100u);
     put_le32(mesh + 0x98u, 1u);
-    mesh[0x90u + 0x0au] = 0x47u;
+    mesh[0x90u + 0x0au] = 0u; /* required root node */
     put_le32(mesh + 0xf0u, 0x60000009u); /* DMA END, nine quadwords */
     put_le32(mesh + 0xf8u, PORT_ZW_MODEL_VIF_BATCH);
     put_le32(mesh + 0xf8u + 5u * 4u, 0x00001234u);
@@ -950,11 +950,11 @@ int main(void) {
     put_le32(mesh + 0xf8u + 34u * 4u, PORT_ZW_MODEL_VIF_END); /* native VIF chain terminator */
     put_le32(mesh + 0x190u, 0x40u);
     mesh[0x190u + 4u] = 1u;
-    mesh[0x190u + 0x0au] = 0x48u;
+    mesh[0x190u + 0x0au] = 0x47u;
     put_le32(mesh + 0x1d0u, 0x40u);
     mesh[0x1d0u + 4u] = 1u;
     mesh[0x1d0u + 6u] = 1u;
-    mesh[0x1d0u + 0x0au] = 3u;
+    mesh[0x1d0u + 0x0au] = 0x48u;
     put_le32(mesh + 0x70u, 0x210u); /* native seam section */
     put_le32(mesh + 0x210u, 3u); /* seam vertices */
     put_le32(mesh + 0x214u, 1u); /* seam triangles */
@@ -1110,6 +1110,10 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
         put_le32(pak_bytes + model_part.offset + 0x0cu, 0u);
         CHECK(PortZwPak_ValidateNativeTextureBinding(pak, pak_size));
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 1u; /* no root: native pose update dereferences NULL */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x9999u);
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x1234u);
@@ -1130,16 +1134,16 @@ int main(void) {
         put_le64(pak_bytes + model_part.offset + 0x388u, (uint64_t)0x55u << 37);
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         /* The native node table and unsigned chain link must preserve the top Z Warriors ID (0xA1). */
-        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0xa1u;
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0xa1u;
         chain_table[0] = 0xa1u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
-        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0x47u;
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x47u;
         chain_table[0] = 0x47u;
-        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x47u; /* duplicate node IDs are invalid */
+        pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x47u; /* duplicate chain-node IDs are invalid */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
-        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x48u;
+        pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x48u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
-        pak_bytes[model_part.offset + 0x190u + 0x0au] = 3u; /* ordinary mesh records may share a node */
+        pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0u; /* ordinary mesh records may share the root node */
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x48u;
         chain_table[1] = 0x47u; /* duplicate type-A node slot */
