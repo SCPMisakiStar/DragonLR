@@ -894,10 +894,6 @@ static bool pause_menu_active(void) {
     return sPauseMenu.visible != 0 && sPauseMenu.count > 0;
 }
 
-extern "C" int ModernHud_PauseMenuDrawn(void) {
-    return sPauseMenuDrawn.load(std::memory_order_acquire) ? 1 : 0;
-}
-
 static bool duel_result_menu_active(void) {
     /* The result menu is subordinate to the active Win/Lose composition. */
     if (sResultVisible.load(std::memory_order_relaxed) == 0) return false;
@@ -947,6 +943,10 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
     }
     out[used] = '\0';
 }
+}
+
+extern "C" int ModernHud_PauseMenuDrawn(void) {
+    return sPauseMenuDrawn.load(std::memory_order_acquire) ? 1 : 0;
 }
 
 extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const uint32_t *labels,
@@ -1306,7 +1306,10 @@ static void pause_menu_draw(void) {
     const float base = bottom - (float)snapshot.count * rowHeight;
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
-    if (font == NULL) return;
+    if (font == NULL) {
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
     ImDrawList *dl = ImGui::GetForegroundDrawList();
 
     float widestLabel = 0.0f;
