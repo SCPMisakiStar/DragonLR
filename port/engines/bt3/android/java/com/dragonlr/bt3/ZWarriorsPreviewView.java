@@ -7,6 +7,8 @@ import android.view.ScaleGestureDetector;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public final class ZWarriorsPreviewView extends GLSurfaceView {
     private final String gameDataDirectory;
@@ -15,6 +17,7 @@ public final class ZWarriorsPreviewView extends GLSurfaceView {
     private float lastX;
     private float lastY;
     private boolean dragging;
+    private boolean released;
     private final ScaleGestureDetector scaleDetector;
 
     public ZWarriorsPreviewView(Context context, String gameDataDirectory,
@@ -96,11 +99,24 @@ public final class ZWarriorsPreviewView extends GLSurfaceView {
         }
     }
 
-    @Override protected void onDetachedFromWindow() {
+    public void releasePreview() {
+        if (released) return;
+        released = true;
         if (ZWarriorsPreviewNative.LOADED) {
-            try { queueEvent(ZWarriorsPreviewNative::nativeRelease); }
-            catch (RuntimeException ignored) { }
+            CountDownLatch releasedLatch = new CountDownLatch(1);
+            try {
+                queueEvent(() -> {
+                    try { ZWarriorsPreviewNative.nativeRelease(); }
+                    finally { releasedLatch.countDown(); }
+                });
+                releasedLatch.await(750, TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) { }
         }
+        onPause();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        releasePreview();
         super.onDetachedFromWindow();
     }
 }
