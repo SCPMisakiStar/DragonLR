@@ -164,12 +164,11 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       PortZwProviderScanOps *out_ops);
 
 typedef struct PortZwProviderStockArchive {
-    int partition_id; /* actual ADXF partition ID, supplied by the game */
     uint32_t model_file;
     uint32_t fighter_count;
 } PortZwProviderStockArchive;
 
-/* stock_file callback backed by the game's loose-file resolver. */
+/* stock_file callback: loose override path if present, otherwise @afs:<global id>. */
 int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
                                         uint32_t kind, char *path,
                                         size_t path_capacity);
@@ -198,9 +197,9 @@ typedef struct PortZwProvider {
 
 int PortZwProvider_InitFilesystemProvider(
     PortZwProviderFilesystemModContext *context, const char *mods_root,
-    int stock_partition_id, PortZwProvider *out_provider);
+    PortZwProvider *out_provider);
 int PortZwProvider_InitFilesystemProviderFromEnv(
-    PortZwProviderFilesystemModContext *context, int stock_partition_id,
+    PortZwProviderFilesystemModContext *context,
     PortZwProvider *out_provider);
 int PortZwProvider_FilesystemInspectMod(void *context, const char *folder,
                                         const char *currently_building_folder,
