@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Used by early geometry readers before their definitions below. */
+static float compose_read_le_float(const unsigned char *p);
+static void compose_write_le_float(unsigned char *p, float value);
+
 
 
 int PortZwCompose_CollectHairTextureKeys(
