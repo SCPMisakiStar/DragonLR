@@ -746,6 +746,34 @@ static int provider_copy_path(char *out, size_t capacity, const char *path) {
     return 1;
 }
 
+extern int Port_FilePath(int partition_id, int file_id, const char *filename,
+                          char *out, int out_capacity);
+
+int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
+                                        uint32_t kind, char *path,
+                                        size_t path_capacity) {
+    const PortZwProviderStockArchive *archive =
+        (const PortZwProviderStockArchive *)context;
+    char resolved[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    uint64_t file_id;
+    int status;
+    size_t n;
+    if (archive == NULL || path == NULL || path_capacity == 0u ||
+        path_capacity > 0x7fffffffu || fighter_id < 0 ||
+        (uint32_t)fighter_id >= archive->fighter_count || kind > 9u ||
+        archive->model_file == 0u) return 0;
+    file_id = (uint64_t)archive->model_file + (uint64_t)(uint32_t)fighter_id * 10u + kind;
+    if (file_id == 0u || file_id - 1u > 0x7fffffffULL) return 0;
+    resolved[0] = '\0';
+    status = Port_FilePath(archive->partition_id, (int)(file_id - 1u),
+                           NULL, resolved, (int)sizeof(resolved));
+    if (status != 1 || resolved[0] == '\0') return 0;
+    n = strlen(resolved);
+    if (n >= path_capacity) return 0;
+    memcpy(path, resolved, n + 1u);
+    return 1;
+}
+
 static uint32_t provider_costume_kind(uint32_t kind, uint32_t costume) {
     if (costume == 0u || kind >= 8u) return kind;
     return (costume - 1u) + (kind >= 4u ? 4u : 0u);
