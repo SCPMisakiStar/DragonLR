@@ -231,8 +231,11 @@ static int provider_scan_archive_index(const char *filename) {
     if (close == NULL || close == open + 1) return -1;
     for (p = open + 1; p < close; ++p) {
         if (*p < '0' || *p > '9') return -1;
-        value = value * 10u + (unsigned long)(*p - '0');
-        if (value > 0x7fffffffUL) return -1;
+        {
+            unsigned long digit = (unsigned long)(*p - '0');
+            if (value > (0x7fffffffUL - digit) / 10u) return -1;
+            value = value * 10u + digit;
+        }
     }
     if (close[1] != '.' && close[1] != '\0') return -1;
     return (int)value;
@@ -313,7 +316,8 @@ static int provider_scan_directory(ProviderScanState *state,
                 resolved = state->ops->resolve_fighter(
                     state->ops->context, name, archive_index, &fighter_id);
                 if (resolved < 0) return 0;
-                if (resolved == 0 || fighter_id < 0) continue;
+                if (resolved == 0 || fighter_id < 0 ||
+                    (uint32_t)fighter_id >= state->ops->fighter_count) continue;
             }
             if (kind < 0 || kind >= (int)PORT_ZW_PROVIDER_SCAN_KIND_COUNT) continue;
             fighter_slot = provider_scan_fighter(state, fighter_id);
