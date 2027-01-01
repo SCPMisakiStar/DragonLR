@@ -502,6 +502,34 @@ static int runtime_recipe_load_optional(PortZwRuntimeProviderLoadContext *loader
         max_slot, allow_slot_suffix, out_bytes, out_size, out_slot);
 }
 
+static int runtime_resolve_base_character_id(
+        const PortZwProvider *provider,
+        const PortZwRecipeDonorIdentity *body,
+        const char *currently_building_folder, int *base_character_id) {
+    int fighter_id = -1;
+    if (provider == NULL || body == NULL || base_character_id == NULL) return 0;
+    if (body->kind == PORT_ZW_RECIPE_DONOR_ROSTER) {
+        if (provider->resolve_roster == NULL ||
+            provider->resolve_roster(provider->context, body->name, &fighter_id) != 1)
+            return 0;
+    } else if (body->kind == PORT_ZW_RECIPE_DONOR_MOD_FOLDER) {
+        PortZwProviderModInfo mod;
+        if (provider->inspect_mod == NULL ||
+            provider->inspect_mod(provider->context, body->name,
+                currently_building_folder, &mod) != 1 ||
+            strcmp(mod.folder, body->name) != 0) return 0;
+        if (mod.is_new)
+            fighter_id = mod.template_fighter >= 0 ? mod.template_fighter : mod.chara;
+        else
+            fighter_id = mod.target >= 0 ? mod.target : mod.chara;
+    } else {
+        return 0;
+    }
+    if (fighter_id < 0) return 0;
+    *base_character_id = fighter_id;
+    return 1;
+}
+
 int PortZwRuntime_BuildResourceSetFromProvider(
     const PortZwRecipe *recipe, const PortZwProvider *provider,
     const char *currently_building_folder, PortZwTextureRemap *texture_remap,
@@ -522,7 +550,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     PortZwRuntimeProviderLoadContext loader;
     PortZwRuntimeResourceSet built;
     PortZwRecipeCore core;
-    PortZwRecipeDonorIdentity moves_identity, voice_identity, style_identity;
+    PortZwRecipeDonorIdentity body_identity, moves_identity, voice_identity, style_identity;
     PortZwTextureRemap remap;
     PortZwAnimWarriorSpec anim_spec;
     PortZwEffectsWarriorSpec effects_spec;
@@ -536,6 +564,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     int ok = 0;
     if (recipe == NULL || provider == NULL || out_resources == NULL ||
         !PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
+        !runtime_parse_roster_identity(core.body, &body_identity) ||
         !runtime_parse_roster_identity(core.moves, &moves_identity) ||
         !runtime_parse_roster_identity(core.voice, &voice_identity) ||
         !runtime_parse_roster_identity(core.style != NULL && core.style[0] != '\0' ?
@@ -554,8 +583,21 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     else memset(&remap, 0, sizeof(remap));
 
     /* First build the native model from the body's base and the twelve part slots. */
-    if (!PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
+    if (!runtime_resolve_base_character_id(provider, &body_identity,
+            currently_building_folder, &built.base_character_id) ||
+        !PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
             &loader, &remap, &built.model_pak, &built.model_size)) goto done;
+    if (!runtime_provider_load_kind(&loader, &body_identity, 10u,
+            &bytes, &size) || size == 0u || size > 0x16800u ||
+        runtime_read_le32((const unsigned char *)bytes) < 0x100u ||
+        runtime_read_le32((const unsigned char *)bytes) > 0x20800u ||
+        runtime_read_le32((const unsigned char *)bytes + 4u) == 0u ||
+        (uint64_t)runtime_read_le32((const unsigned char *)bytes + 4u) + 8u > size)
+        goto done;
+    built.portrait_cdbt = malloc(size);
+    if (built.portrait_cdbt == NULL) goto done;
+    memcpy(built.portrait_cdbt, bytes, size);
+    built.portrait_size = size;
 
     /* The moves bank is the base for all animation categories; the effects bank is
        the base for skills, techniques and camera data. */
