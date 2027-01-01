@@ -1216,6 +1216,7 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         chain_table[0x2f0u] = 0x48u;
         pak_bytes[chain_part.offset + 0x2f0u] = 0x48u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
 
         /* BObjChainB_Build stores the hierarchy in ids[32], with the root at index 1. */
         memset(deep_mesh, 0, sizeof(deep_mesh));
