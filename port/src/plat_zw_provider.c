@@ -1,5 +1,9 @@
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "plat_zw_provider.h"
 #include "plat_pak_inspector.h"
 
@@ -360,6 +364,121 @@ int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
     state.ops = ops;
     if (!provider_scan_directory(&state, "", 0u)) return 0;
     *out = state.result;
+    return 1;
+}
+
+
+static int provider_fs_join(const PortZwProviderFilesystem *fs,
+                            const char *relative, char *out, size_t capacity) {
+    int n;
+    if (fs == NULL || relative == NULL || out == NULL || capacity == 0u) return 0;
+    if (relative[0] == '\\0')
+        n = snprintf(out, capacity, "%s", fs->root);
+    else
+        n = snprintf(out, capacity, "%s/%s", fs->root, relative);
+    return n >= 0 && (size_t)n < capacity;
+}
+
+static int provider_fs_list_entry(void *context, const char *relative_directory,
+                                  uint32_t wanted, char *name, size_t name_capacity,
+                                  int *is_directory, int *is_symlink,
+                                  uint64_t *size_bytes) {
+    PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
+    struct dirent **entries = NULL;
+    struct stat st;
+    char directory[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    int count, i, found = 0, result = -1;
+    if (name == NULL || name_capacity == 0u || is_directory == NULL ||
+        is_symlink == NULL || size_bytes == NULL ||
+        !provider_fs_join(fs, relative_directory, directory, sizeof(directory))) return -1;
+    count = scandir(directory, &entries, NULL, alphasort);
+    if (count < 0) return -1;
+    for (i = 0; i < count; ++i) {
+        const char *entry_name = entries[i]->d_name;
+        char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+        size_t len;
+        if (strcmp(entry_name, ".") == 0 || strcmp(entry_name, "..") == 0) continue;
+        if (found++ != (int)wanted) continue;
+        len = strlen(entry_name);
+        if (len == 0u || len >= name_capacity ||
+            !provider_fs_join(fs, relative_directory, full_path, sizeof(full_path))) goto done;
+        {
+            size_t used = strlen(full_path);
+            if (used + len + 2u > sizeof(full_path)) goto done;
+            full_path[used++] = '/';
+            memcpy(full_path + used, entry_name, len + 1u);
+        }
+        if (lstat(full_path, &st) != 0) goto done;
+        memcpy(name, entry_name, len + 1u);
+        *is_symlink = S_ISLNK(st.st_mode) ? 1 : 0;
+        *is_directory = S_ISDIR(st.st_mode) && !*is_symlink ? 1 : 0;
+        *size_bytes = S_ISREG(st.st_mode) && !*is_symlink && st.st_size >= 0
+            ? (uint64_t)st.st_size : 0u;
+        /* Non-regular special files are marked as links so the portable scanner skips them. */
+        if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) *is_symlink = 1;
+        result = 1;
+        goto done;
+    }
+    result = 0;
+done:
+    for (i = 0; i < count; ++i) free(entries[i]);
+    free(entries);
+    return result;
+}
+
+static int provider_fs_image_kind(const char *path, uint64_t size_bytes) {
+    FILE *fp;
+    unsigned char sig[8];
+    size_t got;
+    if (size_bytes < 8u || size_bytes > 64u * 1024u * 1024u) return -1;
+    fp = fopen(path, "rb");
+    if (fp == NULL) return -1;
+    got = fread(sig, 1u, sizeof(sig), fp);
+    fclose(fp);
+    if (got >= 8u && memcmp(sig, "\\x89PNG\\r\\n\\x1a\\n", 8u) == 0) return 10;
+    if (got >= 3u && sig[0] == 0xffu && sig[1] == 0xd8u && sig[2] == 0xffu) return 10;
+    return -1;
+}
+
+static int provider_fs_inspect_content(void *context, const char *relative_path,
+                                       const char *filename, uint64_t size_bytes) {
+    PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
+    char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    int kind;
+    if (!provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
+    if (strlen(filename) >= 4u &&
+        strcasecmp(filename + strlen(filename) - 4u, ".pak") == 0)
+        return PortZwProvider_InspectPakFile(full_path, size_bytes);
+    kind = provider_fs_image_kind(full_path, size_bytes);
+    return kind;
+}
+
+int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
+                                      const char *root, uint32_t model_file,
+                                      uint32_t face_file, uint32_t data_file,
+                                      uint32_t fighter_count,
+                                      PortZwProviderScanOps *out_ops) {
+    size_t n;
+    if (filesystem == NULL || root == NULL || root[0] == '\\0' ||
+        out_ops == NULL || model_file == 0u || face_file == 0u ||
+        data_file == 0u || fighter_count == 0u ||
+        fighter_count > 0xffffffffu / 10u) return 0;
+    n = strlen(root);
+    if (n >= sizeof(filesystem->root)) return 0;
+    memcpy(filesystem->root, root, n + 1u);
+    filesystem->model_file = model_file;
+    filesystem->face_file = face_file;
+    filesystem->data_file = data_file;
+    filesystem->fighter_count = fighter_count;
+    memset(out_ops, 0, sizeof(*out_ops));
+    out_ops->context = filesystem;
+    out_ops->list_entry = provider_fs_list_entry;
+    out_ops->inspect_content = provider_fs_inspect_content;
+    out_ops->resolve_fighter = NULL; /* caller must bind the authoritative roster/name resolver */
+    out_ops->model_file = model_file;
+    out_ops->face_file = face_file;
+    out_ops->data_file = data_file;
+    out_ops->fighter_count = fighter_count;
     return 1;
 }
 
