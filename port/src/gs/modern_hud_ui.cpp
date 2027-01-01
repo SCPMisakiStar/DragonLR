@@ -893,9 +893,7 @@ static PauseMenuSnapshot sPauseMenu = {};
 static void pause_menu_diag(const char *stage, int reason, int visible, int count) {
     static int sLastActiveReason = -1;
     static int sLastDrawReason = -1;
-    static int sLastSubmitReason = -1;
-    int *lastReason = stage[0] == 'a' ? &sLastActiveReason :
-                      stage[0] == 's' ? &sLastSubmitReason : &sLastDrawReason;
+    int *lastReason = stage[0] == 'a' ? &sLastActiveReason : &sLastDrawReason;
     if (*lastReason == reason) return;
     *lastReason = reason;
     fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\n", stage, reason, visible, count);
@@ -967,7 +965,6 @@ extern "C" int ModernHud_PauseMenuDrawn(void) {
 extern "C" void ModernHud_PauseMenuPresented(void) {
     if (sPauseMenuPending.exchange(false, std::memory_order_acq_rel)) {
         sPauseMenuDrawn.store(true, std::memory_order_release);
-        pause_menu_diag("submit", 0, 1, 0);
     }
 }
 
