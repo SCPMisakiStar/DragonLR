@@ -429,6 +429,7 @@ int main(void) {
     CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
                            5u, &output_anim_entry));
+    /* No donor camera table means common-effects part 5 must remain byte-for-byte unchanged. */
     CHECK(source_anim_entry.size == output_anim_entry.size);
     CHECK(memcmp(base_effects + source_anim_entry.offset,
                  (const unsigned char *)composed_effects + output_anim_entry.offset,
