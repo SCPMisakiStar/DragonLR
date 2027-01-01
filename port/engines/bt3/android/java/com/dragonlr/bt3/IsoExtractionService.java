@@ -10,6 +10,7 @@ import org.json.JSONArray;
 final class IsoExtractionService {
     interface ProgressListener {
         void onProgress(int percent);
+        default void onPhase(String phase) { }
     }
 
     static final class Result {
@@ -108,6 +109,8 @@ final class IsoExtractionService {
                     }
                 } else if (line.startsWith("@done")) {
                     success = true;
+                } else if (line.startsWith("@phase ")) {
+                    if (listener != null) listener.onPhase(line.substring(7));
                 } else if (line.startsWith("@stopped ")) {
                     failure = line.substring(9).replace("\\n", " ");
                 }
@@ -124,6 +127,7 @@ final class IsoExtractionService {
         while ((line = nativePollExtraction()) != null) {
             if (line.startsWith("@done")) success = true;
             else if (line.startsWith("@stopped ")) failure = line.substring(9).replace("\\n", " ");
+            else if (line.startsWith("@phase ") && listener != null) listener.onPhase(line.substring(7));
         }
         if (!nativeJoinExtraction()) {
             // The worker's termination could not be confirmed; preserve its files and source ISO.
