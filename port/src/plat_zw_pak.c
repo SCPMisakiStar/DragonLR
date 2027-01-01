@@ -62,7 +62,8 @@ static int inspect_record_batches(const unsigned char *bytes, size_t size,
             if (needed > (size_t)(words - p) || info->batch_count >= PORT_ZW_MODEL_MAX_BATCHES ||
                 nv > UINT32_MAX - info->vertex_count) return 0;
             last_batch_end = cursor + 8u + (size_t)(p + needed - 1u) * 4u;
-            texture_key = read_texture_key(w + 1u);
+            /* TEX0 begins at VIF word 1 (four bytes after the batch opcode). */
+            texture_key = read_texture_key(w + 4u);
             /* TEX0 for the shading ramp is stored in header words 8..9. */
             shading_ramp_key = read_le32(w + (1u + 8u) * 4u + 4u) >> 5;
             shading_ramp_key &= 0x3fffu;
