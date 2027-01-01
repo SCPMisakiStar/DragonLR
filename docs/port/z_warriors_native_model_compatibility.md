@@ -480,3 +480,8 @@ This is the persistence layer, not the character editor: it does not yet resolve
 The recipe module now maps the original twelve `warrior.txt` part keys (`hair` through `accessories`) and their `+` overlay counterparts to the exact `PortZwPartSlot` order used by `PortZwCompose`. `PortZwRecipe_ResolveDonors()` accepts a caller-supplied donor-name resolver, resolves all selected primary and overlay models into a temporary selection, and copies the result to the caller only if every requested donor resolves. This deliberately keeps roster-name/mod-folder lookup and resource loading outside the parser, while providing the missing adapter between a saved recipe and `PortZwCompose_BuildRecordPlanEx()`.
 
 The regression test covers primary hair, a separate hair overlay, an untouched empty slot, invalid slot indices, resolver failure, and transactional output preservation. The workflow runner includes this test. A new push was made to trigger the host workflow, but the GitHub Actions run is not yet visible through the available run lookup; do not treat the complete host suite as passed. No Android build or APK was started.
+
+
+## 26. Core recipe roles and source-compatible defaults
+
+`PortZwRecipe_ResolveCore()` now exposes the core donor roles as a typed view for the next build coordinator: `body` and `moves` are required; `effects` and `voice` default to `moves`; `stance` defaults to `body`; and `style` remains optional. These defaults match the original Z Warriors builder's documented behavior. The returned strings are borrowed from the recipe object, so the recipe must remain alive and unchanged while they are used. Tests cover required-field errors, defaults, and explicit overrides.
