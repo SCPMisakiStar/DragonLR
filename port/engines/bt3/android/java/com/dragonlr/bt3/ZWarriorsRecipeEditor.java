@@ -2,12 +2,14 @@ package com.dragonlr.bt3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.AtomicFile;
 import android.view.Gravity;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -21,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.json.JSONObject;
 
 /** Small recipe authoring screen. It does not generate or enable a playable fighter. */
 final class ZWarriorsRecipeEditor {
@@ -32,18 +35,19 @@ final class ZWarriorsRecipeEditor {
 
     private ZWarriorsRecipeEditor() { }
 
-    static void show(Activity activity, LinearLayout content, File directory, Runnable onBack) {
-        showList(activity, content, directory, onBack);
+    static void show(Activity activity, LinearLayout content, File directory,
+                     File gameDataDirectory, Runnable onBack) {
+        showList(activity, content, directory, gameDataDirectory, onBack);
     }
 
     private static void showList(Activity activity, LinearLayout content,
-                                 File directory, Runnable onBack) {
+                                 File directory, File gameDataDirectory, Runnable onBack) {
         content.removeAllViews();
         addTitle(activity, content, "Z WARRIORS · RECETAS");
-        addNote(activity, content, "Crea y guarda recetas warrior.txt para preparar personajes personalizados. Esta herramienta todavía no genera modelos ni habilita luchadores en combate.");
+        addNote(activity, content, "Crea recetas warrior.txt y genera un paquete de personaje validado con vista previa 3D. El paquete se instala como personaje personalizado; todavía no modifica luchadores originales.");
         addAction(activity, content, "VOLVER A PERSONAJES", onBack);
         addAction(activity, content, "NUEVA RECETA", () ->
-                showForm(activity, content, directory, null, onBack));
+                showForm(activity, content, directory, gameDataDirectory, null, onBack));
 
         if (!directory.exists() && !directory.mkdirs()) {
             addNote(activity, content, "No se pudo crear la carpeta de recetas.");
@@ -64,12 +68,12 @@ final class ZWarriorsRecipeEditor {
             if (label == null || label.trim().isEmpty()) label = file.getName();
             final File selected = file;
             addAction(activity, content, "EDITAR · " + label, () ->
-                    showForm(activity, content, directory, selected, onBack));
+                    showForm(activity, content, directory, gameDataDirectory, selected, onBack));
         }
     }
 
     private static void showForm(Activity activity, LinearLayout content, File directory,
-                                 File existing, Runnable onBack) {
+                                 File gameDataDirectory, File existing, Runnable onBack) {
         content.removeAllViews();
         LinkedHashMap<String, String> values = existing == null
                 ? new LinkedHashMap<>() : read(existing);
@@ -101,6 +105,8 @@ final class ZWarriorsRecipeEditor {
                     "Ej.: hair:Goku, costume 2", values.get(key)));
         }
 
+        addAction(activity, content, "GENERAR E INSTALAR · VISTA 3D", () ->
+                generateAndPreview(activity, directory, gameDataDirectory, existing, fields, onBack));
         addAction(activity, content, "GUARDAR RECETA", () ->
                 save(activity, content, directory, existing, fields, onBack));
     }
@@ -164,6 +170,148 @@ final class ZWarriorsRecipeEditor {
             Toast.makeText(activity, "No se pudo guardar la receta: " + error.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    private static void generateAndPreview(Activity activity, File directory,
+                                            File gameDataDirectory, File existing,
+                                            LinkedHashMap<String, EditText> fields,
+                                            Runnable onBack) {
+        String name = value(fields, "name").trim();
+        String body = value(fields, "body").trim();
+        String packageSlug = slug(name);
+        File modsDirectory = directory.getParentFile();
+        if (name.isEmpty() || body.isEmpty() || packageSlug.isEmpty()) {
+            new AlertDialog.Builder(activity).setTitle("Faltan datos")
+                    .setMessage("Escribe un nombre válido y un personaje base antes de generar.")
+                    .setPositiveButton("Aceptar", null).show();
+            return;
+        }
+        if (gameDataDirectory == null || !gameDataDirectory.isDirectory() ||
+                modsDirectory == null || !modsDirectory.isDirectory()) {
+            Toast.makeText(activity, "Selecciona primero una instalación del juego y la carpeta de mods.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!ZWarriorsPreviewNative.LOADED) {
+            Toast.makeText(activity, "El generador/visor nativo no está disponible en esta compilación.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        final String recipeText;
+        try {
+            persistRecipe(directory, existing, fields);
+            recipeText = serializeRecipe(existing, fields, name);
+        } catch (Exception error) {
+            new AlertDialog.Builder(activity).setTitle("No se pudo guardar la receta")
+                    .setMessage(error.getMessage() == null ? "Error de escritura." : error.getMessage())
+                    .setPositiveButton("Aceptar", null).show();
+            return;
+        }
+        String packageId = packageSlug + "-" +
+                Long.toString(System.currentTimeMillis(), 36);
+        ProgressDialog progress = new ProgressDialog(activity);
+        progress.setMessage("Generando y validando el personaje...");
+        progress.setCancelable(false);
+        progress.show();
+        new Thread(() -> {
+            String result = null;
+            try {
+                result = ZWarriorsPreviewNative.nativeInstallRecipePackage(
+                        recipeText, packageId, name,
+                        gameDataDirectory.getAbsolutePath(),
+                        modsDirectory.getAbsolutePath());
+            } catch (Throwable ignored) { }
+            final String nativeResult = result;
+            activity.runOnUiThread(() -> {
+                if (progress.isShowing()) progress.dismiss();
+                if (nativeResult == null) {
+                    new AlertDialog.Builder(activity).setTitle("No se pudo generar")
+                            .setMessage("La receta se guardó, pero el modelo o alguno de sus recursos no superó la validación. No se instaló un personaje incompleto.")
+                            .setPositiveButton("Aceptar", null).show();
+                    return;
+                }
+                try {
+                    JSONObject data = new JSONObject(nativeResult);
+                    int movesId = data.getInt("moves_id");
+                    String modelPath = data.getString("model_path");
+                    int runtimeId = data.getInt("runtime_id");
+                    LinearLayout previewContainer = new LinearLayout(activity);
+                    previewContainer.setOrientation(LinearLayout.VERTICAL);
+                    TextView caption = new TextView(activity);
+                    caption.setText("Paquete instalado · ID " + runtimeId +
+                            " · movimientos base " + movesId +
+                            "\nArrastra para girar y pellizca para acercar.");
+                    caption.setTextColor(Color.LTGRAY);
+                    caption.setTextSize(11);
+                    caption.setPadding(dp(activity, 10), dp(activity, 8),
+                            dp(activity, 10), dp(activity, 8));
+                    previewContainer.addView(caption);
+                    ZWarriorsPreviewView preview = new ZWarriorsPreviewView(
+                            activity, gameDataDirectory.getAbsolutePath(), movesId, modelPath);
+                    previewContainer.addView(preview, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(activity, 390)));
+                    AlertDialog dialog = new AlertDialog.Builder(activity)
+                            .setTitle("VISTA 3D · " + name)
+                            .setView(previewContainer)
+                            .setPositiveButton("CERRAR", null)
+                            .create();
+                    dialog.setOnDismissListener(ignored -> {
+                        preview.onPause();
+                        onBack.run();
+                    });
+                    dialog.show();
+                } catch (Exception error) {
+                    Toast.makeText(activity, "El paquete se instaló, pero no se pudo abrir la vista previa.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "ZWarriors-Generate").start();
+    }
+
+    private static void persistRecipe(File directory, File existing,
+                                      LinkedHashMap<String, EditText> fields) throws Exception {
+        String name = value(fields, "name").trim();
+        String packageSlug = slug(name);
+        if (packageSlug.isEmpty()) throw new IllegalArgumentException("Nombre no válido.");
+        if (!directory.exists() && !directory.mkdirs())
+            throw new IllegalStateException("No se pudo crear la carpeta de recetas.");
+        File target = new File(directory, packageSlug + ".txt");
+        if (target.exists() && (existing == null || !target.equals(existing)))
+            throw new IllegalStateException("Ya existe una receta con ese nombre.");
+        String text = serializeRecipe(existing, fields, name);
+        AtomicFile atomic = new AtomicFile(target);
+        FileOutputStream output = null;
+        try {
+            output = atomic.startWrite();
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+            atomic.finishWrite(output);
+            if (existing != null && !existing.equals(target)) existing.delete();
+        } catch (Exception error) {
+            if (output != null) atomic.failWrite(output);
+            throw error;
+        }
+    }
+
+    private static String serializeRecipe(File existing,
+                                          LinkedHashMap<String, EditText> fields,
+                                          String name) {
+        LinkedHashMap<String, String> values = existing == null
+                ? new LinkedHashMap<>() : read(existing);
+        values.put("name", name);
+        for (Map.Entry<String, EditText> entry : fields.entrySet()) {
+            String key = entry.getKey();
+            if ("name".equals(key)) continue;
+            String field = entry.getValue().getText().toString().trim();
+            if (field.isEmpty()) values.remove(key);
+            else values.put(key, field);
+        }
+        if (!values.containsKey("moves")) values.remove("moves");
+        StringBuilder text = new StringBuilder("# Z Warriors recipe\n");
+        for (Map.Entry<String, String> entry : values.entrySet())
+            text.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+        return text.toString();
     }
 
     private static LinkedHashMap<String, String> read(File file) {
