@@ -39,8 +39,6 @@ int main(void) {
     CHECK(make_file(pkg, "model.bin"));
     CHECK(make_file(pkg, "anim_a.bin"));
     CHECK(make_file(pkg, "anim_b.bin"));
-    CHECK(make_file(pkg, "voice.bin"));
-    CHECK(make_file(pkg, "side.bin"));
     snprintf(manifest, sizeof(manifest), "%s/character.json", pkg);
     fp = fopen(manifest, "wb");
     CHECK(fp != NULL);
@@ -67,7 +65,7 @@ int main(void) {
     unlink(manifest);
     unlink("/tmp/nonexistent");
     {
-        const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
+        const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin"};
         unsigned i;
         char path[512];
         for (i = 0; i < sizeof(files)/sizeof(files[0]); i++) {
