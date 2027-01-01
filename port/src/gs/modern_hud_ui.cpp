@@ -890,10 +890,11 @@ struct PauseMenuSnapshot {
 static std::mutex sPauseMenuMutex;
 static PauseMenuSnapshot sPauseMenu = {};
 static void pause_menu_diag(const char *stage, int reason, int visible, int count) {
-    static int sLastReason = -1;
-    if (getenv("BT3_PAUSE_VERBOSE") == NULL) return;
-    if (sLastReason == reason) return;
-    sLastReason = reason;
+    static int sLastActiveReason = -1;
+    static int sLastDrawReason = -1;
+    int *lastReason = stage[0] == 'a' ? &sLastActiveReason : &sLastDrawReason;
+    if (*lastReason == reason) return;
+    *lastReason = reason;
     fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\n", stage, reason, visible, count);
 }
 /* Set only after the replacement was added to a real ImGui frame; read by the game's draw thread. */
