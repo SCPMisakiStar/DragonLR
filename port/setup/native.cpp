@@ -618,7 +618,38 @@ void step(const char *title) {
     say(line);
 }
 
-void step_disc(Iso &iso, const std::string &path) {
+bool valid_ps2_elf(const std::vector<Uint8> &elf) {
+    if (elf.size() < 52 || memcmp(elf.data(), "\177ELF", 4) != 0 ||
+        elf[4] != 1 || elf[5] != 1 || elf[6] != 1) return false;
+    Uint16 type, machine, phentsize, phnum;
+    Uint32 phoff;
+    memcpy(&type, elf.data() + 16, 2);
+    memcpy(&machine, elf.data() + 18, 2);
+    memcpy(&phoff, elf.data() + 28, 4);
+    memcpy(&phentsize, elf.data() + 42, 2);
+    memcpy(&phnum, elf.data() + 44, 2);
+    if (type != 2 || machine != 8 || phentsize < 32 || phnum == 0 ||
+        phoff > elf.size() || (Uint64)phnum * phentsize > elf.size() - phoff) return false;
+    bool hasGameLoadSegment = false;
+    for (Uint32 i = 0; i < phnum; ++i) {
+        const Uint8 *ph = elf.data() + phoff + (Uint64)i * phentsize;
+        Uint32 kind, offset, address, fileSize, memorySize;
+        memcpy(&kind, ph, 4);
+        if (kind != 1) continue;
+        memcpy(&offset, ph + 4, 4);
+        memcpy(&address, ph + 8, 4);
+        memcpy(&fileSize, ph + 16, 4);
+        memcpy(&memorySize, ph + 20, 4);
+        if ((Uint64)offset + fileSize > elf.size() || memorySize < fileSize ||
+            (Uint64)address + memorySize > UINT32_MAX) return false;
+        if ((Uint64)address < kRomEnd && (Uint64)address + memorySize > kRomBase) {
+            hasGameLoadSegment = true;
+        }
+    }
+    return hasGameLoadSegment;
+}
+
+void step_disc(Iso &iso, const std::string &path, bool flexible) {
     step("Disc image");
     say("[diag] Opening ISO and reading its directory tree.");
     iso.open(path);
@@ -649,11 +680,27 @@ void step_disc(Iso &iso, const std::string &path) {
     Sha1 a, b;
     a.add(rom.data(), rom.size());
     b.add(menu.data(), menu.size());
-    if (a.hex() != kRomSha1 || b.hex() != kDbzpSha1) {
-        throw Stop{"The game's programs on this disc do not have the expected checksums.\n"
-                   "The port needs the unmodified USA release (SLUS-21678); a patched or damaged image will not work."};
+    const bool romMatches = a.hex() == kRomSha1;
+    const bool dbzpMatches = b.hex() == kDbzpSha1;
+    if (!flexible) {
+        if (!romMatches || !dbzpMatches) {
+            throw Stop{"The game's programs on this disc do not have the expected checksums.\n"
+                       "Enable flexible ISO identification only for a modified image you trust."};
+        }
+        say("@ok the USA release, checksums match");
+        return;
     }
-    say("@ok the USA release, checksums match");
+    if (!valid_ps2_elf(elf)) {
+        throw Stop{"Flexible identification rejected this image: SLUS_216.78 is not a structurally valid PS2 MIPS ELF."};
+    }
+    // DBZP.BIN is a proprietary overlay without a generic parser; keep conservative size bounds.
+    if (dbzp->size < 4096 || dbzp->size > (64ull << 20)) {
+        throw Stop{"Flexible identification rejected this image: BIN/DBZP.BIN has an implausible size."};
+    }
+    say(std::string("[diag] Flexible identification accepted structurally valid PS2 ELF; SLUS SHA-1=") +
+        (romMatches ? "original" : "modified") + "; DBZP SHA-1=" +
+        (dbzpMatches ? "original" : "modified") + ".");
+    say("@ok USA-compatible disc structure; checksum differences were tolerated");
 }
 
 void step_data(Iso &iso, const std::string &root, const std::string &installName) {
@@ -1000,7 +1047,7 @@ void step_eu(const std::string &root, const std::string &path) {
     say("@ok European languages and opening soundtrack: the game makes the languages at its next start");
 }
 
-void work(std::string root, std::string path, std::string eu, std::string installName) {
+void work(std::string root, std::string path, std::string eu, std::string installName, bool flexible) {
     try {
         say("[diag] Installer worker started.");
         sStep = 0;
@@ -1011,7 +1058,8 @@ void work(std::string root, std::string path, std::string eu, std::string instal
 #endif
         if (!path.empty()) {
             Iso iso;
-            step_disc(iso, path);
+            say(std::string("[diag] ISO identification mode: ") + (flexible ? "flexible" : "strict"));
+            step_disc(iso, path, flexible);
             check_cancel();
             step_data(iso, root, installName);
             check_cancel();
@@ -1053,7 +1101,7 @@ void Native_SetDiagnosticPath(const std::string &path) {
     sDiagnosticPath = path;
 }
 
-bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
+bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName, bool flexible) {
     try {
         std::lock_guard<std::mutex> lifecycle(sThreadLock);
         if (sThread.joinable()) {
@@ -1071,7 +1119,7 @@ bool Native_Start(const std::string &root, const std::string &iso, const std::st
         sCancel = false;
         sRunning = true;
         try {
-            sThread = std::thread(work, root, iso, eu, installName);
+            sThread = std::thread(work, root, iso, eu, installName, flexible);
         } catch (...) {
             sCancel = true;
             sRunning = false;

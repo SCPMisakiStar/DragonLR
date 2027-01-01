@@ -25,7 +25,7 @@ final class IsoExtractionService {
     }
 
     private static native boolean nativeStartExtraction(
-            String root, String iso, String installName, String diagnosticPath);
+            String root, String iso, String installName, String diagnosticPath, boolean flexible);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
     private static native boolean nativeJoinExtraction();
@@ -50,20 +50,20 @@ final class IsoExtractionService {
     }
 
     static synchronized Result extractNext(InstallationManager installations, JSONArray entries,
-            File nativeRoot, File iso, String diagnosticPath, ProgressListener listener) {
+            File nativeRoot, File iso, String diagnosticPath, boolean flexible, ProgressListener listener) {
         if (nativeExtractionRunning()) {
             throw new IllegalStateException("Ya hay una extracción ISO en ejecución.");
         }
         installations.deleteUnfinishedInstalls();
         String folder = installations.nextInstallFolder(entries);
         File installDirectory = installations.internalInstallDirectory(folder);
-        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, listener);
+        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, flexible, listener);
         return new Result(result.success, result.error, folder);
     }
 
     private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
-            String diagnosticPath, ProgressListener listener) {
-        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath)) {
+            String diagnosticPath, boolean flexible, ProgressListener listener) {
+        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath, flexible)) {
             // A failed start does not transfer ownership of the imported ISO or prove the install directory is safe to remove.
             return new Result(false, "No se pudo iniciar el proceso nativo de extracción.", folder);
         }

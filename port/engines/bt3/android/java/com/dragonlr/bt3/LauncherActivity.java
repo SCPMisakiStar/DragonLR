@@ -5320,7 +5320,7 @@ public class LauncherActivity extends Activity {
                         IsoExtractionService.endRequest();
                         return;
                     }
-                    current.beginIsoExtraction(copiedIso, originalName);
+                    current.chooseIsoIdentificationMode(copiedIso, originalName);
                 });
             } catch (Throwable error) {
                 // Errors must release the request too, or imports stay blocked until the process dies.
@@ -5349,7 +5349,23 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void beginIsoExtraction(File iso, String originalName) {
+    private void chooseIsoIdentificationMode(File iso, String originalName) {
+        final String[] modes = {
+                "Normal: ISO original, con SHA-1 exactos",
+                "Flexible: ISO modificada, con validación estructural"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Identificación de la ISO")
+                .setMessage("El modo flexible tolera cambios en los ejecutables, pero no garantiza que todas las modificaciones sean compatibles. Úsalo solo con ISOs de confianza.")
+                .setItems(modes, (dialog, which) -> beginIsoExtraction(iso, originalName, which == 1))
+                .setOnCancelListener(dialog -> {
+                    iso.delete();
+                    IsoExtractionService.endRequest();
+                })
+                .show();
+    }
+
+    private void beginIsoExtraction(File iso, String originalName, boolean flexible) {
         if (isoExtracting) {
             iso.delete();
             IsoExtractionService.endRequest();
@@ -5368,7 +5384,7 @@ public class LauncherActivity extends Activity {
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
                 result = IsoExtractionService.extractNext(new InstallationManager(appContext),
                         new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
-                        nativeRoot, iso, installerLog.getAbsolutePath(), percent -> {
+                        nativeRoot, iso, installerLog.getAbsolutePath(), flexible, percent -> {
                             LauncherActivity activity = activityRef.get();
                             if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                                 activity.runOnUiThread(() -> {
