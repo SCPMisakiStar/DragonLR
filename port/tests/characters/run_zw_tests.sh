@@ -43,6 +43,7 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
     -o "$OUT/test_character_runtime"
 "$OUT/test_character_runtime"
 "$CC" $CFLAGS \
+    "$ROOT/port/src/plat_pak_inspector.c" \
     "$ROOT/port/src/plat_zw_recipe.c" \
     "$ROOT/port/src/plat_zw_provider.c" \
     "$ROOT/port/tests/characters/test_zw_recipe.c" \
