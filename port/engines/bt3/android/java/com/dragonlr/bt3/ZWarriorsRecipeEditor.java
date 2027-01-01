@@ -264,6 +264,7 @@ final class ZWarriorsRecipeEditor {
                     TextView caption = new TextView(activity);
                     caption.setText("Paquete instalado · ID " + runtimeId +
                             " · movimientos base " + movesId +
+                            "\nVista 3D con animación base de MOVES; las animaciones y efectos compuestos se usan en el paquete del juego." +
                             "\nArrastra para girar y pellizca para acercar.");
                     caption.setTextColor(Color.LTGRAY);
                     caption.setTextSize(11);
