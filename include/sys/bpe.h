@@ -10,5 +10,6 @@ typedef struct BpeHeader {
 } BpeHeader;
 
 void *Bpe_Decode(void *src, void *dst, s32 *rawSize);
+void *Bpe_DecodeChecked(void *src, u32 srcSize, void *dst, u32 dstSize, s32 *rawSize);
 
 #endif
