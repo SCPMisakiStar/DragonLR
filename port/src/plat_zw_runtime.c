@@ -241,7 +241,7 @@ typedef struct PortZwRuntimeProviderLoadContext {
     size_t sizes[PORT_ZW_RUNTIME_MAX_MODELS];
 } PortZwRuntimeProviderLoadContext;
 
-static int runtime_provider_read_path(const char *path, void **out_buffer,
+static int runtime_provider_read_path(const char *path, uint32_t kind, void **out_buffer,
                                       size_t *out_size) {
     struct stat st;
     FILE *fp;
@@ -261,23 +261,37 @@ static int runtime_provider_read_path(const char *path, void **out_buffer,
             file_id <= 0 || file_id > INT_MAX) return 0;
         padded_size = File_GetSize((int)file_id);
         if (padded_size < 16 ||
-            (uint64_t)padded_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE + 0x800u)
-            return 0;
+            (kind <= 9u && (uint64_t)padded_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE + 0x800u) ||
+            (kind == 10u && padded_size > 0x17000) ||
+            (kind >= 11u && padded_size > 0x1000)) return 0;
         raw = (unsigned char *)File_LoadSync((int)file_id, NULL, 0);
         if (raw == NULL) return 0;
-        entry_count = runtime_read_le32(raw);
-        table_end = 4u + ((uint64_t)entry_count + 1u) * 4u;
-        if (entry_count == 0u || entry_count >= 4096u ||
-            table_end > (uint64_t)padded_size) {
-            Heap_Free(raw);
-            return 0;
-        }
-        actual_size = runtime_read_le32(raw + 4u + (size_t)entry_count * 4u);
-        if ((uint64_t)actual_size < table_end ||
-            actual_size > (uint32_t)padded_size ||
-            actual_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
-            Heap_Free(raw);
-            return 0;
+        if (kind <= 9u) {
+            entry_count = runtime_read_le32(raw);
+            table_end = 4u + ((uint64_t)entry_count + 1u) * 4u;
+            if (entry_count == 0u || entry_count >= 4096u ||
+                table_end > (uint64_t)padded_size) {
+                Heap_Free(raw);
+                return 0;
+            }
+            actual_size = runtime_read_le32(raw + 4u + (size_t)entry_count * 4u);
+            if ((uint64_t)actual_size < table_end ||
+                actual_size > (uint32_t)padded_size ||
+                actual_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+                Heap_Free(raw);
+                return 0;
+            }
+        } else if (kind == 10u) {
+            uint32_t width = runtime_read_le32(raw);
+            uint32_t payload = runtime_read_le32(raw + 4u);
+            if (width < 0x100u || width > 0x20800u || payload == 0u ||
+                (uint64_t)payload + 8u > (uint64_t)padded_size) {
+                Heap_Free(raw);
+                return 0;
+            }
+            actual_size = payload + 8u;
+        } else {
+            actual_size = (uint32_t)padded_size;
         }
         buffer = malloc(actual_size);
         if (buffer == NULL) {
@@ -292,9 +306,11 @@ static int runtime_provider_read_path(const char *path, void **out_buffer,
     }
     {
         int fd = open(path, O_RDONLY | O_NOFOLLOW);
+        uint64_t max_size = kind <= 9u ? PORT_ZW_RUNTIME_MAX_PAK_SIZE :
+            (kind == 10u ? 0x16800u : 0x1000u);
         if (fd < 0) return 0;
         if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+            st.st_size < 8 || (uint64_t)st.st_size > max_size) {
             close(fd);
             return 0;
         }
@@ -348,7 +364,7 @@ static int runtime_provider_load_kind(void *context,
             loader->currently_building_folder[0] != '\0' ?
                 loader->currently_building_folder : NULL,
             kind, path, sizeof(path)) ||
-        !runtime_provider_read_path(path, &buffer, &size)) return 0;
+        !runtime_provider_read_path(path, kind, &buffer, &size)) return 0;
     loader->identities[loader->count] = *identity;
     loader->kinds[loader->count] = kind;
     loader->buffers[loader->count] = buffer;
@@ -374,6 +390,7 @@ static void runtime_provider_release(PortZwRuntimeProviderLoadContext *loader) {
 
 void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
     if (resources == NULL) return;
+    free(resources->portrait_cdbt);
     free(resources->model_pak);
     free(resources->moves_animation_pak);
     free(resources->effects_pak);
@@ -428,8 +445,8 @@ static int runtime_validate_animation(const void *bytes, size_t size) {
 
 static int runtime_parse_roster_identity(const char *value,
                                           PortZwRecipeDonorIdentity *out) {
-    return PortZwRecipe_ParseDonorIdentity(value, out) &&
-           out->kind == PORT_ZW_RECIPE_DONOR_ROSTER;
+    /* Recipes may select either stock roster donors or another installed mod. */
+    return PortZwRecipe_ParseDonorIdentity(value, out);
 }
 
 static int runtime_load_recipe_donor(PortZwRuntimeProviderLoadContext *loader,
