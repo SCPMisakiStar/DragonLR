@@ -22,12 +22,12 @@ void *Android_LoadGame(std::string &why, bool diagnostics) {
         info.flags = ANDROID_DLEXT_RESERVED_ADDRESS;
         info.reserved_addr = (void *)(w + kGameAt);
         info.reserved_size = (size_t)kGameMax;
-        if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: calling android_dlopen_ext(libbt3.so, RTLD_NOW)\\n");
+        if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: calling android_dlopen_ext(libbt3.so, RTLD_NOW)\n");
         void *h = android_dlopen_ext("libbt3.so", RTLD_NOW, &info);
-        if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: android_dlopen_ext returned handle=%p\\n", h);
+        if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: android_dlopen_ext returned handle=%p\n", h);
         if (h == NULL) {
             const char *e = dlerror();
-            if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: dlopen error=%s\\n", e != NULL ? e : "(none)");
+            if (diagnostics) fprintf(stderr, "TLOT startup diagnostics: dlopen error=%s\n", e != NULL ? e : "(none)");
             // Release the reservation before allocating the error message, so even
             // an allocation failure cannot leave the 4 GB address-space window mapped.
             munmap(p, kSize);
