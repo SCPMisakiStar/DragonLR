@@ -104,7 +104,7 @@ done:
 
 static int test_filesystem_registry(void) {
     char root[] = "/tmp/zw-registry-XXXXXX";
-    char folder_a[512], folder_b[512], link_path[512], metadata_path[1024];
+    char folder_a[512], folder_b[512], link_path[512], root_link[512], metadata_path[1024];
     PortZwProviderFilesystem filesystem;
     PortZwProviderFolderOps folder_ops;
     PortZwProviderRegistry registry;
@@ -116,6 +116,7 @@ static int test_filesystem_registry(void) {
     snprintf(folder_a, sizeof(folder_a), "%s/A_Fighter", root);
     snprintf(folder_b, sizeof(folder_b), "%s/B_Fighter", root);
     snprintf(link_path, sizeof(link_path), "%s/Linked_Fighter", root);
+    snprintf(root_link, sizeof(root_link), "%s_link", root);
     snprintf(metadata_path, sizeof(metadata_path), "%s/mod.txt", folder_a);
     if (mkdir(folder_a, 0700) != 0 || mkdir(folder_b, 0700) != 0) goto done;
     fp = fopen(metadata_path, "wb");
@@ -141,8 +142,12 @@ static int test_filesystem_registry(void) {
     if (mod == NULL || mod->is_new != 0 || mod->target != -1) goto done;
     if (!PortZwProvider_InitFilesystemModScan(&filesystem, root, "A_Fighter", &scan_ops) ||
         scan_ops.resolve_fighter == NULL) goto done;
+    if (symlink(root, root_link) != 0) goto done;
+    if (PortZwProvider_InitFilesystemModScan(&filesystem, root_link, "A_Fighter", &scan_ops))
+        goto done;
     ok = 1;
 done:
+    unlink(root_link);
     unlink(metadata_path);
     rmdir(folder_a);
     rmdir(folder_b);
