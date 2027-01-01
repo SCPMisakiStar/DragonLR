@@ -76,10 +76,13 @@ extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32
 extern s32 ModernHud_PauseMenuDrawn(void);
 static s32 sModernPauseCustomVisible;
 static s32 sPauseDiagLastReason = -1;
+static s32 sPauseDiagLastUpdate = -1;
 static s32 sPauseDiagLastDraw = -1;
 static void PauseMenu_Diag(const char *stage, s32 reason, s32 pad, BtlMenu *menu, s32 visibleCount) {
-    if (stage[0] == 'p') { if (sPauseDiagLastReason == reason) return; sPauseDiagLastReason = reason; }
-    else { if (sPauseDiagLastDraw == reason) return; sPauseDiagLastDraw = reason; }
+    s32 *lastReason = stage[0] == 'p' ? &sPauseDiagLastReason :
+                      stage[0] == 'u' ? &sPauseDiagLastUpdate : &sPauseDiagLastDraw;
+    if (*lastReason == reason) return;
+    *lastReason = reason;
     fprintf(stderr, "bt3: pause %s reason=%d which=%d modern=%d custom=%d pad=%d menu=%p count=%d cursor=%d firstType=%d visible=%d\n",
             stage, reason, gPauseMenuWhich, Port_GameplayModern(), sModernPauseCustomVisible, pad, (void *)menu,
             menu != NULL ? menu->count : -1, menu != NULL ? menu->cursor : -1,
@@ -550,6 +553,12 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
 
     gPauseMenuWhich = which;
     menu = PauseMenu_GetMenu(which);
+#ifdef PORT
+    if (which == 0) {
+        PauseMenu_Diag("update", menu == NULL ? 1 : (menu->items == NULL ? 2 : 0),
+                       pad, menu, menu != NULL ? menu->count : 0);
+    }
+#endif
     /* A result menu can have no input owner; its skill-list script is unused there,
        but keep the source pointer valid without granting controller 0 input. */
     scriptPad = (pad >= 0 && pad <= 1) ? pad : 0;
@@ -560,6 +569,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
 #endif
     if (BtlMenu_Update(which, NULL, menu, pad)) {
 #ifdef PORT
+        if (which == 0) PauseMenu_Diag("update", 3, pad, menu, 0);
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
         sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
