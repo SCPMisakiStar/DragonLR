@@ -675,16 +675,14 @@ void PauseMenu_Draw(void) {
         BtlMenu_SetActive();
     }
 #ifdef PORT
-    /* The Remaster pause menu is rendered later by the ImGui foreground overlay.
-       Once its native tree has been published, do not draw the original menu underneath
-       it. Waiting for a renderer acknowledgement here creates a circular fallback:
-       the native menu remains visible until the overlay confirms a frame, even though
-       that confirmation is not needed to submit the overlay draw commands. */
+    /* Keep the native menu as a fallback until the ImGui overlay has actually
+       submitted at least one frame containing this pause menu. Publication alone
+       is not proof that the UI renderer was ready or that a draw was submitted. */
     {
         BtlMenuWork *work = BtlMenu_GetWork();
         BtlMenu *pauseMenu = sModernPauseMenuTree;
         if (work != NULL && pauseMenu != NULL && work->top == pauseMenu &&
-            Port_GameplayModern() && sModernPauseCustomVisible) {
+            Port_GameplayModern() && sModernPauseCustomVisible && ModernHud_PauseMenuDrawn()) {
             PauseMenu_Diag("draw", 0, -1, pauseMenu, 1);
             return;
         }
