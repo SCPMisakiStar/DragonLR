@@ -50,8 +50,9 @@ static int test_filesystem_scan(void) {
         goto done;
     }
     if (symlink(outside_path, link_path) != 0) goto done;
-    if (!PortZwProvider_InitFilesystemScan(&filesystem, root, 0x590u, 0x2f9u,
-            8u, 161u, filesystem_test_resolver, NULL, &ops)) goto done;
+    if (!PortZwProvider_InitFilesystemScan(&filesystem, root, PORT_ZW_PROVIDER_MODEL_FILE,
+            PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
+            PORT_ZW_PROVIDER_ROSTER_COUNT, filesystem_test_resolver, NULL, &ops)) goto done;
     if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
     if (result.fighter_count != 1u ||
         strcmp(result.fighters[0].files[10], "Goku_img.unk") != 0 ||
@@ -238,19 +239,36 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 int main(void) {
     CHECK(test_filesystem_scan());
     {
+        int fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterFilename(NULL, "goku_0_1p.pak", -1,
+                                                    &fighter_id) == 1);
+        CHECK(fighter_id == 0);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterFilename(NULL, "GT_Goku_0_1p.unk", -1,
+                                                    &fighter_id) == 1);
+        CHECK(fighter_id >= 0 && fighter_id < (int)PORT_ZW_PROVIDER_ROSTER_COUNT);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterFilename(NULL, "not_a_roster_fighter.pak", -1,
+                                                    &fighter_id) == 0);
+        CHECK(fighter_id == -99);
+    }
+    {
         PortZwProviderFilesystem filesystem;
         PortZwProviderScanOps scan_ops;
-        CHECK(PortZwProvider_InitFilesystemScan(&filesystem, ".", 0x590u, 0x2f9u,
-              8u, 161u, filesystem_test_resolver, NULL, &scan_ops));
+        CHECK(PortZwProvider_InitFilesystemScan(&filesystem, ".", PORT_ZW_PROVIDER_MODEL_FILE,
+              PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
+              PORT_ZW_PROVIDER_ROSTER_COUNT, filesystem_test_resolver, NULL, &scan_ops));
         CHECK(scan_ops.context == &filesystem);
         CHECK(scan_ops.list_entry != NULL);
         CHECK(scan_ops.inspect_content != NULL);
         CHECK(scan_ops.resolve_fighter != NULL);
         CHECK(!PortZwProvider_InitFilesystemScan(&filesystem,
-              "this-z-warriors-root-must-not-exist", 0x590u, 0x2f9u,
-              8u, 161u, filesystem_test_resolver, NULL, &scan_ops));
+              "this-z-warriors-root-must-not-exist", PORT_ZW_PROVIDER_MODEL_FILE,
+              PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
+              PORT_ZW_PROVIDER_ROSTER_COUNT, filesystem_test_resolver, NULL, &scan_ops));
         CHECK(!PortZwProvider_InitFilesystemScan(&filesystem, ".",
-              0x590u, 0x2f9u, 8u, 161u, NULL, NULL, &scan_ops));
+              PORT_ZW_PROVIDER_MODEL_FILE, PORT_ZW_PROVIDER_FACE_FILE,
+              PORT_ZW_PROVIDER_DATA_FILE, PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &scan_ops));
     }
     static const PortZwModelInfo body_model = {0};
     static const PortZwModelInfo hair_model = {0};
