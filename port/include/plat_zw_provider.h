@@ -7,6 +7,10 @@
 
 #define PORT_ZW_PROVIDER_FOLDER_CAPACITY 64u
 #define PORT_ZW_PROVIDER_PATH_CAPACITY 512u
+#define PORT_ZW_PROVIDER_MODEL_FILE 0x590u
+#define PORT_ZW_PROVIDER_FACE_FILE 0x2f9u
+#define PORT_ZW_PROVIDER_DATA_FILE 8u
+#define PORT_ZW_PROVIDER_ROSTER_COUNT 161u
 
 typedef struct PortZwProviderModInfo {
     char folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
@@ -124,6 +128,10 @@ typedef struct PortZwProviderScanOps {
 
 int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
                            PortZwProviderScanResult *out);
+/* Resolve the original 161-fighter roster from Dragon Rage filename prefixes.
+   Compatible with the callback signature accepted by InitFilesystemScan. */
+int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
+                                         int archive_index, int *fighter_id);
 /* Initialize callbacks that enumerate a real filesystem tree in stable lexical
    order, reject symlinks, inspect model/animation/effects PAKs, and validate
    PNG/JPEG portraits. Returns 0 for an invalid root/layout. */
