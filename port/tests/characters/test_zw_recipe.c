@@ -5,6 +5,14 @@
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
+static int filesystem_test_resolver(void *context, const char *filename,
+                                      int archive_index, int *fighter_id) {
+    (void)context; (void)filename; (void)archive_index;
+    if (fighter_id == NULL) return -1;
+    *fighter_id = 0;
+    return 1;
+}
+
 static PortZwModelInfo gModels[2];
 
 static int resolve_model(const char *donor, const PortZwModelInfo **model, void *context) {
@@ -176,6 +184,21 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 }
 
 int main(void) {
+    {
+        PortZwProviderFilesystem filesystem;
+        PortZwProviderScanOps scan_ops;
+        CHECK(PortZwProvider_InitFilesystemScan(&filesystem, ".", 0x590u, 0x2f9u,
+              8u, 161u, filesystem_test_resolver, NULL, &scan_ops));
+        CHECK(scan_ops.context == &filesystem);
+        CHECK(scan_ops.list_entry != NULL);
+        CHECK(scan_ops.inspect_content != NULL);
+        CHECK(scan_ops.resolve_fighter != NULL);
+        CHECK(!PortZwProvider_InitFilesystemScan(&filesystem,
+              "this-z-warriors-root-must-not-exist", 0x590u, 0x2f9u,
+              8u, 161u, filesystem_test_resolver, NULL, &scan_ops));
+        CHECK(!PortZwProvider_InitFilesystemScan(&filesystem, ".",
+              0x590u, 0x2f9u, 8u, 161u, NULL, NULL, &scan_ops));
+    }
     static const PortZwModelInfo body_model = {0};
     static const PortZwModelInfo hair_model = {0};
     static const PortZwModelInfo overlay_model = {0};
