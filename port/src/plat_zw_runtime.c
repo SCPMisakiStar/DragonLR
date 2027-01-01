@@ -574,6 +574,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     size_t size = 0u, n;
     unsigned char animation_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
     uint32_t i;
+    int base_character_id = -1;
     int ok = 0;
     if (recipe == NULL || provider == NULL || out_resources == NULL ||
         !PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
@@ -581,9 +582,12 @@ int PortZwRuntime_BuildResourceSetFromProvider(
         !runtime_parse_roster_identity(core.moves, &moves_identity) ||
         !runtime_parse_roster_identity(core.voice, &voice_identity) ||
         !runtime_parse_roster_identity(core.style != NULL && core.style[0] != '\0' ?
-                                        core.style : core.moves, &style_identity)) return 0;
+                                        core.style : core.moves, &style_identity) ||
+        !PortZwProvider_ResolveRosterName(NULL, moves_identity.name,
+                                           &base_character_id)) return 0;
     memset(&loader, 0, sizeof(loader));
     memset(&built, 0, sizeof(built));
+    built.base_character_id = base_character_id;
     memset(&anim_spec, 0, sizeof(anim_spec));
     memset(&effects_spec, 0, sizeof(effects_spec));
     loader.provider = provider;
