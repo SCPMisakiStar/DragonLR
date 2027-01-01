@@ -3630,7 +3630,7 @@ public class LauncherActivity extends Activity {
         } else if (panel == 2) {
             addPanelAction(content, "IMPORTAR ISO", true, this::openIsoPicker);
             addIsoIdentificationSwitch(content);
-            addSettingNote(content, "Desactivado: exige los SHA-1 exactos de la ISO original USA. Activado: permite una ISO modificada si conserva una estructura PS2 válida. No garantiza compatibilidad con todos los mods.");
+            addSettingNote(content, "OFF: exige los SHA-1 exactos de la ISO original USA. ON: permite continuar con una ISO modificada si conserva una estructura PS2 válida. No omite las comprobaciones estructurales ni garantiza compatibilidad con todos los mods.");
             TextView section = createPanelText("ISO IMPORTADAS", 14, HIGHLIGHT_COLOR);
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5540,34 +5540,49 @@ public class LauncherActivity extends Activity {
     }
 
     private void addIsoIdentificationSwitch(LinearLayout content) {
+        final boolean initialEnabled = isFlexibleIsoIdentificationEnabled();
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(7), dp(12), dp(7));
         row.setBackground(panelBackground(Color.argb(35, 255, 255, 255), 8));
+        row.setFocusable(true);
+        row.setClickable(true);
 
-        TextView label = createPanelText("Identificación flexible de ISO", 14, NORMAL_COLOR);
+        TextView label = createPanelText("Decompilación flexible", 14, NORMAL_COLOR);
         label.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(label, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        TextView state = createPanelText(initialEnabled ? "ON" : "OFF", 12,
+                initialEnabled ? HIGHLIGHT_COLOR : Color.LTGRAY);
+        state.setGravity(Gravity.CENTER);
+        state.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        state.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(state, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
 
         Switch toggle = new Switch(this);
         toggle.setTextOn("");
         toggle.setTextOff("");
         toggle.setShowText(false);
-        toggle.setChecked(isFlexibleIsoIdentificationEnabled());
-        toggle.setContentDescription(launcherText("Identificación flexible de ISO"));
+        toggle.setChecked(initialEnabled);
+        toggle.setContentDescription(launcherText("Decompilación flexible"));
         toggle.setThumbTintList(new ColorStateList(
                 new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
                 new int[] { HIGHLIGHT_COLOR, Color.LTGRAY }));
         toggle.setTrackTintList(new ColorStateList(
                 new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
-                new int[] { Color.argb(150, 255, 183, 35), Color.argb(110, 220, 220, 220) }));
+                new int[] { Color.argb(190, 255, 183, 35), Color.argb(150, 220, 220, 220) }));
         row.addView(toggle, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+
         toggle.setOnCheckedChangeListener((button, checked) -> {
             getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE).edit()
-                    .putBoolean(KEY_ISO_FLEXIBLE_IDENTIFICATION, checked).apply();
+                    .putBoolean(KEY_ISO_FLEXIBLE_IDENTIFICATION, checked).commit();
+            state.setText(checked ? "ON" : "OFF");
+            state.setTextColor(checked ? HIGHLIGHT_COLOR : Color.LTGRAY);
         });
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
