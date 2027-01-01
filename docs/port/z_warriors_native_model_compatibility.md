@@ -617,6 +617,10 @@ The helper currently uses the donor project's 161-entry roster table size. Befor
 Archive-index mapping exposes two deliberately distinct entry points: `PortZwProvider_MapArchiveIndexWithLayout` accepts the archive offsets and roster count from the active game tables; `PortZwProvider_MapArchiveIndex` is the compatibility helper with the currently documented provisional constants. Face and character-table indices can infer a fighter identity, but only model slots 0–9 are eligible for model-resource collection. The Android scanner must not treat face/gauge or table entries as model PAKs.
 
 
+### Stock archive path bridge
+
+`PortZwProvider_StockFileFromArchive()` now adapts the provider's stock-resource callback to the game's existing `Port_FilePath()`/ADXF layer. It maps `(fighter_id, kind 0..9)` to the original zero-based archive file index (`MODEL_FILE + fighter_id * 10 + kind - 1`) and uses a caller-supplied ADXF partition ID rather than guessing which partition registered `pzs3us1`. Its host fixture verifies the mapping, rejects non-model kinds, and preserves the output path on lookup failure. Android integration must still supply the actual partition ID captured by the game when its archive is registered.
+
 ### End-to-end native recipe composition entry point
 
 Fusion now has `PortZwRuntime_BuildRecipeModel()` in `plat_zw_runtime.c`. It accepts a parsed recipe plus a typed donor-PAK loader callback, resolves and caches the body/part/overlay/extra-layer models, validates each native PAK, extracts the mesh/texture/chain parts and texture picture/ramp counts, constructs the 30-origin source tables, builds the record plan, and calls the existing native mesh/texture/chain composer. The output PAK and texture remap are committed only after the existing composer has produced and validated the final model. It is bounded to 29 unique model donors and the existing 9 MiB per-resource limit. A host test covers missing/error callback statuses and output/remap transactionality.
