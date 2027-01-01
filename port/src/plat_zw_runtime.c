@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <errno.h>
 #include <limits.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "../../include/sys/file.h"
@@ -224,6 +225,11 @@ done:
 }
 
 
+static uint32_t runtime_read_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 typedef struct PortZwRuntimeProviderLoadContext {
     const PortZwProvider *provider;
     char currently_building_folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
@@ -298,16 +304,19 @@ static int runtime_provider_load_model(void *context,
         Heap_Free(raw);
         got = actual_size;
     } else {
-        lstat(path, &st);
-        if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode) ||
-            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE)
-            return 0;
-        fp = fopen(path, "rb");
-        if (fp == NULL) return 0;
-        if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) ||
-            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
-            fclose(fp);
-            return 0;
+        {
+            int fd = open(path, O_RDONLY | O_NOFOLLOW);
+            if (fd < 0) return 0;
+            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+                st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+                close(fd);
+                return 0;
+            }
+            fp = fdopen(fd, "rb");
+            if (fp == NULL) {
+                close(fd);
+                return 0;
+            }
         }
         buffer = malloc((size_t)st.st_size);
         if (buffer == NULL) {
