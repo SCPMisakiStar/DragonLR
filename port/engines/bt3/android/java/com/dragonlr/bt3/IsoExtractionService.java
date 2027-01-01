@@ -25,7 +25,7 @@ final class IsoExtractionService {
     }
 
     private static native boolean nativeStartExtraction(
-            String root, String iso, String installName, String diagnosticPath, boolean flexible);
+            String root, String iso, String installName, String diagnosticPath, boolean flexible, boolean repair);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
     private static native boolean nativeJoinExtraction();
@@ -57,13 +57,27 @@ final class IsoExtractionService {
         installations.deleteUnfinishedInstalls();
         String folder = installations.nextInstallFolder(entries);
         File installDirectory = installations.internalInstallDirectory(folder);
-        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, flexible, listener);
+        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, flexible, false, listener);
         return new Result(result.success, result.error, folder);
     }
 
+    static Result repair(File installDirectory, File iso, String diagnosticPath, ProgressListener listener) {
+        if (installDirectory == null || iso == null) {
+            return new Result(false, "No se pudo localizar la instalación seleccionada.", "");
+        }
+        File gameDataRoot = installDirectory.getParentFile();
+        File nativeRoot = gameDataRoot == null ? null : gameDataRoot.getParentFile();
+        if (nativeRoot == null || !installDirectory.isDirectory()
+                || !new File(installDirectory, ".installed").isFile()) {
+            return new Result(false, "La instalación seleccionada no está completa o no es válida.", installDirectory.getName());
+        }
+        String folder = installDirectory.getName();
+        return extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, false, true, listener);
+    }
+
     private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
-            String diagnosticPath, boolean flexible, ProgressListener listener) {
-        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath, flexible)) {
+            String diagnosticPath, boolean flexible, boolean repair, ProgressListener listener) {
+        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath, flexible, repair)) {
             // A failed start does not transfer ownership of the imported ISO or prove the install directory is safe to remove.
             return new Result(false, "No se pudo iniciar el proceso nativo de extracción.", folder);
         }
@@ -110,7 +124,7 @@ final class IsoExtractionService {
             return new Result(false, "No se pudo confirmar la finalización del proceso nativo.", folder);
         }
 
-        if (!success) {
+        if (!success && !repair) {
             // Keep potentially large recursive cleanup off the UI thread.
             deleteRecursively(installDirectory);
             iso.delete();
