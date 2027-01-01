@@ -1,5 +1,11 @@
 #include "plat_zw_compose.h"
 
+static int compose_prepare_batch_fit_record(const PortZwModelInfo *body,
+                                             const PortZwModelInfo *donor,
+                                             uint16_t node, int donor_index,
+                                             int target_record_index, const float delta[3],
+                                             PortZwBatchFit *out);
+
 #include <math.h>
 #include <float.h>
 #include <stdlib.h>
