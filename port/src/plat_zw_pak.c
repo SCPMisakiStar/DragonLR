@@ -1232,6 +1232,9 @@ int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
     const unsigned char *sources[4];
     size_t source_sizes[4];
     PortZwPakInfo infos[4];
+    PortZwModelInfo validated_model;
+    PortZwTextureInfo validated_textures;
+    PortZwChainInfo validated_chains;
     PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT];
     PortPakEntryInfo body17, style17;
     unsigned char *part17_copy = NULL;
@@ -1282,7 +1285,8 @@ int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
 
     if (!PortZwPak_BuildModel(parts, &built, &built_size) ||
         !PortZwPak_InspectModel(built, built_size, &infos[0]) ||
-        !PortZwPak_ValidateNativeModel(built, built_size)) goto fail;
+        !PortZwPak_ValidateNativeModel(built, built_size, &validated_model,
+                                       &validated_textures, &validated_chains)) goto fail;
     free(part17_copy);
     *out_pak = built;
     *out_size = built_size;
