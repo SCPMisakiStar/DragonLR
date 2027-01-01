@@ -4,14 +4,6 @@
 
 #include "plat_zw_runtime.h"
 
-/* The provider's stock-archive adapter calls the engine file resolver. Runtime
-   host tests deliberately have no game archive, so this stub reports missing. */
-int Port_FilePath(int partition_id, int file_id, const char *filename,
-                  char *out, int out_capacity) {
-    (void)partition_id; (void)file_id; (void)filename; (void)out; (void)out_capacity;
-    return 0;
-}
-
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
 static int gFileGetSizeCalls;
