@@ -62,11 +62,32 @@ if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/bu
 python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
-"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iport/include \
+"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iinclude -Iport/include \
     port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
 
-"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -Iport/include -I"$SDL_OUT/include" \
-    port/engines/bt3/android/native/loader.cpp port/engines/bt3/android/native/loader_game.cpp port/engines/bt3/android/native/loader_input.cpp port/engines/bt3/android/native/loader_api.cpp port/engines/bt3/android/native/loader_installer.cpp port/engines/bt3/android/native/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+# The launcher owns the recipe-to-package builder and the isolated GLES3 showroom.
+# It uses loose extracted pzs3usN files; it never calls into the live battle renderer.
+ZW_OBJS=()
+for source in \
+    port/src/plat_pak_inspector.c \
+    port/src/plat_zw_pak.c \
+    port/src/plat_zw_compose.c \
+    port/src/plat_zw_recipe.c \
+    port/src/plat_zw_provider.c \
+    port/src/plat_zw_runtime.c; do
+    object="port/build/android/$(basename "${source%.c}")_launcher.o"
+    "$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c99 -D_XOPEN_SOURCE=700 \
+        -Iinclude -Iport/include -Iport/setup "$source" -o "$object"
+    ZW_OBJS+=("$object")
+done
+
+"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iinclude -Iport/setup -Iport/include -I"$SDL_OUT/include" \
+    port/engines/bt3/android/native/loader.cpp port/engines/bt3/android/native/loader_game.cpp port/engines/bt3/android/native/loader_input.cpp port/engines/bt3/android/native/loader_api.cpp port/engines/bt3/android/native/loader_installer.cpp port/engines/bt3/android/native/loader_device_info.cpp \
+    port/engines/bt3/android/native/zwarriors_preview_bridge.cpp \
+    port/engines/bt3/android/native/studio_preview_jni.cpp \
+    port/engines/bt3/android/native/studio_preview_stubs.cpp \
+    port/setup/native.cpp port/build/android/plat_characters_launcher.o "${ZW_OBJS[@]}" \
+    -L"$SDL_OUT/lib" -lSDL3 -lGLESv3 -llog -landroid -lm -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
