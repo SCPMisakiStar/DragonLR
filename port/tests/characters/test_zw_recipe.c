@@ -1,5 +1,8 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include "plat_zw_recipe.h"
 #include "plat_zw_provider.h"
 
@@ -11,6 +14,55 @@ static int filesystem_test_resolver(void *context, const char *filename,
     if (fighter_id == NULL) return -1;
     *fighter_id = 0;
     return 1;
+}
+
+static int filesystem_test_resolver(void *context, const char *filename,
+                                      int archive_index, int *fighter_id) {
+    (void)context; (void)filename; (void)archive_index;
+    if (fighter_id == NULL) return -1;
+    *fighter_id = 0;
+    return 1;
+}
+
+static int test_filesystem_scan(void) {
+    char root[] = "/tmp/zw-provider-XXXXXX";
+    char image_path[512], link_path[512], outside_path[512];
+    unsigned char png[24] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    PortZwProviderFilesystem filesystem;
+    PortZwProviderScanOps ops;
+    PortZwProviderScanResult result;
+    FILE *fp;
+    int ok = 0;
+    if (mkdtemp(root) == NULL) return 0;
+    snprintf(image_path, sizeof(image_path), "%s/Goku_img.unk", root);
+    snprintf(link_path, sizeof(link_path), "%s/linked_img.unk", root);
+    snprintf(outside_path, sizeof(outside_path), "%s/outside", root);
+    fp = fopen(image_path, "wb");
+    if (fp == NULL) goto done;
+    if (fwrite(png, 1u, sizeof(png), fp) != sizeof(png) || fclose(fp) != 0) {
+        unlink(image_path);
+        goto done;
+    }
+    fp = fopen(outside_path, "wb");
+    if (fp == NULL) goto done;
+    if (fwrite(png, 1u, sizeof(png), fp) != sizeof(png) || fclose(fp) != 0) {
+        unlink(outside_path);
+        goto done;
+    }
+    if (symlink(outside_path, link_path) != 0) goto done;
+    if (!PortZwProvider_InitFilesystemScan(&filesystem, root, 0x590u, 0x2f9u,
+            8u, 161u, filesystem_test_resolver, NULL, &ops)) goto done;
+    if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
+    if (result.fighter_count != 1u ||
+        strcmp(result.fighters[0].files[10], "Goku_img.unk") != 0 ||
+        result.fighters[0].sizes[10] != sizeof(png)) goto done;
+    ok = 1;
+done:
+    unlink(link_path);
+    unlink(image_path);
+    unlink(outside_path);
+    rmdir(root);
+    return ok;
 }
 
 static PortZwModelInfo gModels[2];
@@ -184,6 +236,7 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 }
 
 int main(void) {
+    CHECK(test_filesystem_scan());
     {
         PortZwProviderFilesystem filesystem;
         PortZwProviderScanOps scan_ops;
