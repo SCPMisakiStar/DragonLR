@@ -491,7 +491,7 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         char afsHeaderInfo[256];
         snprintf(afsHeaderInfo, sizeof(afsHeaderInfo),
                  "[diag] AFS header %s: magic=%02X %02X %02X %02X countLE=%u archiveBytes=%llu tableBytes=%llu",
-                 f->path, head[0], head[1], head[2], head[3], count,
+                 f->path.c_str(), head[0], head[1], head[2], head[3], count,
                  (unsigned long long)f->size,
                  (unsigned long long)((Uint64)count * 8 + 8));
         say(afsHeaderInfo);
