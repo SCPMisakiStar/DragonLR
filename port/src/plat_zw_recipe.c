@@ -102,6 +102,21 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
     return NULL;
 }
 
+const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer) {
+    static const char *const keys[12] = {
+        "hair", "head", "face", "chest", "waist", "upperarms",
+        "forearms", "hands", "hips", "shins", "feet", "accessories"
+    };
+    char key[PORT_ZW_RECIPE_KEY_CAPACITY];
+    size_t n;
+    if (!recipe_valid(recipe) || slot >= 12u || (layer != 0 && layer != 1)) return NULL;
+    n = strlen(keys[slot]);
+    if (n + (layer ? 1u : 0u) >= sizeof(key)) return NULL;
+    if (layer) key[0] = '+';
+    memcpy(key + (layer ? 1u : 0u), keys[slot], n + 1u);
+    return PortZwRecipe_Get(recipe, key);
+}
+
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key) {
     static const char *const required[] = { "body", "moves" };
     size_t i;
