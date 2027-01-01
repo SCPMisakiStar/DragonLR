@@ -1,7 +1,6 @@
 #include "common.h"
 #include "battle/btl_seq.h"
 #ifdef PORT
-#include <stdio.h>
 extern void Port_TransformSelectorReset(void);
 extern int Port_Setting(const char *name, int def);
 extern int Port_GameplayModern(void);
@@ -1355,12 +1354,6 @@ s32 BtlSeqFight_PreUpdate(BtlSeqWaitCtx *ctx) {
 
 /* State 3 update: opens / runs the pause menu, then checks for the end of the battle (-> 4, or 6 without a finish scene). */
 s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
-#ifdef PORT
-    static s32 sPausePollLast = -1;
-    static s32 sPauseFlagLast = -1;
-    s32 pausePressed = 0;
-    s32 pauseFlag;
-#endif
     /* Training mode 8 has no stock pause menu. Allow its pause path only for the
        Remaster, which supplies a dedicated safe menu tree; preserve stock behavior otherwise. */
     if (Battle_GetMode() != 8
@@ -1368,27 +1361,7 @@ s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
         || Port_GameplayModern()
 #endif
     ) {
-#ifdef PORT
-        pauseFlag = (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) != 0;
-        if (ctx->poll != NULL && !pauseFlag) {
-            pausePressed = ctx->poll();
-        }
-        if (pausePressed != sPausePollLast) {
-            fprintf(stderr, "bt3: pause input poll=%d mode=%d modern=%d pollFn=%d flags=%08x\n",
-                    pausePressed, Battle_GetMode(), Port_GameplayModern(), ctx->poll != NULL,
-                    (unsigned)Battle_GetWork()->flags);
-            sPausePollLast = pausePressed;
-        }
-        if (pauseFlag != sPauseFlagLast) {
-            fprintf(stderr, "bt3: pause flag=%d mode=%d modern=%d flags=%08x\n",
-                    pauseFlag, Battle_GetMode(), Port_GameplayModern(),
-                    (unsigned)Battle_GetWork()->flags);
-            sPauseFlagLast = pauseFlag;
-        }
-        if (pausePressed) {
-#else
         if (ctx->poll != NULL && !(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) && ctx->poll()) {
-#endif
             if (Battle_GetMode() == 7) {
                 BattleResult_Set(BTL_RESULT_ABORT, 0);
             } else if (BattleReplay_IsActive() && BattleReplay_IsLoaded() && BtlPause_GetPad() == 1) {
