@@ -14,6 +14,7 @@
  */
 #include "common.h"
 #include "battle/bobj_a.h"
+#include <stdio.h>
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern s32 memcmp(const void *a, const void *b, u32 n);
@@ -23,7 +24,7 @@ extern void Vec4_Set(Vec4 *dst, f32 x, f32 y, f32 z, f32 w);
 extern void Vec4_Copy(Vec4 *dst, Vec4 *src);
 extern void Vec3_Sub(Vec4 *dst, Vec4 *a, Vec4 *b);
 extern void Mtx_MulVec4(Vec4 *dst, Mtx44 *m, Vec4 *v);
-extern void Bpe_Decode(void *src, void *dst, s32 *size);
+extern void *Bpe_DecodeChecked(void *src, u32 srcSize, void *dst, u32 dstSize, s32 *size);
 extern f32 BtlObj_GetUnk44FC4(void);
 #ifdef PORT /* PC build: the full parameter list (see BtlObjMdl_CopyTexAlpha) */
 extern void Res_RelocateOffsets(void *out, void *base, void *hdr);
@@ -364,9 +365,56 @@ BobjAnim *BtlObjAnim_Load(BobjObj *obj, void *buf, s32 anim, s32 *size) {
     if (anim >= BOBJ_ANIM_MAX) {
         ret = (tbl + anim)[0x2A]; /* mdl->anims[anim]: runs on into modelAnims[] and the tables behind it */
         *size = 1;
-    } else if (obj->mdl.anims[anim] != NULL) {
-        Bpe_Decode(obj->mdl.anims[anim], buf, size);
-        ret = buf;
+    } else if (anim >= 0 && obj->mdl.anims[anim] != NULL) {
+        /* The slot pointer is stored at object +0x14; file[1] is the animation table. */
+        u8 *slot = *(u8 **)((u8 *)obj + 0x14);
+        u8 *file = slot != NULL ? slot + 0x10 : NULL;
+        u8 *fileBuf = file != NULL ? *(u8 **)file : NULL;
+        s32 fileSize = file != NULL ? *(s32 *)(file + 4) : 0;
+        s32 fileId = file != NULL ? *(s32 *)(file + 8) : -1;
+        u32 *offsets = (u32 *)fileBuf;
+        u32 tableIndex = (u32)anim + 1;
+        u32 tableEnd = (tableIndex + 1) * sizeof(u32);
+        u32 entryStart = 0;
+        u32 entryEnd = 0;
+        u32 entrySize = 0;
+        u32 rawSize = 0;
+        u32 packSize = 0;
+        void *src = obj->mdl.anims[anim];
+
+        *size = 0;
+        if (fileBuf == NULL || fileSize < 0 || tableEnd > (u32)fileSize) {
+            fprintf(stderr, "[bpeanim] reject table file=%d anim=%d fileBytes=%d\n",
+                    fileId, anim, fileSize);
+            return NULL;
+        }
+        entryStart = offsets[tableIndex];
+        entryEnd = offsets[tableIndex + 1];
+        if (entryStart < tableEnd || entryStart > entryEnd || entryEnd > (u32)fileSize ||
+            (entryStart & 3) != 0 || (entryEnd & 3) != 0 ||
+            src != fileBuf + entryStart || entryEnd - entryStart < 8) {
+            fprintf(stderr,
+                    "[bpeanim] reject entry file=%d anim=%d start=%u end=%u fileBytes=%d src=%p expected=%p\n",
+                    fileId, anim, entryStart, entryEnd, fileSize, src,
+                    entryStart <= (u32)fileSize ? fileBuf + entryStart : NULL);
+            return NULL;
+        }
+        entrySize = entryEnd - entryStart;
+        rawSize = *(u32 *)src;
+        packSize = *((u32 *)src + 1);
+        if (rawSize < sizeof(BobjAnim) || rawSize > BOBJ_WORK_LAYER_SIZE ||
+            packSize == 0 || packSize > entrySize - 8) {
+            fprintf(stderr,
+                    "[bpeanim] reject header file=%d anim=%d entryBytes=%u raw=%u pack=%u maxOutput=%u\n",
+                    fileId, anim, entrySize, rawSize, packSize, BOBJ_WORK_LAYER_SIZE);
+            return NULL;
+        }
+        ret = Bpe_DecodeChecked(src, entrySize, buf, BOBJ_WORK_LAYER_SIZE, size);
+        if (ret == NULL) {
+            fprintf(stderr,
+                    "[bpeanim] decode failed file=%d anim=%d entryBytes=%u raw=%u pack=%u\n",
+                    fileId, anim, entrySize, rawSize, packSize);
+        }
     } else {
         ret = NULL;
     }
