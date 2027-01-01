@@ -314,7 +314,7 @@ BtlMenu *PauseMenu_GetMenu(s32 which) {
             break;
 #ifdef PORT
         case 8:
-            if (Port_GameplayModern() && sPauseMenuTraining.count == 3) {
+            if (sPauseMenuTraining.count == 3) {
                 menu = &sPauseMenuTraining;
             }
             break;
