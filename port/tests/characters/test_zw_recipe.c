@@ -77,6 +77,7 @@ static int provider_scan_list(void *context, const char *directory, uint32_t ind
     if (strlen(entry->name) >= capacity) return -1;
     strcpy(name, entry->name);
     *is_directory=entry->directory; *is_symlink=entry->symlink;
+    if (gScanInvalidEntryFlag && index == 0u && directory[0] == '\0') *is_directory = 2;
     *size_bytes=entry->size;
     return 1;
 }
@@ -89,6 +90,7 @@ static int provider_scan_inspect(void *context, const char *path,
     return 0;
 }
 static int gScanResolveStatus = 1;
+static int gScanInvalidEntryFlag = 0;
 static int provider_scan_fighter_id(void *context, const char *filename,
                                     int archive_index, int *fighter_id) {
     (void)context; (void)archive_index;
@@ -473,6 +475,10 @@ int main(void) {
             CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
             CHECK(strcmp(scan_result.fighters[0].files[0], "preserve") == 0);
             gScanResolveStatus = 1;
+            gScanInvalidEntryFlag = 1;
+            CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
+            CHECK(strcmp(scan_result.fighters[0].files[0], "preserve") == 0);
+            gScanInvalidEntryFlag = 0;
         }
 
         {
