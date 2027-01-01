@@ -39,6 +39,9 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key);
 /* Validate the minimum native Z Warriors recipe contract: non-empty body= and moves=. */
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key);
 
+/* Resolve one of the twelve creator slots from hair= .. accessories= or +hair= .. +accessories=. */
+const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer);
+
 /* Set or append a key. Existing duplicate keys are retained; the last value is updated. */
 int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value);
 
