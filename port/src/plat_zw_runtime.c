@@ -521,8 +521,8 @@ int PortZwRuntime_BuildResourceSetFromProvider(
         !PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
         !runtime_parse_roster_identity(core.moves, &moves_identity) ||
         !runtime_parse_roster_identity(core.voice, &voice_identity) ||
-        !runtime_parse_roster_identity(core.style != NULL ? core.style : core.moves,
-                                        &style_identity)) return 0;
+        !runtime_parse_roster_identity(core.style != NULL && core.style[0] != '\0' ?
+                                        core.style : core.moves, &style_identity)) return 0;
     memset(&loader, 0, sizeof(loader));
     memset(&built, 0, sizeof(built));
     memset(&anim_spec, 0, sizeof(anim_spec));
