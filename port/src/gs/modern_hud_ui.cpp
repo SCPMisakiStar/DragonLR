@@ -395,6 +395,12 @@ bool ModernHud_Active(void) {
     if (!Port_GameplayModern()) {
         return false;
     }
+    /* The pause menu is published by the native battle-menu update and does not depend on
+       the fight-panels snapshot. Check it first: training and some duel states can have no
+       readable HUD snapshot while the pause menu is still valid and must be rendered. */
+    if (pause_menu_active()) {
+        return true;
+    }
     /* Result overlays belong to an active battle only. Read the live fight snapshot before
        considering them so the previous result cannot leak onto loading / menu screens. */
     if (!PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
@@ -404,7 +410,7 @@ bool ModernHud_Active(void) {
     }
     sFrameSnapshotReady = true;
     /* The post-battle Duel menu is independent of the combat HUD visibility setting. */
-    if (duel_result_menu_active() || pause_menu_active()) {
+    if (duel_result_menu_active()) {
         return true;
     }
     if (hudVisibility == 0) {
