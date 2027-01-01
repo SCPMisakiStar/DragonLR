@@ -1,0 +1,41 @@
+#ifndef PORT_PLAT_ZW_PROVIDER_H
+#define PORT_PLAT_ZW_PROVIDER_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include "plat_zw_recipe.h"
+
+#define PORT_ZW_PROVIDER_FOLDER_CAPACITY 64u
+#define PORT_ZW_PROVIDER_PATH_CAPACITY 512u
+
+typedef struct PortZwProviderModInfo {
+    char folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
+    int is_new;
+    int target;
+    int template_fighter;
+    int chara;
+} PortZwProviderModInfo;
+
+/* mod_file returns 1 for a valid override, 0 when that kind is absent, and -1
+   when an override exists but is unreadable/invalid. The latter must fail closed. */
+typedef struct PortZwProvider {
+    void *context;
+    int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
+    int (*inspect_mod)(void *context, const char *folder,
+                       const char *currently_building_folder, PortZwProviderModInfo *out);
+    int (*mod_file)(void *context, const char *folder, uint32_t kind,
+                    char *path, size_t path_capacity);
+    int (*stock_file)(void *context, int fighter_id, uint32_t kind,
+                      char *path, size_t path_capacity);
+} PortZwProvider;
+
+/* Resolve one original Dragon Rage resource kind:
+   0..9 model PAK (four costumes + four damaged + animation/effects),
+   10 face, 11..12 gauge face. The output path is committed only on success. */
+int PortZwProvider_ResolveResource(const PortZwProvider *provider,
+                                   const PortZwRecipeDonorIdentity *donor,
+                                   const char *currently_building_folder,
+                                   uint32_t kind, char *out_path,
+                                   size_t out_path_capacity);
+
+#endif
