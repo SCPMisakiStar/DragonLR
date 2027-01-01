@@ -347,7 +347,7 @@ int main(void) {
         {
             ProviderFolderFixture fixture = {
                 {"Test Fighter", "Replacement", NULL, NULL},
-                {"mode=new\\ntemplate=12\\n", "mode=replace\\ntarget=7\\n", NULL, NULL}
+                {"mode=new\ntemplate=12\n", "mode=replace\ntarget=7\n", NULL, NULL}
             };
             PortZwProviderFolderOps ops;
             PortZwProviderRegistry registry;
