@@ -749,15 +749,20 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       void *fighter_context,
                                       PortZwProviderScanOps *out_ops) {
     size_t n;
+    char normalized[PORT_ZW_PROVIDER_PATH_CAPACITY];
     struct stat root_stat;
     if (filesystem == NULL || root == NULL || root[0] == '\0' ||
         out_ops == NULL || model_file == 0u || face_file == 0u ||
         data_file == 0u || fighter_count == 0u ||
-        fighter_count > 0xffffffffu / 10u || lstat(root, &root_stat) != 0 ||
-        !S_ISDIR(root_stat.st_mode) || S_ISLNK(root_stat.st_mode)) return 0;
+        fighter_count > 0xffffffffu / 10u) return 0;
     n = strlen(root);
-    if (n >= sizeof(filesystem->root)) return 0;
-    memcpy(filesystem->root, root, n + 1u);
+    while (n > 1u && root[n - 1u] == '/') --n;
+    if (n >= sizeof(normalized)) return 0;
+    memcpy(normalized, root, n);
+    normalized[n] = '\0';
+    if (lstat(normalized, &root_stat) != 0 ||
+        !S_ISDIR(root_stat.st_mode) || S_ISLNK(root_stat.st_mode)) return 0;
+    memcpy(filesystem->root, normalized, n + 1u);
     filesystem->model_file = model_file;
     filesystem->face_file = face_file;
     filesystem->data_file = data_file;
@@ -899,12 +904,20 @@ int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
                                          const char *mods_root, const char *folder,
                                          PortZwProviderScanOps *out_ops) {
     char root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char normalized_mods_root[PORT_ZW_PROVIDER_PATH_CAPACITY];
     struct stat root_stat;
+    size_t root_length;
     int n;
     if (mods_root == NULL || mods_root[0] == '\0' ||
-        !provider_valid_folder(folder) || lstat(mods_root, &root_stat) != 0 ||
+        !provider_valid_folder(folder)) return 0;
+    root_length = strlen(mods_root);
+    while (root_length > 1u && mods_root[root_length - 1u] == '/') --root_length;
+    if (root_length >= sizeof(normalized_mods_root)) return 0;
+    memcpy(normalized_mods_root, mods_root, root_length);
+    normalized_mods_root[root_length] = '\0';
+    if (lstat(normalized_mods_root, &root_stat) != 0 ||
         S_ISLNK(root_stat.st_mode) || !S_ISDIR(root_stat.st_mode)) return 0;
-    n = snprintf(root, sizeof(root), "%s/%s", mods_root, folder);
+    n = snprintf(root, sizeof(root), "%s/%s", normalized_mods_root, folder);
     if (n < 0 || (size_t)n >= sizeof(root)) return 0;
     return PortZwProvider_InitFilesystemScan(
         filesystem, root, PORT_ZW_PROVIDER_MODEL_FILE,
