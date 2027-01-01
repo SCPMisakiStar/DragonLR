@@ -493,7 +493,7 @@ int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
                                            PortZwProviderFolderOps *out_ops) {
     struct stat st;
     size_t n;
-    if (filesystem == NULL || mods_root == NULL || mods_root[0] == '\\0' ||
+    if (filesystem == NULL || mods_root == NULL || mods_root[0] == '\0' ||
         out_ops == NULL || lstat(mods_root, &st) != 0 ||
         S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode)) return 0;
     n = strlen(mods_root);
@@ -509,7 +509,7 @@ int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
 int PortZwProvider_InitFilesystemFolderOpsFromEnv(PortZwProviderFilesystem *filesystem,
                                                   PortZwProviderFolderOps *out_ops) {
     const char *root = getenv("BT3_MODS");
-    return root != NULL && root[0] != '\\0' ?
+    return root != NULL && root[0] != '\0' ?
         PortZwProvider_InitFilesystemFolderOps(filesystem, root, out_ops) : 0;
 }
 
@@ -609,7 +609,7 @@ static int provider_fs_ignored_resource_name(const char *filename) {
         unsigned char ch = (unsigned char)filename[i];
         lower[i] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
     }
-    lower[n] = '\\0';
+    lower[n] = '\0';
     if (strstr(lower, "voice") != NULL ||
         strcmp(lower, "portrait_custom.bin") == 0 ||
         strcmp(lower, "hud_photo.raw") == 0) return 1;
