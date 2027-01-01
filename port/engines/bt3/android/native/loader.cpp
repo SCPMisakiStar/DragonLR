@@ -364,11 +364,11 @@ void install_tbo_button_art(const std::string &root) {
         const std::string from = std::string("engine_tbo/ui/") + name + ".webp";
         const std::string to = directory + name + ".png";
         const int64_t expected = asset_size(from.c_str());
-        if (expected < 0) { fprintf(stderr, "bt3: missing WebP button asset: %s\\n", name); continue; }
-        if (!decode_webp_asset_to_png(from.c_str(), to)) { fprintf(stderr, "bt3: WebP button decode failed: %s\\n", name); continue; }
+        if (expected < 0) { fprintf(stderr, "bt3: missing WebP button asset: %s\n", name); continue; }
+        if (!decode_webp_asset_to_png(from.c_str(), to)) { fprintf(stderr, "bt3: WebP button decode failed: %s\n", name); continue; }
         struct stat st;
-        if (stat(to.c_str(), &st) != 0 || st.st_size <= 0) { fprintf(stderr, "bt3: invalid decoded button PNG: %s\\n", name); continue; }
-        fprintf(stderr, "bt3: installed button %s (%lld APK bytes)\\n", name, (long long)expected);
+        if (stat(to.c_str(), &st) != 0 || st.st_size <= 0) { fprintf(stderr, "bt3: invalid decoded button PNG: %s\n", name); continue; }
+        fprintf(stderr, "bt3: installed button %s (%lld APK bytes)\n", name, (long long)expected);
     }
 }
 // Install the bundled English catalogs into the shared app folder. Existing files are user data:
@@ -622,24 +622,24 @@ int main(int, char **) {
     std::string dataBase = internal != NULL ? std::string(internal) + "/" : root;
     const bool installedInternal = Native_Installed(dataBase, installName);
     const bool installedShared = Native_Installed(root, installName);
-    fprintf(stderr, "bt3: launch args installName='%s' selectedIso='%s'\\n",
+    fprintf(stderr, "bt3: launch args installName='%s' selectedIso='%s'\n",
             installName.c_str(), selectedIso.empty() ? "(none)" : selectedIso.c_str());
-    fprintf(stderr, "bt3: storage paths internal='%s' shared='%s'\\n",
+    fprintf(stderr, "bt3: storage paths internal='%s' shared='%s'\n",
             internal != NULL ? internal : "(null)", root.c_str());
-    fprintf(stderr, "bt3: install markers internal=%d shared=%d\\n",
+    fprintf(stderr, "bt3: install markers internal=%d shared=%d\n",
             installedInternal ? 1 : 0, installedShared ? 1 : 0);
     if (!installedInternal && installedShared) {
         dataBase = root; // unpacked into the shared storage by an earlier version
-        fprintf(stderr, "bt3: selecting legacy shared-storage game data\\n");
+        fprintf(stderr, "bt3: selecting legacy shared-storage game data\n");
     }
     if (!Native_Installed(dataBase, installName)) {
-        fprintf(stderr, "bt3: game data is not installed at '%s'; starting in-port installer\\n",
+        fprintf(stderr, "bt3: game data is not installed at '%s'; starting in-port installer\n",
                 dataBase.c_str());
         if (!Android_InstallGameData(dataBase, selectedIso, installName)) {
-            fprintf(stderr, "bt3: game-data installation did not complete; aborting game startup\\n");
+            fprintf(stderr, "bt3: game-data installation did not complete; aborting game startup\n");
             return fail("Los datos del juego no están instalados o la instalación no terminó. Revisa el registro de diagnóstico.");
         }
-        fprintf(stderr, "bt3: in-port installer returned success\\n");
+        fprintf(stderr, "bt3: in-port installer returned success\n");
     }
     setenv("HOME", root.c_str(), 1);
     setenv("TMPDIR", root.c_str(), 1);
@@ -650,9 +650,9 @@ int main(int, char **) {
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
     struct stat gameDataInfo;
     const std::string markerPath = dataRoot + ".installed";
-    fprintf(stderr, "bt3: installed marker '%s' exists=%d\\n",
+    fprintf(stderr, "bt3: installed marker '%s' exists=%d\n",
             markerPath.c_str(), stat(markerPath.c_str(), &gameDataInfo) == 0 ? 1 : 0);
-    fprintf(stderr, "bt3: startup checkpoint: paths configured; loading game library next\\n");
+    fprintf(stderr, "bt3: startup checkpoint: paths configured; loading game library next\n");
     setenv("BT3_DATA", dataRoot.c_str(), 1);
     setenv("BT3_GS", "gpu", 1);
     // Keep every user-added resource in the same shared folders shown by the Launcher.
@@ -683,7 +683,7 @@ int main(int, char **) {
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
     std::string why;
-    fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\\n");
+    fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\n");
     void *game = Android_LoadGame(why);
     if (game == NULL) {
         return fail(why.c_str());
