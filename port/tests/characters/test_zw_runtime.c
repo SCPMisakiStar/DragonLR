@@ -125,9 +125,9 @@ int main(void) {
         CHECK(output == (void *)(uintptr_t)0x1234u && output_size == 0x5678u);
         CHECK(memcmp(&remap, &remap_before, sizeof(remap)) == 0);
     }
-    CHECK(expect_reject_mod_role("name=bad moves\\nbody=Goku\\nmoves=mod/Other\\n") == 0);
-    CHECK(expect_reject_mod_role("name=bad voice\\nbody=Goku\\nvoice=mod/Other\\n") == 0);
-    CHECK(expect_reject_mod_role("name=bad style\\nbody=Goku\\nstyle=mod/Other\\n") == 0);
+    CHECK(expect_reject_mod_role("name=bad moves\nbody=Goku\nmoves=mod/Other\n") == 0);
+    CHECK(expect_reject_mod_role("name=bad voice\nbody=Goku\nvoice=mod/Other\n") == 0);
+    CHECK(expect_reject_mod_role("name=bad style\nbody=Goku\nstyle=mod/Other\n") == 0);
     {
         PortZwRuntimeResourceSet resources;
         PortZwProvider provider;
