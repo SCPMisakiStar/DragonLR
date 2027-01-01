@@ -529,7 +529,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_n
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
-        JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath, jboolean flexible, jboolean repair) {
+        JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath, jboolean flexible, jboolean tlot, jboolean repair) {
     if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return JNI_FALSE;
     const char *r = NULL, *i = NULL, *n = NULL, *d = NULL;
     bool started = false;
@@ -542,7 +542,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService
             std::string rootPath(r);
             if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
             Native_SetDiagnosticPath(d);
-            started = Native_Start(rootPath, i, "", n, flexible == JNI_TRUE, repair == JNI_TRUE);
+            started = Native_Start(rootPath, i, "", n, flexible == JNI_TRUE, tlot == JNI_TRUE, repair == JNI_TRUE);
         }
     } catch (...) {
         started = false;
