@@ -26,7 +26,7 @@ static int test_filesystem_scan(void) {
     FILE *fp;
     int ok = 0;
     if (mkdtemp(root) == NULL) return 0;
-    snprintf(image_path, sizeof(image_path), "%s/Goku_img.unk", root);
+    snprintf(image_path, sizeof(image_path), "%s/Goku_0_img.unk", root);
     snprintf(link_path, sizeof(link_path), "%s/linked_img.unk", root);
     snprintf(outside_path, sizeof(outside_path), "%s/outside", root);
     fp = fopen(image_path, "wb");
@@ -44,7 +44,7 @@ static int test_filesystem_scan(void) {
     if (symlink(outside_path, link_path) != 0) goto done;
     if (!PortZwProvider_InitFilesystemScan(&filesystem, root, PORT_ZW_PROVIDER_MODEL_FILE,
             PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
-            PORT_ZW_PROVIDER_ROSTER_COUNT, filesystem_test_resolver, NULL, &ops)) goto done;
+            PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &ops)) goto done;
     if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
     if (result.fighter_count != 1u ||
         strcmp(result.fighters[0].files[10], "Goku_img.unk") != 0 ||
