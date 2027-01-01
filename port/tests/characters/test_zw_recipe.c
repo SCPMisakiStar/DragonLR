@@ -19,6 +19,23 @@ static int resolve_model(const char *donor, const PortZwModelInfo **model, void 
     return 0;
 }
 
+static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
+                                 const PortZwModelInfo **model, void *context) {
+    (void)context;
+    if (donor == NULL || model == NULL) return 0;
+    if (donor->kind == PORT_ZW_RECIPE_DONOR_MOD_FOLDER &&
+        strcmp(donor->name, "My Custom Fighter") == 0 && donor->costume == 2u) {
+        *model = &gModels[0];
+        return 1;
+    }
+    if (donor->kind == PORT_ZW_RECIPE_DONOR_ROSTER &&
+        strcmp(donor->name, "Goku") == 0 && donor->costume == 3u) {
+        *model = &gModels[1];
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     static const PortZwModelInfo body_model = {0};
     static const PortZwModelInfo hair_model = {0};
@@ -99,6 +116,25 @@ int main(void) {
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks:2") == 0);
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 1), "Future Trunks") == 0);
         CHECK(PortZwRecipe_GetPartDonor(&recipe, 12u, 0) == NULL);
+        CHECK(PortZwRecipe_Set(&recipe, "head", "mod/My Custom Fighter, costume 2"));
+        CHECK(PortZwRecipe_Set(&recipe, "+head", "Goku, costume 3"));
+        {
+            PortZwComposeDonor typed[PORT_ZW_SLOT_COUNT];
+            CHECK(PortZwRecipe_ResolveDonorsTyped(&recipe, resolve_typed_model, NULL, typed));
+            CHECK(typed[PORT_ZW_SLOT_HEAD].selected == 1);
+            CHECK(typed[PORT_ZW_SLOT_HEAD].model == &gModels[0]);
+            CHECK(typed[PORT_ZW_SLOT_HEAD].layer_selected == 1);
+            CHECK(typed[PORT_ZW_SLOT_HEAD].layer_model == &gModels[1]);
+            CHECK(PortZwRecipe_Set(&recipe, "head", "none"));
+            CHECK(PortZwRecipe_ResolveDonorsTyped(&recipe, resolve_typed_model, NULL, typed));
+            CHECK(typed[PORT_ZW_SLOT_HEAD].empty == 1 &&
+                  typed[PORT_ZW_SLOT_HEAD].selected == 0);
+            CHECK(PortZwRecipe_Set(&recipe, "head", "mod/unknown"));
+            memset(typed, 0x5a, sizeof(typed));
+            CHECK(!PortZwRecipe_ResolveDonorsTyped(&recipe, resolve_typed_model, NULL, typed));
+            CHECK(((const unsigned char *)typed)[0] == 0x5a);
+            CHECK(PortZwRecipe_Remove(&recipe, "head"));
+        }
         {
             PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
             CHECK(PortZwRecipe_ResolveDonors(&recipe, resolve_model, NULL, donors));
