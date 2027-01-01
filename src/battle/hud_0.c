@@ -135,6 +135,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         if (visibleCount >= 32) break;
         labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
+            sModernPauseCustomVisible = 0;
             ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
             return;
         }
