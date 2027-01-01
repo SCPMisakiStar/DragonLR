@@ -12,6 +12,7 @@
 #include "plat_pak_inspector.h"
 #include "plat_zw_pak.h"
 #include "plat_zw_runtime.h"
+#include "plat_characters.h"
 
 #define PORT_ZW_RUNTIME_MAX_MODELS 29u
 #define PORT_ZW_RUNTIME_MAX_PAK_SIZE 0x900000u
@@ -765,4 +766,196 @@ int PortZwRuntime_BuildResourceSetFromAndroid(
             &provider)) return 0;
     return PortZwRuntime_BuildResourceSetFromProvider(recipe, &provider,
         currently_building_folder, texture_remap, out_resources);
+}
+
+
+static int runtime_valid_package_id(const char *value) {
+    size_t n, i;
+    if (value == NULL) return 0;
+    n = strlen(value);
+    if (n < 2u || n >= 65u ||
+        !((value[0] >= 'a' && value[0] <= 'z') ||
+          (value[0] >= 'A' && value[0] <= 'Z') ||
+          (value[0] >= '0' && value[0] <= '9'))) return 0;
+    for (i = 0u; i < n; ++i) {
+        unsigned char ch = (unsigned char)value[i];
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+              (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.'))
+            return 0;
+        if (ch == '.' && i + 1u < n && value[i + 1u] == '.') return 0;
+    }
+    return 1;
+}
+
+static int runtime_json_escape(const char *value, char *out, size_t capacity) {
+    size_t i, n = 0u;
+    if (value == NULL || out == NULL || capacity == 0u) return 0;
+    for (i = 0u; value[i] != '\0'; ++i) {
+        unsigned char ch = (unsigned char)value[i];
+        if (ch < 0x20u) return 0;
+        if (ch == '"' || ch == '\\') {
+            if (n + 2u >= capacity) return 0;
+            out[n++] = '\\';
+            out[n++] = (char)ch;
+        } else {
+            if (n + 1u >= capacity) return 0;
+            out[n++] = (char)ch;
+        }
+    }
+    out[n] = '\0';
+    return 1;
+}
+
+static int runtime_resource_fits(size_t size, size_t capacity) {
+    size_t transfer;
+    if (size == 0u || size > (size_t)-1 - 2047u) return 0;
+    transfer = (size + 2047u) & ~(size_t)2047u;
+    return transfer <= capacity;
+}
+
+static int runtime_write_file(const char *directory, const char *name,
+                              const void *bytes, size_t size) {
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY * 2u];
+    FILE *fp;
+    int n, failed = 0;
+    if (directory == NULL || name == NULL || bytes == NULL || size == 0u) return 0;
+    n = snprintf(path, sizeof(path), "%s/%s", directory, name);
+    if (n < 0 || (size_t)n >= sizeof(path)) return 0;
+    fp = fopen(path, "wb");
+    if (fp == NULL) return 0;
+    if (fwrite(bytes, 1u, size, fp) != size || fflush(fp) != 0 ||
+        fsync(fileno(fp)) != 0) failed = 1;
+    if (fclose(fp) != 0) failed = 1;
+    return !failed;
+}
+
+static void runtime_remove_package_directory(const char *directory) {
+    static const char *const files[] = {
+        "character.json", "portrait.cdbt", "model.pak", "animation_a.pak",
+        "animation_b.pak", "stance.pak", "voice_model.pak", "style_model.pak"
+    };
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY * 2u];
+    size_t i;
+    if (directory == NULL || directory[0] == '\0') return;
+    for (i = 0u; i < sizeof(files) / sizeof(files[0]); ++i) {
+        int n = snprintf(path, sizeof(path), "%s/%s", directory, files[i]);
+        if (n > 0 && (size_t)n < sizeof(path)) unlink(path);
+    }
+    rmdir(directory);
+}
+
+static int runtime_package_manifest(const PortZwRuntimeResourceSet *resources,
+                                    const char *package_id, const char *display_name,
+                                    char *out, size_t capacity) {
+    char escaped_name[512];
+    int n;
+    if (resources == NULL || !runtime_json_escape(display_name, escaped_name,
+                                                   sizeof(escaped_name))) return 0;
+    n = snprintf(out, capacity,
+        "{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"%s\","
+        "\"name\":\"%s\",\"version\":\"1\",\"base_character_id\":%d,"
+        "\"assets\":[\"portrait.cdbt\",\"model.pak\",\"animation_a.pak\","
+        "\"animation_b.pak\",\"stance.pak\",\"voice_model.pak\",\"style_model.pak\"],"
+        "\"resources\":{\"portrait\":\"portrait.cdbt\",\"model\":\"model.pak\","
+        "\"animation_a\":\"animation_a.pak\",\"animation_b\":\"animation_b.pak\","
+        "\"voice\":\"\",\"side_data\":\"\"}}",
+        package_id, escaped_name, resources->base_character_id);
+    return n >= 0 && (size_t)n < capacity;
+}
+
+int PortZwRuntime_InstallRecipePackageFromAndroid(
+    const PortZwRecipe *recipe, const char *package_id, const char *display_name,
+    const char *currently_building_folder, uint32_t *out_runtime_id) {
+    PortZwProviderFilesystemModContext provider_context;
+    PortZwProvider provider;
+    PortZwRuntimeResourceSet resources;
+    PortZwTextureRemap remap;
+    char characters_root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char target_dir[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char temp_template[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char temp_dir[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char manifest[4096];
+    const char *configured_root;
+    struct stat st;
+    uint32_t i, runtime_id = 0u;
+    int n, installed = 0;
+    if (recipe == NULL || !runtime_valid_package_id(package_id) ||
+        display_name == NULL || display_name[0] == '\0' ||
+        strlen(display_name) >= 256u || out_runtime_id == NULL) return 0;
+    memset(&resources, 0, sizeof(resources));
+    memset(&remap, 0, sizeof(remap));
+    if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context, &provider) ||
+        !PortZwRuntime_BuildResourceSetFromProvider(recipe, &provider,
+            currently_building_folder, &remap, &resources)) goto done;
+    if (!runtime_resource_fits(resources.portrait_size, 0x16800u) ||
+        !runtime_resource_fits(resources.model_size, 0xCE000u) ||
+        !runtime_resource_fits(resources.moves_animation_size, 0x160800u) ||
+        !runtime_resource_fits(resources.effects_size, 0xCE800u)) goto done;
+    configured_root = getenv("BT3_CHARACTERS");
+    if (configured_root != NULL && configured_root[0] != '\0') {
+        n = snprintf(characters_root, sizeof(characters_root), "%s", configured_root);
+    } else {
+        n = snprintf(characters_root, sizeof(characters_root), "%s/characters",
+                     provider_context.mods_root);
+    }
+    if (n < 0 || (size_t)n >= sizeof(characters_root)) goto done;
+    if (lstat(characters_root, &st) != 0) {
+        if (errno != ENOENT || mkdir(characters_root, 0700) != 0) goto done;
+        if (lstat(characters_root, &st) != 0) goto done;
+    }
+    if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) goto done;
+    n = snprintf(target_dir, sizeof(target_dir), "%s/%s", characters_root, package_id);
+    if (n < 0 || (size_t)n >= sizeof(target_dir) || lstat(target_dir, &st) == 0)
+        goto done;
+    PortCharacters_Refresh();
+    for (i = 0u; i < PortCharacters_Count(); ++i) {
+        const PortCharacterInfo *info = PortCharacters_Get(i);
+        if (info != NULL && strcmp(info->package_id, package_id) == 0) goto done;
+    }
+    n = snprintf(temp_template, sizeof(temp_template), "%s/.zwtmpXXXXXX", characters_root);
+    if (n < 0 || (size_t)n >= sizeof(temp_template)) goto done;
+    if (mkdtemp(temp_template) == NULL) goto done;
+    memcpy(temp_dir, temp_template, strlen(temp_template) + 1u);
+    if (!runtime_write_file(temp_dir, "portrait.cdbt",
+            resources.portrait_cdbt, resources.portrait_size) ||
+        !runtime_write_file(temp_dir, "model.pak",
+            resources.model_pak, resources.model_size) ||
+        !runtime_write_file(temp_dir, "animation_a.pak",
+            resources.moves_animation_pak, resources.moves_animation_size) ||
+        !runtime_write_file(temp_dir, "animation_b.pak",
+            resources.effects_pak, resources.effects_size) ||
+        !runtime_write_file(temp_dir, "stance.pak",
+            resources.stance_animation_pak, resources.stance_animation_size) ||
+        !runtime_write_file(temp_dir, "voice_model.pak",
+            resources.voice_model_pak, resources.voice_model_size) ||
+        !runtime_write_file(temp_dir, "style_model.pak",
+            resources.style_model_pak, resources.style_model_size) ||
+        !runtime_package_manifest(&resources, package_id, display_name,
+                                  manifest, sizeof(manifest)) ||
+        !runtime_write_file(temp_dir, "character.json", manifest, strlen(manifest)))
+        goto cleanup_temp;
+    if (rename(temp_dir, target_dir) != 0) goto cleanup_temp;
+    installed = 1;
+    PortCharacters_Refresh();
+    for (i = 0u; i < PortCharacters_Count(); ++i) {
+        const PortCharacterInfo *info = PortCharacters_Get(i);
+        if (info != NULL && strcmp(info->package_id, package_id) == 0) {
+            runtime_id = info->runtime_id;
+            break;
+        }
+    }
+    if (runtime_id == 0u) {
+        runtime_remove_package_directory(target_dir);
+        PortCharacters_Refresh();
+        installed = 0;
+        goto done;
+    }
+    *out_runtime_id = runtime_id;
+    installed = 1;
+    goto done;
+cleanup_temp:
+    runtime_remove_package_directory(temp_dir);
+done:
+    PortZwRuntime_FreeResourceSet(&resources);
+    return installed;
 }
