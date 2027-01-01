@@ -2,6 +2,7 @@
 #include "sys/bpe.h"
 #include "sys/dma.h"
 #include "sys/gfx.h"
+#include "sys/heap.h"
 #include "sys/sprite.h"
 
 extern void TexFile_UploadOne(SpriteRes *res, s32 index, s32 tbp, s32 cbp); /* uploads one texture and its palette */
@@ -9,6 +10,36 @@ extern void TexFile_UploadOne(SpriteRes *res, s32 index, s32 tbp, s32 cbp); /* u
 /* Unpacks a BPE-compressed sprite sheet. */
 void *Sprite_Unpack(void *src, void *dst, s32 *rawSize) {
     return Bpe_Decode(src, dst, rawSize);
+}
+
+/* Unpacks one sprite section only when its complete compressed range is known. */
+void *Sprite_UnpackBounded(void *src, u32 srcSize, void *dst, u32 dstSize, s32 *rawSize) {
+    BpeHeader *header;
+    void *out = dst;
+    s32 allocated = 0;
+
+    if (src == NULL || srcSize < sizeof(BpeHeader)) {
+        return NULL;
+    }
+    header = (BpeHeader *)src;
+    if (header->rawSize <= 0 || header->packSize <= 0 ||
+        (u32)header->packSize > srcSize - sizeof(BpeHeader)) {
+        return NULL;
+    }
+    if (out == NULL) {
+        out = Heap_Alloc(header->rawSize, 0x20, 0, HEAP_ANY);
+        allocated = 1;
+    } else if (dstSize == 0) {
+        return NULL;
+    }
+    if (out == NULL || Bpe_DecodeChecked(src, srcSize, out,
+            allocated ? (u32)header->rawSize : dstSize, rawSize) == NULL) {
+        if (allocated && out != NULL) {
+            Heap_Free(out);
+        }
+        return NULL;
+    }
+    return out;
 }
 
 /* Converts a screen Y; the identity in this build. */
