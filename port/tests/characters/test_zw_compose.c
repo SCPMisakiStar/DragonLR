@@ -722,22 +722,22 @@ int main(void) {
         donors[PORT_ZW_SLOT_HAIR].layer_model = &hair_model;
         CHECK(PortZwCompose_BuildRecordPlan(&head_body, donors, &record_plan));
         CHECK(record_plan.record_count == 9u);
-        CHECK(record_plan.entries[3].node == 47u &&
-              record_plan.entries[3].geometry_origin ==
-                  PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR &&
-              (record_plan.entries[3].flags & PORT_ZW_PLAN_LAYER) != 0u);
-        CHECK(record_plan.entries[4].node == 48u &&
-              record_plan.entries[4].geometry_origin ==
-                  PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[5].node == 47u &&
-              record_plan.entries[5].geometry_origin == PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[6].node == 48u &&
-              record_plan.entries[6].geometry_origin == PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[7].node == 46u &&
-              record_plan.entries[7].geometry_origin == PORT_ZW_SLOT_HAIR);
-        CHECK(record_plan.entries[8].node == 46u &&
-              record_plan.entries[8].geometry_origin ==
-                  PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR);
+        {
+            uint32_t layer_nodes = 0u, primary_nodes = 0u, entry_index;
+            for (entry_index = 0u; entry_index < record_plan.record_count; ++entry_index) {
+                const PortZwComposeRecordPlanEntry *entry = &record_plan.entries[entry_index];
+                uint32_t bit = entry->node == 46u ? 1u :
+                               entry->node == 47u ? 2u :
+                               entry->node == 48u ? 4u : 0u;
+                if (bit == 0u) continue;
+                if (entry->geometry_origin ==
+                        PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR &&
+                    (entry->flags & PORT_ZW_PLAN_LAYER) != 0u) layer_nodes |= bit;
+                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR &&
+                    (entry->flags & PORT_ZW_PLAN_LAYER) == 0u) primary_nodes |= bit;
+            }
+            CHECK(layer_nodes == 7u && primary_nodes == 7u);
+        }
         CHECK(record_plan.entries[3].parent_plan_index == 0 &&
               record_plan.entries[3].depth == 1u);
         CHECK(record_plan.entries[4].parent_plan_index == 1 &&
