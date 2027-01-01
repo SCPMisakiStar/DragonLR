@@ -485,3 +485,10 @@ The regression test covers primary hair, a separate hair overlay, an untouched e
 ## 26. Core recipe roles and source-compatible defaults
 
 `PortZwRecipe_ResolveCore()` now exposes the core donor roles as a typed view for the next build coordinator: `body` and `moves` are required; `effects` and `voice` default to `moves`; `stance` defaults to `body`; and `style` remains optional. These defaults match the original Z Warriors builder's documented behavior. The returned strings are borrowed from the recipe object, so the recipe must remain alive and unchanged while they are used. Tests cover required-field errors, defaults, and explicit overrides.
+
+
+## 27. Extended layers and tail recipe resolution
+
+`PortZwRecipe_BuildExtraLayers()` now resolves the source format's four `extra1`..`extra4` entries against the same inspected-model catalogue used by primary part donors. Each entry accepts the source syntax `slot:fighter` or `slot:fighter, costume N`, with the legacy comma separator accepted for Studio recipes. The twelve ordinary slots map directly to the compositor's slot enum. The thirteenth source slot, `tail`, maps to `PORT_ZW_SLOT_EXTRAS` and sets the compositor's tail-chain filter, which keeps only waist/hip tail chains. Missing, ambiguous, or malformed donors reject the complete four-layer selection without changing the caller's output. Host regression coverage now checks ordinary hair layer, tail layer, empty layers, and invalid-slot rollback.
+
+This adapter does not yet load the donor PAK bytes, create the resource catalogue, compose a final 252-part model, or package an Android-installable creator. The resource-loader/build coordinator remains the blocking integration stage.
