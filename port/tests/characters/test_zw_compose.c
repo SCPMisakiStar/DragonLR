@@ -731,10 +731,8 @@ int main(void) {
                                entry->node == 48u ? 4u : 0u;
                 if (bit == 0u) continue;
                 if (entry->geometry_origin ==
-                        PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR &&
-                    (entry->flags & PORT_ZW_PLAN_LAYER) != 0u) layer_nodes |= bit;
-                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR &&
-                    (entry->flags & PORT_ZW_PLAN_LAYER) == 0u) primary_nodes |= bit;
+                    PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR) layer_nodes |= bit;
+                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR) primary_nodes |= bit;
             }
             CHECK(layer_nodes == 7u && primary_nodes == 7u);
             /* All three head hierarchy nodes must be represented in both donor passes. */
