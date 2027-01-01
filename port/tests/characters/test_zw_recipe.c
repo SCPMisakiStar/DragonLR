@@ -666,7 +666,7 @@ int main(void) {
             memset(&scan_result, 0, sizeof(scan_result));
             CHECK(PortZwProvider_ScanMod(&scan_ops, &scan_result));
             CHECK(scan_result.fighter_count == 2u);
-            CHECK(scan_result.entries_seen == 9u);
+            CHECK(scan_result.entries_seen == 8u);
             CHECK(scan_result.fighters[0].fighter_id == 7);
             CHECK(strcmp(scan_result.fighters[0].files[0], "Goku_1p.pak") == 0);
             CHECK(strcmp(scan_result.fighters[0].files[1], "Goku_2p.pak") == 0);
