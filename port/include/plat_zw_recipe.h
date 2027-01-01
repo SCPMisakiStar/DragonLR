@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+struct PortZwModelInfo;
+struct PortZwComposeDonor;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -22,6 +25,13 @@ typedef struct PortZwRecipe {
     PortZwRecipeEntry entries[PORT_ZW_RECIPE_MAX_ENTRIES];
 } PortZwRecipe;
 
+/* Resolved resource catalogue entry. costume 0 is the default costume; 1..4 are explicit. */
+typedef struct PortZwRecipeModelBinding {
+    const char *fighter_name;
+    uint32_t costume;
+    const struct PortZwModelInfo *model;
+} PortZwRecipeModelBinding;
+
 /* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
 int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out);
 
@@ -36,6 +46,15 @@ int PortZwRecipe_Remove(PortZwRecipe *recipe, const char *key);
 
 /* Serialize in stable order. out_size excludes the trailing NUL. */
 int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, size_t *out_size);
+
+/* Resolve body, twelve primary part donors, and twelve optional overlay donors
+   from warrior.txt keys against an already-inspected resource catalogue.
+   Output is transactional; unresolved or ambiguous names are rejected. */
+int PortZwRecipe_BuildDonors(
+    const PortZwRecipe *recipe,
+    const struct PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    const struct PortZwModelInfo **out_body, uint32_t *out_body_costume,
+    struct PortZwComposeDonor *out_donors);
 
 #ifdef __cplusplus
 }
