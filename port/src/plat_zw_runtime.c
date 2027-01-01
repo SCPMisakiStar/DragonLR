@@ -888,7 +888,7 @@ static int runtime_package_is_generated(const char *directory,
 static int runtime_install_recipe_package_from_android(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
     const char *currently_building_folder, uint32_t *out_runtime_id,
-    int refresh_registry) {
+    int *out_moves_character_id, int refresh_registry) {
     PortZwProviderFilesystemModContext provider_context;
     PortZwProvider provider;
     PortZwRuntimeResourceSet resources;
@@ -903,7 +903,7 @@ static int runtime_install_recipe_package_from_android(
     const char *configured_root;
     struct stat st;
     uint32_t i, runtime_id = 0u;
-    int n, installed = 0, target_exists = 0, backup_active = 0;
+    int n, moves_character_id = -1, installed = 0, target_exists = 0, backup_active = 0;
     if (recipe == NULL || !runtime_valid_package_id(package_id) ||
         display_name == NULL || display_name[0] == '\0' ||
         strlen(display_name) >= 256u || (refresh_registry && out_runtime_id == NULL)) return 0;
@@ -912,6 +912,9 @@ static int runtime_install_recipe_package_from_android(
     if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context, &provider) ||
         !PortZwRuntime_BuildResourceSetFromProvider(recipe, &provider,
             currently_building_folder, &remap, &resources)) goto done;
+    moves_character_id = resources.moves_character_id;
+    if (moves_character_id < 0 ||
+        (uint32_t)moves_character_id >= PORT_ZW_PROVIDER_ROSTER_COUNT) goto done;
     if (!runtime_resource_fits(resources.portrait_size, 0x16800u) ||
         !runtime_resource_fits(resources.model_size, 0xCE000u) ||
         !runtime_resource_fits(resources.moves_animation_size, 0x160800u) ||
@@ -1010,6 +1013,7 @@ static int runtime_install_recipe_package_from_android(
             goto done;
         }
         *out_runtime_id = runtime_id;
+        if (out_moves_character_id != NULL) *out_moves_character_id = moves_character_id;
     }
     if (backup_active) {
         runtime_remove_package_directory(backup_dir);
@@ -1024,11 +1028,20 @@ done:
     return installed;
 }
 
+int PortZwRuntime_InstallRecipePackageFromAndroidEx(
+    const PortZwRecipe *recipe, const char *package_id, const char *display_name,
+    const char *currently_building_folder, uint32_t *out_runtime_id,
+    int *out_moves_character_id) {
+    return runtime_install_recipe_package_from_android(recipe, package_id,
+        display_name, currently_building_folder, out_runtime_id,
+        out_moves_character_id, 1);
+}
+
 int PortZwRuntime_InstallRecipePackageFromAndroid(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
     const char *currently_building_folder, uint32_t *out_runtime_id) {
-    return runtime_install_recipe_package_from_android(recipe, package_id,
-        display_name, currently_building_folder, out_runtime_id, 1);
+    return PortZwRuntime_InstallRecipePackageFromAndroidEx(recipe, package_id,
+        display_name, currently_building_folder, out_runtime_id, NULL);
 }
 
 
