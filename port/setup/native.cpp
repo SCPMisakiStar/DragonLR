@@ -321,6 +321,7 @@ bool file_matches_iso(const std::string &path, Iso &iso, Uint64 offset, Uint64 s
     bool matches = true;
     try {
         while (remaining > 0) {
+            check_cancel();
             const size_t n = remaining < sizeof(expected) ? (size_t)remaining : sizeof(expected);
             if (fread(actual, 1, n, input) != n) { matches = false; break; }
             iso.read(sourceOffset, expected, n);
