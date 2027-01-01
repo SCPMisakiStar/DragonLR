@@ -1022,6 +1022,7 @@ int main(void) {
     CHECK(fit.thickness_scale > 1.19f && fit.thickness_scale < 1.21f);
     CHECK(fit.donor_axis[0] > 0.99f && fit.donor_axis[1] < 0.01f);
     CHECK(fit.donor_origin[0] == 2.0f && fit.donor_origin[1] == 10.0f);
+    /* Exercise the same parent-aware batch-fit helper used by the mesh compositor. */
     CHECK(PortZwCompose_PrepareBatchFit(&body, &donor, 19, 2, NULL, &prepared));
     CHECK(prepared.length_scale_a > 1.49f && prepared.length_scale_a < 1.51f);
     CHECK(prepared.length_scale_b == 1.0f);
