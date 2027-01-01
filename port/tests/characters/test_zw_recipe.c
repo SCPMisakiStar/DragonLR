@@ -120,7 +120,7 @@ int main(void) {
     /* Legacy torso/arms/legs keys expand to their original multi-slot groups; none removes a slot. */
     CHECK(PortZwRecipe_Set(&reparsed, "torso", "Vegeta"));
     CHECK(PortZwRecipe_Set(&reparsed, "arms", "Raditz, costume 1"));
-    CHECK(PortZwRecipe_Set(&reparsed, "+legs", "none"));
+    CHECK(PortZwRecipe_Set(&reparsed, "+legs", "NONE"));
     CHECK(PortZwRecipe_Set(&reparsed, "hands", "none"));
     CHECK(PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                    sizeof(catalogue) / sizeof(catalogue[0]),
