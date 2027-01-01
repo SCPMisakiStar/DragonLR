@@ -61,6 +61,13 @@ const PortZwProviderModInfo *PortZwProvider_FindMod(
 int PortZwProvider_ClassifyResource(const char *filename, int content_kind,
                                     uint32_t occupied_mask, int *kind_out);
 
+/* Resolve an unpacked archive index (the number in Name(n).pak/unk).
+   Returns 1 for a recognized fighter resource, 0 for unrelated/invalid data.
+   kind_out is 0..9 for model resources, 10 for face portrait, or -1 for
+   character table data; fighter_out is the zero-based roster fighter ID. */
+int PortZwProvider_MapArchiveIndex(int archive_index, int content_kind,
+                                   int *fighter_out, int *kind_out);
+
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
