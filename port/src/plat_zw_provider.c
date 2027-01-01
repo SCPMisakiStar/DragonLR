@@ -88,11 +88,11 @@ int PortZwProvider_ResolveRosterName(void *context, const char *fighter_name,
     unsigned long value = 0u;
     (void)context;
     if (fighter_name == NULL || fighter_id == NULL) return 0;
-    while (*fighter_name == ' ' || *fighter_name == '\\t') ++fighter_name;
+    while (*fighter_name == ' ' || *fighter_name == '\t') ++fighter_name;
     n = strlen(fighter_name);
     while (n > 0u && (fighter_name[n - 1u] == ' ' ||
-           fighter_name[n - 1u] == '\\t' || fighter_name[n - 1u] == '\\r' ||
-           fighter_name[n - 1u] == '\\n')) --n;
+           fighter_name[n - 1u] == '\t' || fighter_name[n - 1u] == '\r' ||
+           fighter_name[n - 1u] == '\n')) --n;
     if (n == 0u || n >= sizeof(name)) return 0;
     memcpy(name, fighter_name, n);
     name[n] = '\0';
