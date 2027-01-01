@@ -533,6 +533,7 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
 #else
 // The repair UI is Android-only. Keep desktop builds linkable and fail closed if
 // a repair flag is ever passed there.
+bool safe_repair_relative_path(const std::string &) { return false; }
 bool file_matches_iso(const std::string &, Iso &, Uint64, Uint64) { return false; }
 void backup_repair_file(const std::string &, const std::string &, const std::string &) {
     throw Stop{"ISO repair is only available on Android."};
