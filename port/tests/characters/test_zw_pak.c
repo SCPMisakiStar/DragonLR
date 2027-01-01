@@ -542,6 +542,7 @@ int main(void) {
     CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            0u, &nested_camera_entry));
+    fprintf(stderr, "camera output entry0=%zu expected=%zu\n", nested_camera_entry.size, sizeof(camera_donor_blob));
     CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
     CHECK(memcmp(nested_camera + nested_camera_entry.offset,
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
