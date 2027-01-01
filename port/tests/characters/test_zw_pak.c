@@ -505,6 +505,7 @@ int main(void) {
     effects_spec.technique_camera_paks[0] = camera_donor_effects;
     effects_spec.technique_camera_sizes[0] = camera_donor_effects_size;
     effects_spec.technique_camera_from[0] = 1u;
+    CHECK(effects_spec.technique_camera_sizes[0] == camera_donor_effects_size);
     effects_spec.ultimate_loop_camera_pak = camera_donor_effects;
     effects_spec.ultimate_loop_camera_size = camera_donor_effects_size;
     effects_spec.ultimate_loop_camera_from = 1u;
