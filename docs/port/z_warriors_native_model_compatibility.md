@@ -499,3 +499,16 @@ This adapter does not yet load the donor PAK bytes, create the resource catalogu
 `PortZwRecipe_BuildDonors()` now expands the original grouped part keys before applying individual slot overrides: `torso` selects chest and waist, `arms` selects upper arms, forearms, and hands, and `legs` selects hips, shins, and feet. The same group names with a leading `+` populate the corresponding overlay bank. An explicit individual key such as `hands=` or `+feet=` takes precedence over its grouped value, matching the original recipe's per-slot assignment behavior.
 
 Part donor values also accept the original `none` sentinel. It is translated into the composer's `selected=1, empty=1` state, so the chosen body part is deliberately removed rather than silently leaving the body geometry in place. The donor build remains transactional: malformed or unresolved non-empty donor names fail without changing any output argument. Host regression cases cover grouped torso/arms, overlay legs, and an individual empty-slot override. This remains a recipe-to-inspected-model adapter; it does not yet discover/load the Android resource files or produce an installable creator.
+
+
+## 25. Recipe-to-composer resolution and host verification
+
+The recipe layer now resolves more than raw `key=value` text:
+- `PortZwRecipe_ValidateCore()` requires a non-empty `body`; `moves` defaults to the body when omitted. `effects` and `voice` default to moves, `stance` defaults to body, and `style` remains optional.
+- `PortZwRecipe_ResolveDonors()` resolves the twelve individual creator slots and their `+slot` overlay keys through a caller-provided resource resolver. The caller retains control over how roster names and costumes map to inspected model resources.
+- `PortZwRecipe_BuildDonors()` resolves against a typed catalogue, accepts costume suffixes and case-insensitive fighter names, expands the legacy grouped `torso`, `arms`, and `legs` keys, and treats `none` as an explicit empty slot. Individual slot keys take precedence over grouped keys. All outputs are committed only after every requested resource resolves.
+- `PortZwRecipe_BuildExtraLayers()` resolves `extra1` through `extra4`, including the tail layer, into the compositor's extended-layer descriptors. Invalid slot names or unresolved models reject the whole operation without partially changing the output.
+
+The host workflow now passes all seven suites: native PAK parsing, mesh composition, character decoding, package loading, identity, runtime resource staging, and recipe persistence/resolution. The recipe suite covers core defaults, grouped slots, explicit empty slots, overlay donors, extra layers, case-insensitive catalogue matching, costume selection, and transactional failure. The result is available in the [Z Warriors host-test workflow](https://github.com/SCPMisakiStar/DragonLR/actions/runs/53065813413).
+
+This verifies the portable parsing and composition foundation only. Android UI, preview rendering, file save/import integration, complete package generation from Android resources, and playable custom-fighter enablement are still outstanding. No APK was produced by this host-test run.
