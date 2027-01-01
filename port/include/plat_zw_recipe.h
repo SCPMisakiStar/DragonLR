@@ -32,8 +32,6 @@ typedef struct PortZwRecipeModelBinding {
 
 /* Resolve warrior.txt extra1..extra4 entries into four extended-layer sources. */
 int PortZwRecipe_BuildExtraLayers(const PortZwRecipe *recipe, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
-int PortZwRecipe_BuildExtraLayersTyped(const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
-                                       void *context, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
 
 
 /* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
@@ -80,6 +78,8 @@ typedef int (*PortZwRecipeModelResolver)(const char *donor, const PortZwModelInf
 typedef int (*PortZwRecipeTypedModelResolver)(const PortZwRecipeDonorIdentity *donor, const PortZwModelInfo **model, void *context);
 int PortZwRecipe_ResolveDonorsTyped(const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
                                     void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]);
+int PortZwRecipe_BuildExtraLayersTyped(const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
+                                       void *context, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
 int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelResolver resolver,
                                void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]);
 
