@@ -104,7 +104,8 @@ done:
 
 static int test_filesystem_registry(void) {
     char root[] = "/tmp/zw-registry-XXXXXX";
-    char folder_a[512], folder_b[512], link_path[512], root_link[512], metadata_path[1024];
+    char folder_a[512], folder_b[512], link_path[512], root_link[512];
+    char characters_dir[512], recipes_dir[512], metadata_path[1024];
     PortZwProviderFilesystem filesystem;
     PortZwProviderFolderOps folder_ops;
     PortZwProviderRegistry registry;
@@ -117,8 +118,11 @@ static int test_filesystem_registry(void) {
     snprintf(folder_b, sizeof(folder_b), "%s/B_Fighter", root);
     snprintf(link_path, sizeof(link_path), "%s/Linked_Fighter", root);
     snprintf(root_link, sizeof(root_link), "%s_link", root);
+    snprintf(characters_dir, sizeof(characters_dir), "%s/characters", root);
+    snprintf(recipes_dir, sizeof(recipes_dir), "%s/warrior-recipes", root);
     snprintf(metadata_path, sizeof(metadata_path), "%s/mod.txt", folder_a);
-    if (mkdir(folder_a, 0700) != 0 || mkdir(folder_b, 0700) != 0) goto done;
+    if (mkdir(folder_a, 0700) != 0 || mkdir(folder_b, 0700) != 0 ||
+        mkdir(characters_dir, 0700) != 0 || mkdir(recipes_dir, 0700) != 0) goto done;
     fp = fopen(metadata_path, "wb");
     if (fp == NULL) goto done;
     if (fputs("mode=new\ntemplate=7\n", fp) < 0 || fclose(fp) != 0) {
@@ -153,6 +157,8 @@ done:
     unlink(metadata_path);
     rmdir(folder_a);
     rmdir(folder_b);
+    rmdir(characters_dir);
+    rmdir(recipes_dir);
     unlink(link_path);
     rmdir(root);
     return ok;
