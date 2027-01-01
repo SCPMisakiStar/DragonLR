@@ -1705,6 +1705,11 @@ public class LauncherActivity extends Activity {
     }
 
     private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
+        File recipeRoot = sharedModsDirectory();
+        addPanelAction(content, "EDITOR Z WARRIORS · RECETAS", recipeRoot != null, () ->
+                ZWarriorsRecipeEditor.show(this, content,
+                        new File(recipeRoot, "warrior-recipes"), () -> refreshSidePanel(7)));
+        addSettingNote(content, "Prepara archivos warrior.txt con personaje base, movimientos, piezas y capas. La generación de modelos y la vista previa se integrarán después; guardar una receta no habilita un luchador en combate.");
         TextView status = createPanelText("Preparando catálogo...", 11, Color.LTGRAY);
         status.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         status.setGravity(Gravity.CENTER_VERTICAL);
