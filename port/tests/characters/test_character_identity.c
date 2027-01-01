@@ -71,12 +71,12 @@ int main(void) {
     snprintf(second_manifest, sizeof(second_manifest), "%s/character.json", second_pkg);
     fp = fopen(second_manifest, "wb");
     CHECK(fp != NULL);
-    fputs("{\\"schema\\":2,\\"package_type\\":\\"fighter\\",\\"id\\":\\"second.fighter\\","
-          "\\"name\\":\\"Second Fighter\\",\\"version\\":\\"1\\",\\"base_character_id\\":8,"
-          "\\"assets\\":[\\"portrait.bpe\\",\\"model.bin\\",\\"anim_a.bin\\",\\"anim_b.bin\\"],"
-          "\\"resources\\":{\\"portrait\\":\\"portrait.bpe\\",\\"model\\":\\"model.bin\\","
-          "\\"animation_a\\":\\"anim_a.bin\\",\\"animation_b\\":\\"anim_b.bin\\","
-          "\\"voice\\":\\"\\",\\"side_data\\":\\"\\"}}", fp);
+    fputs("{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"second.fighter\","
+          "\"name\":\"Second Fighter\",\"version\":\"1\",\"base_character_id\":8,"
+          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\"],"
+          "\"resources\":{\"portrait\":\"portrait.bpe\",\"model\":\"model.bin\","
+          "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
+          "\"voice\":\"\",\"side_data\":\"\"}}", fp);
     CHECK(fclose(fp) == 0);
     PortCharacters_Refresh();
     CHECK(PortCharacters_Count() == 2);
