@@ -9,6 +9,8 @@
 #include "plat_pak_inspector.h"
 
 static int provider_valid_folder(const char *folder);
+static int provider_fs_join(const PortZwProviderFilesystem *fs,
+                            const char *relative, char *out, size_t capacity);
 
 static const char *const sProviderRosterPrefix[] = {
 #include "plat_zw_roster_prefix.inc"
@@ -477,7 +479,11 @@ static int provider_fs_read_metadata(void *context, const char *folder,
     fp = fopen(path, "rb");
     if (fp == NULL) return -1;
     got = fread(buffer, 1u, (size_t)st.st_size, fp);
-    if (ferror(fp) || fclose(fp) != 0 || got != (size_t)st.st_size) return -1;
+    {
+        int failed = ferror(fp);
+        if (fclose(fp) != 0) failed = 1;
+        if (failed || got != (size_t)st.st_size) return -1;
+    }
     *size = got;
     return 1;
 }
@@ -625,7 +631,7 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
     size_t n;
     struct stat root_stat;
     if (filesystem == NULL || root == NULL || root[0] == '\0' ||
-        out_ops == NULL || resolve_fighter == NULL || model_file == 0u || face_file == 0u ||
+        out_ops == NULL || model_file == 0u || face_file == 0u ||
         data_file == 0u || fighter_count == 0u ||
         fighter_count > 0xffffffffu / 10u || lstat(root, &root_stat) != 0 ||
         !S_ISDIR(root_stat.st_mode) || S_ISLNK(root_stat.st_mode)) return 0;
@@ -636,7 +642,8 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
     filesystem->face_file = face_file;
     filesystem->data_file = data_file;
     filesystem->fighter_count = fighter_count;
-    filesystem->resolve_fighter = resolve_fighter;
+    filesystem->resolve_fighter = resolve_fighter != NULL ? resolve_fighter :
+        PortZwProvider_ResolveRosterFilename;
     filesystem->fighter_context = fighter_context;
     memset(out_ops, 0, sizeof(*out_ops));
     out_ops->context = filesystem;
@@ -650,6 +657,20 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
     return 1;
 }
 
+
+int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
+                                         const char *mods_root, const char *folder,
+                                         PortZwProviderScanOps *out_ops) {
+    char root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    int n;
+    if (mods_root == NULL || !provider_valid_folder(folder)) return 0;
+    n = snprintf(root, sizeof(root), "%s/%s", mods_root, folder);
+    if (n < 0 || (size_t)n >= sizeof(root)) return 0;
+    return PortZwProvider_InitFilesystemScan(
+        filesystem, root, PORT_ZW_PROVIDER_MODEL_FILE,
+        PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
+        PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, out_ops);
+}
 
 static int provider_valid_folder(const char *folder) {
     const unsigned char *p = (const unsigned char *)folder;
