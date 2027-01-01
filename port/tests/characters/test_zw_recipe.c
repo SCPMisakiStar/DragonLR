@@ -47,7 +47,7 @@ static int test_filesystem_scan(void) {
             PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &ops)) goto done;
     if (!PortZwProvider_ScanMod(&ops, &result)) { fprintf(stderr, "filesystem scan callback failed\\n"); goto done; }
     if (result.fighter_count != 1u ||
-        strcmp(result.fighters[0].files[10], "Goku_0_img.unk") != 0 ||
+        strcmp(result.fighters[0].files[10], "Goku_0_1p.pak") != 0 ||
         result.fighters[0].sizes[10] != sizeof(portrait)) { fprintf(stderr, "filesystem scan result: fighters=%u file='%s' size=%llu\\n", result.fighter_count, result.fighter_count ? result.fighters[0].files[10] : "", (unsigned long long)(result.fighter_count ? result.fighters[0].sizes[10] : 0u)); goto done; }
     ok = 1;
 done:
