@@ -5,6 +5,17 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
 int main(void) {
+    static const PortZwModelInfo body_model = {0};
+    static const PortZwModelInfo hair_model = {0};
+    static const PortZwModelInfo overlay_model = {0};
+    static const PortZwRecipeModelBinding catalogue[] = {
+        {"Goku", 2u, &body_model},
+        {"Vegeta", 0u, &hair_model},
+        {"Raditz", 1u, &overlay_model}
+    };
+    const PortZwModelInfo *resolved_body = NULL;
+    uint32_t resolved_costume = 0u;
+    PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
     static const char input[] =
         "# Z Warriors recipe\r\n"
         "name=Old name\n"
@@ -32,6 +43,22 @@ int main(void) {
     CHECK(strcmp(PortZwRecipe_Get(&reparsed, "future_option"), "keep this value") == 0);
     CHECK(strcmp(PortZwRecipe_Get(&reparsed, "new_option"), "1,2,3") == 0);
     CHECK(PortZwRecipe_Get(&reparsed, "name") == NULL);
+    CHECK(PortZwRecipe_Set(&reparsed, "body", "Goku, costume 2"));
+    CHECK(PortZwRecipe_Set(&reparsed, "hair", "Vegeta"));
+    CHECK(PortZwRecipe_Set(&reparsed, "+hair", "Raditz, costume 1"));
+    CHECK(PortZwRecipe_BuildDonors(&reparsed, catalogue,
+                                   sizeof(catalogue) / sizeof(catalogue[0]),
+                                   &resolved_body, &resolved_costume, donors));
+    CHECK(resolved_body == &body_model && resolved_costume == 2u);
+    CHECK(donors[PORT_ZW_SLOT_HAIR].selected == 1);
+    CHECK(donors[PORT_ZW_SLOT_HAIR].model == &hair_model);
+    CHECK(donors[PORT_ZW_SLOT_HAIR].layer_selected == 1);
+    CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &overlay_model);
+    CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
+    CHECK(PortZwRecipe_Set(&reparsed, "body", "Missing fighter"));
+    CHECK(!PortZwRecipe_BuildDonors(&reparsed, catalogue,
+                                    sizeof(catalogue) / sizeof(catalogue[0]),
+                                    &resolved_body, &resolved_costume, donors));
     CHECK(!PortZwRecipe_Set(&reparsed, "bad=key", "x"));
     CHECK(!PortZwRecipe_Set(&reparsed, "valid", "line\nbreak"));
     CHECK(!PortZwRecipe_Write(&reparsed, output, 1u, &output_size));
