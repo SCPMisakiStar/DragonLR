@@ -9,6 +9,59 @@
 
 static int provider_valid_folder(const char *folder);
 
+static const char *const sProviderRosterPrefix[] = {
+#include "plat_zw_roster_prefix.inc"
+};
+
+typedef char ProviderRosterCountMustMatch[
+    (sizeof(sProviderRosterPrefix) / sizeof(sProviderRosterPrefix[0]) ==
+     PORT_ZW_PROVIDER_ROSTER_COUNT) ? 1 : -1];
+
+int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
+                                         int archive_index, int *fighter_id) {
+    char lower[256];
+    size_t i, n;
+    int resolved_id = -1;
+    (void)context;
+    if (filename == NULL || fighter_id == NULL) return -1;
+    n = strlen(filename);
+    if (n == 0u || n >= sizeof(lower)) return 0;
+    for (i = 0u; i < n; ++i) {
+        unsigned char ch = (unsigned char)filename[i];
+        lower[i] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
+    }
+    lower[n] = '\\0';
+    if (archive_index >= 0) {
+        uint32_t kind;
+        if (!PortZwProvider_MapArchiveIndexWithLayout(
+                (uint32_t)archive_index, PORT_ZW_PROVIDER_MODEL_FILE,
+                PORT_ZW_PROVIDER_FACE_FILE, PORT_ZW_PROVIDER_DATA_FILE,
+                PORT_ZW_PROVIDER_ROSTER_COUNT, &resolved_id, &kind) || kind >= 10u)
+            return 0;
+        *fighter_id = resolved_id;
+        return 1;
+    }
+    for (i = 0u; i < PORT_ZW_PROVIDER_ROSTER_COUNT; ++i) {
+        const char *prefix = sProviderRosterPrefix[i];
+        size_t prefix_len = strlen(prefix);
+        size_t j;
+        char lowered_prefix[64];
+        if (prefix_len == 0u || prefix_len >= sizeof(lowered_prefix)) continue;
+        for (j = 0u; j < prefix_len; ++j) {
+            unsigned char ch = (unsigned char)prefix[j];
+            lowered_prefix[j] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
+        }
+        lowered_prefix[prefix_len] = '\\0';
+        if (prefix_len > n || strncmp(lower, lowered_prefix, prefix_len) != 0)
+            continue;
+        if (lower[prefix_len] != '_' && lower[prefix_len] != '.') continue;
+        *fighter_id = (int)i;
+        return 1;
+    }
+    return 0;
+}
+
+
 
 static int provider_parse_integer(const char *value, int *out) {
     char *end;
