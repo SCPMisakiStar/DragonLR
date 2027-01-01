@@ -447,7 +447,8 @@ static int provider_fs_inspect_content(void *context, const char *relative_path,
     int kind;
     if (!provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
     if (strlen(filename) >= 4u &&
-        strcasecmp(filename + strlen(filename) - 4u, ".pak") == 0)
+        (strcasecmp(filename + strlen(filename) - 4u, ".pak") == 0 ||
+         strcasecmp(filename + strlen(filename) - 4u, ".unk") == 0))
         return PortZwProvider_InspectPakFile(full_path, size_bytes);
     kind = provider_fs_image_kind(full_path, size_bytes);
     return kind;
