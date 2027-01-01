@@ -374,7 +374,7 @@ BobjAnim *BtlObjAnim_Load(BobjObj *obj, void *buf, s32 anim, s32 *size) {
         s32 fileId = file != NULL ? *(s32 *)(file + 8) : -1;
         u32 *offsets = (u32 *)fileBuf;
         u32 tableIndex = (u32)anim + 1;
-        u32 tableEnd = (tableIndex + 1) * sizeof(u32);
+        u32 tableEnd = (tableIndex + 2) * sizeof(u32);
         u32 entryStart = 0;
         u32 entryEnd = 0;
         u32 entrySize = 0;
