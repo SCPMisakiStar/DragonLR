@@ -589,3 +589,12 @@ A registry layer now sits between the platform's filesystem callbacks and the re
 The registry is capped at 256 folders, rejects unsafe names and duplicate folders are ignored. A missing `mod.txt` is allowed (the original loader also starts with replacement/default metadata); an unreadable or malformed metadata file aborts the scan rather than publishing a partially trusted registry. Reaching the cap without an explicit end-of-list is treated as overflow, not as a complete scan.
 
 The callbacks deliberately do not assume POSIX `DIR*` or an Android path implementation. The next platform-specific step is to supply callbacks backed by Android's app-private `gamedata/mods` directory, then implement the original recursive resource scan (depth 4, budget 3000 entries), filename/content classification, archive-number mapping and PAK validation. Until then this is a tested-by-design interface and implementation, not a live Android folder browser; tests have been added but the suite has not yet been executed in this environment.
+
+
+## 33. Stock archive index mapping
+
+The provider now exposes `PortZwProvider_MapArchiveIndex()` as a pure mapping helper. It accepts the platform's actual `MODEL_FILE`, `FACE_FILE`, `DATA_FILE`, and roster-count constants rather than duplicating game-table values in the portable provider. Given the zero-based archive entry index used by extracted filenames such as `(2002)`, it converts to the game's one-based file ID and maps model entries to fighter/kind 0..9, face entries to kind 10, and the two per-fighter gauge-data entries to kinds 11 and 12. Non-character archive entries return “not mapped”; output parameters are not changed on that path.
+
+This separates archive-number interpretation from directory traversal and content inspection. The remaining scanner must still verify that the resource content agrees with the archive slot (model PAK for kinds 0..7, animation PAK for kind 8, effects PAK for kind 9), reject unrelated face/voice/scene indices, and avoid assigning a file to a fighter based only on its filename. The original content classifier relies on PAK table-of-contents counts (model 200..319 entries, animation 320..1023, effects 1..32) and portrait validation; this repository's native PAK validation should be reused or adapted before accepting a scanned resource.
+
+The archive mapping helper has focused test cases for model, damaged-model, face, gauge-data, and unrelated indices. The complete host test runner remains unexecuted, so these additions are not reported as passing tests.
