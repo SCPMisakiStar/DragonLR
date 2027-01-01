@@ -514,7 +514,6 @@ void PauseMenu_Init(void) {
             sPauseMenuTraining = gPauseMenuMode1;
             sPauseMenuTraining.items = sPauseMenuTrainingItems;
             sPauseMenuTraining.count = 2;
-            BtlMenu_Reset(&sPauseMenuTraining);
         } else {
             sPauseMenuTraining.items = NULL;
             sPauseMenuTraining.count = 0;
@@ -523,6 +522,9 @@ void PauseMenu_Init(void) {
 #endif
     BtlMenu_Init();
 #ifdef PORT
+    if (sPauseMenuTraining.count == 2) {
+        BtlMenu_Reset(&sPauseMenuTraining);
+    }
     gPortBtlMenuLive = 1;
 #endif
 }
