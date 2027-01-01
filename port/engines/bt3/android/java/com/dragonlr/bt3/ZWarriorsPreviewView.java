@@ -30,8 +30,8 @@ public final class ZWarriorsPreviewView extends GLSurfaceView {
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override public boolean onScale(ScaleGestureDetector detector) {
                         if (ZWarriorsPreviewNative.LOADED) {
-                            queueEvent(() -> ZWarriorsPreviewNative.nativeZoomDelta(
-                                    (detector.getScaleFactor() - 1.0f) * 1.5f));
+                            final float delta = (detector.getScaleFactor() - 1.0f) * 1.5f;
+                            queueEvent(() -> ZWarriorsPreviewNative.nativeZoomDelta(delta));
                         }
                         return true;
                     }
