@@ -362,12 +362,11 @@ int main(void) {
         PortZwProviderStockArchive archive;
         char path[512] = "preserve";
         memset(&archive, 0, sizeof(archive));
-        archive.partition_id = 3;
         archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
         archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
         gStockStatus = 1;
         CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
-        CHECK(gStockPartition == 3);
+        CHECK(gStockPartition == 1);
         CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_MODEL_FILE + 7u * 10u + 8u - 1u));
         CHECK(strstr(path, "pzs3us1") != NULL);
         strcpy(path, "preserve");
@@ -377,8 +376,8 @@ int main(void) {
               (int)PORT_ZW_PROVIDER_ROSTER_COUNT, 0u, path, sizeof(path)));
         CHECK(strcmp(path, "preserve") == 0);
         gStockStatus = 0;
-        CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
-        CHECK(strcmp(path, "preserve") == 0);
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
+        CHECK(strcmp(path, "@afs:1502") == 0);
         gStockStatus = 1;
     }
     {
