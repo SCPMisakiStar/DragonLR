@@ -104,6 +104,33 @@ int main(void) {
         CHECK(output == (void *)(uintptr_t)0x1234u && output_size == 0x5678u);
         CHECK(memcmp(&remap, &remap_before, sizeof(remap)) == 0);
     }
+    {
+        PortZwRuntimeResourceSet resources;
+        PortZwProvider provider;
+        memset(&resources, 0, sizeof(resources));
+        resources.model_pak = (void *)(uintptr_t)0x1111u;
+        resources.model_size = 0x2222u;
+        memset(&provider, 0, sizeof(provider));
+        provider.resolve_roster = fixture_resolve_roster;
+        provider.stock_file = fixture_stock_file;
+        CHECK(!PortZwRuntime_BuildResourceSetFromProvider(&recipe, &provider,
+              NULL, &remap, &resources));
+        CHECK(resources.model_pak == (void *)(uintptr_t)0x1111u);
+        CHECK(resources.model_size == 0x2222u);
+        memset(&resources, 0, sizeof(resources));
+        resources.model_pak = malloc(8u);
+        resources.moves_animation_pak = malloc(8u);
+        resources.effects_pak = malloc(8u);
+        resources.stance_animation_pak = malloc(8u);
+        resources.voice_model_pak = malloc(8u);
+        CHECK(resources.model_pak != NULL && resources.moves_animation_pak != NULL &&
+              resources.effects_pak != NULL && resources.stance_animation_pak != NULL &&
+              resources.voice_model_pak != NULL);
+        PortZwRuntime_FreeResourceSet(&resources);
+        CHECK(resources.model_pak == NULL && resources.moves_animation_pak == NULL &&
+              resources.effects_pak == NULL && resources.stance_animation_pak == NULL &&
+              resources.voice_model_pak == NULL && resources.model_size == 0u);
+    }
     puts("Z Warriors runtime composition transaction tests passed.");
     return 0;
 }
