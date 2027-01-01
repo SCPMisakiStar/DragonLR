@@ -1830,7 +1830,8 @@ static int zw_effects_build_nested_pak(const unsigned char *const *parts,
         if (sizes[i] != 0u && parts[i] == NULL) return 0;
         if (sizes[i] > UINT32_MAX) return 0;
         padded = align_part(sizes[i]);
-        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
+        if (padded > SIZE_MAX - total || padded > PORT_ZW_EFFECT_MAX_FILE_SIZE ||
+            total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
             return 0;
         }
         total += padded;
