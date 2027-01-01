@@ -520,3 +520,17 @@ The recipe adapter now accepts extra-layer target names case-insensitively and t
 This normalization applies only to the target-slot token. Donor resolution still requires an exact catalogue identity (fighter-name comparison is ASCII case-insensitive) and an exact costume number. The original Dragon Rage creator also supports `mod/<folder>` references by consulting its Mod Manager registry; Fusion's recipe catalogue does not yet discover those folders. A future Android resource-provider must explicitly resolve that prefix and map its selected base/costume resources into catalogue bindings. Treating a `mod/` string as an ordinary roster name is not sufficient.
 
 The change and regression cases are committed. They have not been reported as passing a complete host test run; no APK was built.
+
+## 30. Original resource-provider contract: roster files versus Mod Manager folders
+
+The original Dragon Rage loader separates a donor's identity from the bytes used to build it. A roster fighter is addressed by its numeric character ID; a mod fighter is registered from the exact folder name after the `mod/` prefix, then resolved through the Mod Manager. The original keeps those mod references in a stable per-build table (base ID 10000, up to 64 entries), rejects a missing/self-referential source, reads the mod's metadata, and obtains its roster template through `target_of()`.
+
+The original file-kind mapping is explicit: model PAK kinds 0..9 use `MODEL_FILE + who * 10 + kind`; the face file uses `FACE_FILE + who`; the two gauge-face kinds use `DATA_FILE + who * 2 + side`. For a mod reference, `warrior_src()` first asks `mod_file()` for that kind and, only when the mod has no override, falls back to the corresponding file of the mod's template fighter. This means a mod donor is not equivalent to loading the template fighter's stock model: individual mod overrides must win, while missing kinds inherit from the template.
+
+Fusion's native `File_LoadSync(id, ...)` and `File_OpenById(id)` are AFS-partition readers. `File_LoadSyncByName(path, ...)` is a separate path-based read route, but neither interface by itself supplies Mod Manager discovery, `target_of()`, per-kind override precedence, or a safe mapping from recipe strings to source paths. The existing custom-package storage interface is also not a substitute for this provider: it reads allow-listed assets from a declared package, not arbitrary stock roster IDs or Mod Manager directories.
+
+Consequently, the next integration layer must expose a provider with two distinct resolution paths:
+1. **Roster source:** resolve fighter identity plus costume to the correct stock model/resource IDs, then load through the native file system.
+2. **Mod source:** resolve the exact folder through the active Mod Manager registry, reject the currently-built folder, resolve its template fighter, and load each kind from the mod override first or the template's stock resource second.
+
+The provider must return validated, owned byte buffers (or clearly documented borrowed buffers) for model PAK, texture, chain, animation, effects, voice, and other required resource roles. It must not modify the global `File_Request` path or vanilla resource lookup. The current recipe catalogue remains a test seam for already-inspected model metadata; it is not yet this provider, and the Android creator is not installable at this stage.
