@@ -24,6 +24,29 @@ int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t
 /* mod_file checks only the exact requested kind: 1 for a valid override, 0 when
    absent, and -1 when present but unreadable/invalid. The provider applies the
    original kind-4..7 and kind-1..3 fallback order around this exact lookup. */
+#define PORT_ZW_PROVIDER_MAX_MODS 256u
+#define PORT_ZW_PROVIDER_METADATA_CAPACITY 65536u
+
+typedef struct PortZwProviderRegistry {
+    uint32_t count;
+    PortZwProviderModInfo mods[PORT_ZW_PROVIDER_MAX_MODS];
+} PortZwProviderRegistry;
+
+/* Folder callbacks enumerate immediate children of the mods root in stable order.
+   list_folder: 1 directory/name, 0 end, -1 error.
+   read_metadata: 1 file read, 0 absent, -1 unreadable. */
+typedef struct PortZwProviderFolderOps {
+    void *context;
+    int (*list_folder)(void *context, uint32_t index, char *folder, size_t capacity);
+    int (*read_metadata)(void *context, const char *folder, void *buffer,
+                         size_t capacity, size_t *size);
+} PortZwProviderFolderOps;
+
+int PortZwProvider_BuildRegistry(const PortZwProviderFolderOps *ops,
+                                 PortZwProviderRegistry *out);
+const PortZwProviderModInfo *PortZwProvider_FindMod(
+    const PortZwProviderRegistry *registry, const char *folder);
+
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
