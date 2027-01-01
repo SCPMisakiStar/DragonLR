@@ -182,11 +182,14 @@ int PortZwRuntime_BuildRecipeModel(
     if (resolver.models == NULL || plan == NULL) goto done;
     if (!PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
         !PortZwRecipe_ParseDonorIdentity(core.body, &body_identity) ||
-        !runtime_parse_roster_identity(core.moves, &moves_identity) ||
-        !runtime_parse_roster_identity(core.voice != NULL && core.voice[0] != '\0'
-                                       ? core.voice : core.moves, &voice_identity) ||
-        !runtime_parse_roster_identity(core.style != NULL && core.style[0] != '\0'
-                                       ? core.style : core.moves, &style_identity) ||
+        !PortZwRecipe_ParseDonorIdentity(core.moves, &moves_identity) ||
+        moves_identity.kind != PORT_ZW_RECIPE_DONOR_ROSTER ||
+        !PortZwRecipe_ParseDonorIdentity(core.voice != NULL && core.voice[0] != '\0'
+                                         ? core.voice : core.moves, &voice_identity) ||
+        voice_identity.kind != PORT_ZW_RECIPE_DONOR_ROSTER ||
+        !PortZwRecipe_ParseDonorIdentity(core.style != NULL && core.style[0] != '\0'
+                                         ? core.style : core.moves, &style_identity) ||
+        style_identity.kind != PORT_ZW_RECIPE_DONOR_ROSTER ||
         !runtime_load_identity(&resolver, &body_identity, &body_loaded) ||
         !runtime_load_identity(&resolver, &moves_identity, &moves_loaded) ||
         !runtime_load_identity(&resolver, &voice_identity, &voice_loaded) ||
