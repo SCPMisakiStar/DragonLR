@@ -604,7 +604,7 @@ The archive mapping helper has focused test cases for model, damaged-model, face
 
 The portable provider now exposes `PortZwProvider_ClassifyResource()`, matching the legacy Mod Manager's filename rules for costume PAKs, damaged-costume PAKs, animation/effect PAKs, face-image CDBT/UNK files, and unknown model PAKs. The caller supplies the result of content inspection rather than allowing a filename alone to prove that a file is a valid model. For an otherwise unlabelled model, the helper selects the first unoccupied clean-costume slot; if all four are occupied, it rejects the candidate. Voice-named PAKs are not classified as model resources.
 
-This is deliberately only the classification primitive. The bounded recursive directory walk, archive-index mapping, fighter-ID inference, and PAK content inspection still need to be connected by the Android storage adapter before arbitrary Mod Manager folders can be consumed.
+This is deliberately only the classification primitive. The provider now also exposes `PortZwProvider_InspectPakFile()`, which uses the native PAK table inspector and the original Dragon Rage entry-count bands (200–319 model, 320–1023 animation, 1–32 effects). It verifies that the inspected file size still matches the enumerated size. Portraits are not inferred from `.cdbt`/`.unk` extensions: the scanner accepts kind 10 only when the adapter supplies a successful portrait-content validation result. The Android storage adapter, portrait validator, and fighter-name resolver are still outstanding.
 
 
 ### Archive-index mapping
