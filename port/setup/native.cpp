@@ -909,7 +909,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             throw Stop{"The extraction progress exceeds the installer's supported size range."};
         }
         done += n;
-        int percent = total ? (int)(done * 100 / total) : 0;
+        int percent = total ? (int)std::min<Uint64>(99, done * 100 / total) : 0;
         if (percent != lastPercent) {
             char line[64];
             snprintf(line, sizeof(line), "@note %d%%, %d files", percent, files);
@@ -992,6 +992,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     }
 #ifdef BT3_ANDROID
     // Re-scan the source directory tables instead of retaining one path string per output.
+    say("@phase verifying");
     say("[diag] Verifying extracted files.");
     const Uint64 verifying = SDL_GetTicksNS();
     sVerifiedOutputCount = 0;
@@ -1003,6 +1004,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say(summary);
 #endif
 #ifdef BT3_ANDROID
+    say("@phase finalizing");
     if (repair && markerExists) {
         say("[diag] Existing installation marker retained after repair.");
     } else {
@@ -1031,6 +1033,8 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
 #endif
     char line[64];
     snprintf(line, sizeof(line), "@ok %d files in gamedata/", files);
+    say(line);
+    snprintf(line, sizeof(line), "@note 100%%, %d files", files);
     say(line);
 }
 
