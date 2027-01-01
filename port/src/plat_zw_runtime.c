@@ -372,25 +372,6 @@ static void runtime_provider_release(PortZwRuntimeProviderLoadContext *loader) {
     memset(loader, 0, sizeof(*loader));
 }
 
-static int runtime_provider_copy_kind(PortZwRuntimeProviderLoadContext *loader,
-                                      const char *donor_value, uint32_t kind,
-                                      void **out_buffer, size_t *out_size) {
-    PortZwRecipeDonorIdentity identity;
-    const void *bytes = NULL;
-    size_t size = 0u;
-    void *copy;
-    if (donor_value == NULL || out_buffer == NULL || out_size == NULL ||
-        !PortZwRecipe_ParseDonorIdentity(donor_value, &identity) ||
-        !runtime_provider_load_kind(loader, &identity, kind, &bytes, &size) ||
-        bytes == NULL || size == 0u) return 0;
-    copy = malloc(size);
-    if (copy == NULL) return 0;
-    memcpy(copy, bytes, size);
-    *out_buffer = copy;
-    *out_size = size;
-    return 1;
-}
-
 void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
     if (resources == NULL) return;
     free(resources->model_pak);
@@ -469,7 +450,7 @@ static int runtime_load_recipe_donor(PortZwRuntimeProviderLoadContext *loader,
                 unsigned long digit;
                 if (*p < '0' || *p > '9') return 0;
                 digit = (unsigned long)(*p - '0');
-                if (parsed > (max_slot - digit) / 10u) return 0;
+                if (digit > max_slot || parsed > ((unsigned long)max_slot - digit) / 10u) return 0;
                 parsed = parsed * 10u + digit;
             }
             if (parsed == 0u || parsed > max_slot) return 0;
@@ -525,7 +506,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     PortZwAnimPakInfo anim_info;
     const void *bytes = NULL;
     size_t size = 0u, n;
-    uint16_t selected_slot;
+    unsigned char animation_scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
     uint32_t i;
     int ok = 0;
     if (recipe == NULL || provider == NULL || out_resources == NULL ||
@@ -570,8 +551,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             memcpy(built.stance_animation_pak, bytes, size);
             built.stance_animation_size = size;
 
-            if (!PortZwRecipe_ParseDonorIdentity(core.voice, &(PortZwRecipeDonorIdentity){0}) ||
-                !runtime_load_recipe_donor(&loader, core.voice, 0u, 0u, 0u, 0,
+            if (!runtime_load_recipe_donor(&loader, core.voice, 0u, 0u, 0u, 0,
                     &bytes, &size, NULL) ||
                 !PortZwPak_InspectModel(bytes, size, &model_info)) goto done;
             built.voice_model_pak = malloc(size);
@@ -593,6 +573,9 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             anim_spec.stance_size = built.stance_animation_size;
 
             for (i = 0u; i < 2u; ++i) {
+                anim_spec.skill_from[i] = (uint16_t)i;
+                effects_spec.skill_from[i] = (uint16_t)i;
+                effects_spec.skill_fx_from[i] = (uint16_t)i;
                 if (!runtime_recipe_load_optional(&loader, recipe, skill_keys[i],
                         8u, (uint16_t)i, 2u, 1,
                         &anim_spec.skill_paks[i], &anim_spec.skill_sizes[i],
@@ -611,6 +594,10 @@ int PortZwRuntime_BuildResourceSetFromProvider(
                         &effects_spec.skill_from[i])) goto done;
             }
             for (i = 0u; i < 3u; ++i) {
+                anim_spec.technique_from[i] = (uint16_t)i;
+                effects_spec.technique_from[i] = (uint16_t)i;
+                effects_spec.technique_fx_from[i] = (uint16_t)i;
+                effects_spec.technique_camera_from[i] = (uint16_t)i;
                 if (!runtime_recipe_load_optional(&loader, recipe, technique_keys[i],
                         8u, (uint16_t)i, 3u, 1,
                         &anim_spec.technique_paks[i], &anim_spec.technique_sizes[i],
@@ -630,22 +617,16 @@ int PortZwRuntime_BuildResourceSetFromProvider(
                         &effects_spec.technique_camera_sizes[i],
                         &effects_spec.technique_camera_from[i])) goto done;
             }
+            effects_spec.ultimate_loop_camera_from = 2u;
             if (!runtime_recipe_load_optional(&loader, recipe, "cam_ultimate_loop",
                     9u, 2u, 3u, 1, &effects_spec.ultimate_loop_camera_pak,
                     &effects_spec.ultimate_loop_camera_size,
                     &effects_spec.ultimate_loop_camera_from)) goto done;
 
             if (!PortZwAnim_BuildWarriorPak(base_moves, base_moves_size,
-                    &anim_spec, (void *)bytes, 0u,
+                    &anim_spec, animation_scratch, sizeof(animation_scratch),
                     &built.moves_animation_pak, &built.moves_animation_size,
-                    &anim_info)) {
-                /* The composer requires a full scratch buffer for BPE validation. */
-                unsigned char scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
-                if (!PortZwAnim_BuildWarriorPak(base_moves, base_moves_size,
-                        &anim_spec, scratch, sizeof(scratch),
-                        &built.moves_animation_pak, &built.moves_animation_size,
-                        &anim_info)) goto done;
-            }
+                    &anim_info)) goto done;
             if (!PortZwEffects_BuildWarriorPak(base_effects, base_effects_size,
                     &effects_spec, &built.effects_pak, &built.effects_size,
                     &pak_info)) goto done;
