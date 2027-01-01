@@ -404,6 +404,23 @@ int main(void) {
             CHECK(!PortZwProvider_ClassifyResource("fighter_voice.pak", -1, 0u, &classified));
             CHECK(!PortZwProvider_ClassifyResource("fighter_anm.txt", -1, 0u, &classified));
         }
+
+        {
+            int fighter = -1, kind = -99;
+            CHECK(PortZwProvider_MapArchiveIndex(0x590 - 1, 0, &fighter, &kind));
+            CHECK(fighter == 0 && kind == 0);
+            CHECK(PortZwProvider_MapArchiveIndex(0x590 + 6 - 1, 0, &fighter, &kind));
+            CHECK(fighter == 0 && kind == 6);
+            CHECK(PortZwProvider_MapArchiveIndex(0x590 + 18 - 1, 8, &fighter, &kind));
+            CHECK(fighter == 1 && kind == 8);
+            CHECK(PortZwProvider_MapArchiveIndex(0x2f9 - 1, -1, &fighter, &kind));
+            CHECK(fighter == 0 && kind == 10);
+            CHECK(PortZwProvider_MapArchiveIndex(8 - 1, -1, &fighter, &kind));
+            CHECK(fighter == 0 && kind == -1);
+            CHECK(!PortZwProvider_MapArchiveIndex(0x590 + 8 - 1, 0, &fighter, &kind));
+            CHECK(!PortZwProvider_MapArchiveIndex(0x590 + 1610, 0, &fighter, &kind));
+        }
+
         CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                              path, sizeof(path)));
