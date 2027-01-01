@@ -42,6 +42,7 @@
 #define PORT_ZW_MODEL_MAX_DEPTH 64u
 #define PORT_ZW_MODEL_NATIVE_MAX_RECORD_DEPTH 30u /* native BObjChainB_Build stores hierarchy levels in ids[32] */
 #define PORT_ZW_MODEL_NODE_COUNT 162u
+#define PORT_ZW_MODEL_ROOT_NODE 0u /* BtlObjPose_CalcMatrices always resolves this node */
 #define PORT_ZW_MODEL_HEADER_MIN_SIZE 0x90u
 #define PORT_ZW_MODEL_RECORD_HEADER_SIZE 0x40u
 #define PORT_ZW_MODEL_RECORD_NODE_OFFSET 0x0Au
