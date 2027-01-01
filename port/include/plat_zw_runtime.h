@@ -1,6 +1,10 @@
 #ifndef PORT_PLAT_ZW_RUNTIME_H
 #define PORT_PLAT_ZW_RUNTIME_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stddef.h>
 #include "plat_zw_compose.h"
 #include "plat_zw_recipe.h"
@@ -80,5 +84,9 @@ int PortZwRuntime_InstallRecipePackageFromAndroidEx(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
     const char *currently_building_folder, uint32_t *out_runtime_id,
     int *out_moves_character_id);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
