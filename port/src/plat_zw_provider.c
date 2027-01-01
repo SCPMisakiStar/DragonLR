@@ -1,6 +1,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "plat_zw_provider.h"
+#include "plat_pak_inspector.h"
 
 static int provider_valid_folder(const char *folder);
 
@@ -141,6 +142,19 @@ int PortZwProvider_MapArchiveIndex(int archive_index, int content_kind,
     *fighter_out = fighter;
     *kind_out = kind;
     return 1;
+}
+
+
+/* Mirrors Dragon Rage's content-based PAK classification. Portraits are intentionally
+   left to a dedicated image validator; filename extensions alone are not proof of content. */
+int PortZwProvider_InspectPakFile(const char *path, uint64_t size_bytes) {
+    PortPakInfo info;
+    if (path == NULL || size_bytes < 16u || size_bytes > 268435456ULL ||
+        !PortPak_InspectFile(path, &info) || info.file_size != size_bytes) return -1;
+    if (info.entry_count >= 200u && info.entry_count < 320u) return 0;
+    if (info.entry_count >= 320u && info.entry_count < 1024u) return 8;
+    if (info.entry_count >= 1u && info.entry_count <= 32u) return 9;
+    return -1;
 }
 
 static int provider_ends_with(const char *text, const char *suffix) {
