@@ -1267,7 +1267,7 @@ int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
 
     /* Part 17 starts from MOVES. Keep BODY dimensions and overlay STYLE's
        parameter range only when each donor contains the complete range. */
-    if (parts[17].size >= 0x58u &&
+    if (parts[17].size >= 0xc6u &&
         PortPak_GetEntry(sources[0], source_sizes[0], &infos[0].pak, 17u, &body17)) {
         part17_copy = (unsigned char *)malloc(parts[17].size);
         if (part17_copy == NULL) goto fail;
@@ -1275,7 +1275,7 @@ int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
         if (body17.size >= 0x0cu)
             memcpy(part17_copy + 4u, sources[0] + body17.offset + 4u, 8u);
         if (PortPak_GetEntry(sources[3], source_sizes[3], &infos[3].pak, 17u, &style17) &&
-            style17.size >= 0x58u)
+            style17.size >= 0xc6u)
             memcpy(part17_copy + 0x28u, sources[3] + style17.offset + 0x28u, 0x30u);
         parts[17].bytes = part17_copy;
     }
