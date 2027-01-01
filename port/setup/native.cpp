@@ -1208,6 +1208,9 @@ void step_eu(const std::string &root, const std::string &path) {
 void work(std::string root, std::string path, std::string eu, std::string installName,
           bool flexible, bool repair) {
     try {
+        if (repair && flexible) {
+            throw Stop{"ISO repair requires strict original-disc checksum validation."};
+        }
         say("[diag] Installer worker started.");
         sStep = 0;
 #ifdef BT3_ANDROID
