@@ -2107,7 +2107,8 @@ int PortZwEffects_BuildWarriorPak(const void *base_bytes, size_t base_size,
     total = header;
     for (i = 0u; i < base_info.entry_count; ++i) {
         size_t padded = align_part(entry_size[i]);
-        if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
+        if (padded > SIZE_MAX - total || padded > PORT_ZW_EFFECT_MAX_FILE_SIZE ||
+            total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
             free(rebuilt_common);
             return 0;
         }
