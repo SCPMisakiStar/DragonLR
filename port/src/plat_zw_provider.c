@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include "sys/file.h"
 #include "plat_zw_provider.h"
 #include "plat_pak_inspector.h"
 
@@ -851,7 +852,7 @@ int PortZwProvider_FilesystemStockFile(void *context, int fighter_id,
 
 int PortZwProvider_InitFilesystemProvider(
     PortZwProviderFilesystemModContext *context, const char *mods_root,
-    int stock_partition_id, PortZwProvider *out_provider) {
+    PortZwProvider *out_provider) {
     PortZwProviderFolderOps folder_ops;
     size_t n;
     if (context == NULL || mods_root == NULL || out_provider == NULL) return 0;
@@ -862,7 +863,6 @@ int PortZwProvider_InitFilesystemProvider(
     n = strlen(mods_root);
     if (n >= sizeof(context->mods_root)) return 0;
     memcpy(context->mods_root, mods_root, n + 1u);
-    context->stock_archive.partition_id = stock_partition_id;
     context->stock_archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
     context->stock_archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
     context->registry_ready = 1;
@@ -876,12 +876,12 @@ int PortZwProvider_InitFilesystemProvider(
 }
 
 int PortZwProvider_InitFilesystemProviderFromEnv(
-    PortZwProviderFilesystemModContext *context, int stock_partition_id,
+    PortZwProviderFilesystemModContext *context,
     PortZwProvider *out_provider) {
     const char *root = getenv("BT3_MODS");
     return root != NULL && root[0] != '\0' ?
         PortZwProvider_InitFilesystemProvider(context, root,
-            stock_partition_id, out_provider) : 0;
+            out_provider) : 0;
 }
 
 int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
@@ -931,21 +931,30 @@ int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
         (const PortZwProviderStockArchive *)context;
     char resolved[PORT_ZW_PROVIDER_PATH_CAPACITY];
     uint64_t file_id;
-    int status;
-    size_t n;
+    int ptid, flid, status, n;
+    size_t length;
     if (archive == NULL || path == NULL || path_capacity == 0u ||
         path_capacity > 0x7fffffffu || fighter_id < 0 ||
         (uint32_t)fighter_id >= archive->fighter_count || kind > 9u ||
         archive->model_file == 0u) return 0;
     file_id = (uint64_t)archive->model_file + (uint64_t)(uint32_t)fighter_id * 10u + kind;
-    if (file_id == 0u || file_id - 1u > 0x7fffffffULL) return 0;
+    if (file_id == 0u || file_id > 0x7fffffffULL) return 0;
+    if (file_id < FILE_PT2_FIRST_ID) {
+        ptid = 1;
+        flid = (int)file_id - FILE_PT1_FIRST_ID;
+    } else {
+        ptid = 2;
+        flid = (int)(file_id - FILE_PT2_FIRST_ID);
+    }
     resolved[0] = '\0';
-    status = Port_FilePath(archive->partition_id, (int)(file_id - 1u),
-                           NULL, resolved, (int)sizeof(resolved));
-    if (status != 1 || resolved[0] == '\0') return 0;
-    n = strlen(resolved);
-    if (n >= path_capacity) return 0;
-    memcpy(path, resolved, n + 1u);
+    status = Port_FilePath(ptid, flid, NULL, resolved, (int)sizeof(resolved));
+    if (status != 1 || resolved[0] == '\0') {
+        n = snprintf(resolved, sizeof(resolved), "@afs:%u", (unsigned int)file_id);
+        if (n < 0 || (size_t)n >= sizeof(resolved)) return 0;
+    }
+    length = strlen(resolved);
+    if (length >= path_capacity) return 0;
+    memcpy(path, resolved, length + 1u);
     return 1;
 }
 
