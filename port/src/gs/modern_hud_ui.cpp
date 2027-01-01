@@ -382,6 +382,7 @@ static void labels(Labels *lb) {
 static bool sFrameSnapshotReady;
 namespace {
 static bool duel_result_menu_active(void);
+static bool pause_menu_active(void);
 }
 
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
