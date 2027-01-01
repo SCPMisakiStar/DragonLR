@@ -75,6 +75,9 @@ const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot,
 
 /* Resolve recipe donor names to already-inspected model sources, then build the native composer selection atomically. */
 typedef int (*PortZwRecipeModelResolver)(const char *donor, const PortZwModelInfo **model, void *context);
+typedef int (*PortZwRecipeTypedModelResolver)(const PortZwRecipeDonorIdentity *donor, const PortZwModelInfo **model, void *context);
+int PortZwRecipe_ResolveDonorsTyped(const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
+                                    void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]);
 int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelResolver resolver,
                                void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]);
 
