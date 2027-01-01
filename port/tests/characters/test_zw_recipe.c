@@ -60,6 +60,8 @@ int main(void) {
     CHECK(!PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                     sizeof(catalogue) / sizeof(catalogue[0]),
                                     &resolved_body, &resolved_costume, donors));
+    CHECK(resolved_body == &body_model && resolved_costume == 2u);
+    CHECK(donors[PORT_ZW_SLOT_HAIR].model == &hair_model);
     CHECK(!PortZwRecipe_Set(&reparsed, "bad=key", "x"));
     CHECK(!PortZwRecipe_Set(&reparsed, "valid", "line\nbreak"));
     CHECK(!PortZwRecipe_Write(&reparsed, output, 1u, &output_size));
