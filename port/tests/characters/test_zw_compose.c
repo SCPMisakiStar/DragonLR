@@ -1542,6 +1542,9 @@ int main(void) {
 
         memset(&output_model, 0, sizeof(output_model));
         output_model.record_count = 2u;
+        output_model.records[0].offset = 0x90u;
+        output_model.records[0].size = 0x40u;
+        output_model.records[0].node = 16u;
         output_model.records[1].offset = 0xd0u;
         output_model.records[1].size = 0x100u;
         output_model.records[1].node = 80u;
