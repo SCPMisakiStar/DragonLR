@@ -77,6 +77,7 @@ int main(void) {
             /* Resolved names live in the output structure, not temporary parser buffers. */
             CHECK(strcmp(core.moves, "Goku") == 0); /* moves defaults to body */
             CHECK(core.effects == core.moves && core.voice == core.moves);
+            CHECK(core.stance == core.body);
             CHECK(strcmp(core.moves, "Goku") == 0);
             CHECK(core.effects == core.moves);
             CHECK(core.voice == core.moves);
