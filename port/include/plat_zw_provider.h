@@ -16,6 +16,11 @@ typedef struct PortZwProviderModInfo {
     int chara;
 } PortZwProviderModInfo;
 
+/* Parse the compatibility-relevant subset of a Dragon Rage mod.txt file.
+   folder is the exact Mod Manager directory name; absent fields retain -1 defaults. */
+int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t size,
+                                    PortZwProviderModInfo *out);
+
 /* mod_file checks only the exact requested kind: 1 for a valid override, 0 when
    absent, and -1 when present but unreadable/invalid. The provider applies the
    original kind-4..7 and kind-1..3 fallback order around this exact lookup. */
