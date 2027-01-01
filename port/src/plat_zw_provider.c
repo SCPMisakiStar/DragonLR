@@ -1,7 +1,8 @@
 #include <string.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include "plat_zw_provider.h"
+
+static int provider_valid_folder(const char *folder);
 
 static int provider_parse_integer(const char *value, int *out) {
     char *end;
