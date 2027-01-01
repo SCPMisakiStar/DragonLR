@@ -287,6 +287,26 @@ static const PortZwModelInfo *recipe_find_model(
     return found;
 }
 
+static int recipe_resolve_part_value(
+    const char *value, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    const PortZwModelInfo **out_model, int *out_empty) {
+    char name[PORT_ZW_RECIPE_VALUE_CAPACITY];
+    uint32_t costume;
+    if (out_model == NULL || out_empty == NULL) return 0;
+    *out_model = NULL;
+    *out_empty = 0;
+    if (value == NULL || value[0] == '\0') return 1;
+    while (*value == ' ' || *value == '\t') ++value;
+    if (strncmp(value, "none", 4u) == 0 &&
+        (value[4] == '\0' || value[4] == ' ' || value[4] == '\t')) {
+        *out_empty = 1;
+        return 1;
+    }
+    if (!recipe_parse_fighter(value, name, sizeof(name), &costume)) return 0;
+    *out_model = recipe_find_model(name, costume, catalogue, catalogue_count);
+    return *out_model != NULL;
+}
+
 int PortZwRecipe_BuildDonors(
     const PortZwRecipe *recipe,
     const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
@@ -296,6 +316,9 @@ int PortZwRecipe_BuildDonors(
         "hair", "head", "face", "chest", "waist", "upperarms",
         "forearms", "hands", "hips", "shins", "feet", "accessories"
     };
+    static const char *const group_keys[] = { "torso", "arms", "legs" };
+    static const uint32_t group_starts[] = { 3u, 5u, 8u };
+    static const uint32_t group_widths[] = { 2u, 3u, 3u };
     PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
     const PortZwModelInfo *body;
     char name[PORT_ZW_RECIPE_VALUE_CAPACITY];
@@ -311,29 +334,61 @@ int PortZwRecipe_BuildDonors(
     if (body == NULL) return 0;
 
     memset(donors, 0, sizeof(donors));
+    /* Original grouped keys cover multiple slots; explicit slot keys override them. */
+    for (i = 0u; i < sizeof(group_keys) / sizeof(group_keys[0]); ++i) {
+        uint32_t layer, j;
+        for (layer = 0u; layer < 2u; ++layer) {
+            char group_key[16];
+            const char *group_value;
+            const PortZwModelInfo *model;
+            int empty;
+            size_t n = strlen(group_keys[i]);
+            if (layer) {
+                group_key[0] = '+';
+                memcpy(group_key + 1u, group_keys[i], n + 1u);
+            } else {
+                memcpy(group_key, group_keys[i], n + 1u);
+            }
+            group_value = PortZwRecipe_Get(recipe, group_key);
+            if (group_value == NULL || group_value[0] == '\0') continue;
+            if (!recipe_resolve_part_value(group_value, catalogue, catalogue_count,
+                                           &model, &empty)) return 0;
+            for (j = 0u; j < group_widths[i]; ++j) {
+                PortZwComposeDonor *dst = &donors[group_starts[i] + j];
+                if (layer) {
+                    dst->layer_model = model;
+                    dst->layer_selected = !empty;
+                    dst->layer_empty = empty;
+                } else {
+                    dst->model = model;
+                    dst->selected = !empty;
+                    dst->empty = empty;
+                }
+            }
+        }
+    }
     for (i = 0u; i < PORT_ZW_SLOT_COUNT; ++i) {
         const char *primary = PortZwRecipe_Get(recipe, keys[i]);
+        char layer_key[PORT_ZW_RECIPE_KEY_CAPACITY];
         const char *overlay;
-        uint32_t costume;
+        size_t n = strlen(keys[i]);
+        if (n + 2u > sizeof(layer_key)) return 0;
+        layer_key[0] = '+';
+        memcpy(layer_key + 1u, keys[i], n + 1u);
+        overlay = PortZwRecipe_Get(recipe, layer_key);
         if (primary != NULL && primary[0] != '\0') {
-            if (!recipe_parse_fighter(primary, name, sizeof(name), &costume)) return 0;
-            donors[i].model = recipe_find_model(name, costume, catalogue, catalogue_count);
-            if (donors[i].model == NULL) return 0;
-            donors[i].selected = 1;
-        }
-        {
-            char layer_key[PORT_ZW_RECIPE_KEY_CAPACITY];
-            size_t key_size = strlen(keys[i]);
-            if (key_size + 2u > sizeof(layer_key)) return 0;
-            layer_key[0] = '+';
-            memcpy(layer_key + 1u, keys[i], key_size + 1u);
-            overlay = PortZwRecipe_Get(recipe, layer_key);
+            int empty;
+            if (!recipe_resolve_part_value(primary, catalogue, catalogue_count,
+                                           &donors[i].model, &empty)) return 0;
+            donors[i].selected = !empty;
+            donors[i].empty = empty;
         }
         if (overlay != NULL && overlay[0] != '\0') {
-            if (!recipe_parse_fighter(overlay, name, sizeof(name), &costume)) return 0;
-            donors[i].layer_model = recipe_find_model(name, costume, catalogue, catalogue_count);
-            if (donors[i].layer_model == NULL) return 0;
-            donors[i].layer_selected = 1;
+            int empty;
+            if (!recipe_resolve_part_value(overlay, catalogue, catalogue_count,
+                                           &donors[i].layer_model, &empty)) return 0;
+            donors[i].layer_selected = !empty;
+            donors[i].layer_empty = empty;
         }
     }
 
@@ -342,7 +397,6 @@ int PortZwRecipe_BuildDonors(
     memcpy(out_donors, donors, sizeof(donors));
     return 1;
 }
-
 
 int PortZwRecipe_BuildExtraLayers(
     const PortZwRecipe *recipe,
