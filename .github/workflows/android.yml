@@ -15,6 +15,7 @@ on:
       - "port/include/plat_zw_*.h"
       - "port/src/plat_zw_roster_prefix.inc"
       - "docs/port/z_warriors_native_model_compatibility.md"
+      - ".github/workflows/z-warriors-host-tests.yml"
 
 permissions:
   contents: read
