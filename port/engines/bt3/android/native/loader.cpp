@@ -716,7 +716,7 @@ int main(int, char **) {
     if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: ON; entering Android_LoadGame\n");
     std::string why;
     fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\n");
-    void *game = Android_LoadGame(why);
+    void *game = Android_LoadGame(why, tlotDiagnostics);
     if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: Android_LoadGame returned handle=%p\n", game);
     if (game == NULL) {
         if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: library load failed: %s\n", why.c_str());
