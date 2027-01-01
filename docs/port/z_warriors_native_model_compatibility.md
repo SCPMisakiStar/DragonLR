@@ -534,3 +534,11 @@ Consequently, the next integration layer must expose a provider with two distinc
 2. **Mod source:** resolve the exact folder through the active Mod Manager registry, reject the currently-built folder, resolve its template fighter, and load each kind from the mod override first or the template's stock resource second.
 
 The provider must return validated, owned byte buffers (or clearly documented borrowed buffers) for model PAK, texture, chain, animation, effects, voice, and other required resource roles. It must not modify the global `File_Request` path or vanilla resource lookup. The current recipe catalogue remains a test seam for already-inspected model metadata; it is not yet this provider, and the Android creator is not installable at this stage.
+
+### Fusion file-layer boundary confirmed
+
+A direct audit of `port/src/plat_file.c` confirms that the current host file layer implements a **path overlay**, not a Mod Manager character registry. `Port_FilePath()` checks `BT3_MODS/<disc-relative-path>` (or `<BT3_DATA>/mods/<disc-relative-path>`) before the extracted stock file, and the AFS reader uses the same general overlay behavior. It does not enumerate named character folders, parse a character's template fighter, or implement the original creator's per-kind `mod_file()` lookup.
+
+The existing `PortCharacterStorage` callback is deliberately package-scoped: `PortCharacterLoader_LoadAssetWithStorage()` first asks `PortCharacters_ResolveAsset()` to authorize a path from a registered package manifest. It must not be widened to arbitrary Mod Manager paths as a shortcut.
+
+This narrows the safe implementation plan: keep stock AFS resource reads on the existing file layer; add a separate, explicit Z Warriors provider for recipe donor references and Mod Manager folder metadata; and let that provider call a constrained file-reading backend for verified paths. Do not change global file overlay precedence or stock `File_Request` behavior. Android folder enumeration, metadata schema, and per-kind mod override mapping still need to be implemented and tested before `mod/<folder>` recipes can be declared supported.
