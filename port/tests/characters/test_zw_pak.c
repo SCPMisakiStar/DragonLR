@@ -1043,7 +1043,7 @@ int main(void) {
         unsigned char moves0[3] = {0x21u, 0x22u, 0x23u};
         unsigned char voice0[3] = {0x31u, 0x32u, 0x33u};
         unsigned char style0[3] = {0x41u, 0x42u, 0x43u};
-        unsigned char body17[0x80], moves17[0x80], voice17[0x80], style17[0x80];
+        unsigned char body17[0xc6], moves17[0xc6], voice17[0xc6], style17[0xc6];
         unsigned char body52[0x80], moves52[0x80], voice52[0x80], style52[0x80];
         unsigned char body_super[sizeof(lab_super)], moves_super[sizeof(lab_super)];
         unsigned char voice_super[sizeof(lab_super)], style_super[sizeof(lab_super)];
