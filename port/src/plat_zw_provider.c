@@ -426,18 +426,27 @@ done:
     return result;
 }
 
-static int provider_fs_image_kind(const char *path, uint64_t size_bytes) {
+static uint32_t provider_fs_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* Exact legacy portrait_ok() bounds from Dragon Rage's Mod Manager. */
+static int provider_fs_portrait_kind(const char *path, uint64_t size_bytes) {
     FILE *fp;
-    unsigned char sig[8];
-    size_t got;
-    if (size_bytes < 8u || size_bytes > 64u * 1024u * 1024u) return -1;
+    unsigned char header[8];
+    uint32_t width, payload;
+    int valid;
+    if (size_bytes < 16u || size_bytes > 0x16800u) return -1;
     fp = fopen(path, "rb");
     if (fp == NULL) return -1;
-    got = fread(sig, 1u, sizeof(sig), fp);
+    valid = fread(header, 1u, sizeof(header), fp) == sizeof(header);
     fclose(fp);
-    if (got >= 8u && memcmp(sig, "\x89PNG\r\n\x1a\n", 8u) == 0) return 10;
-    if (got >= 3u && sig[0] == 0xffu && sig[1] == 0xd8u && sig[2] == 0xffu) return 10;
-    return -1;
+    if (!valid) return -1;
+    width = provider_fs_le32(header);
+    payload = provider_fs_le32(header + 4u);
+    return width >= 0x100u && width <= 0x20800u && payload > 0u &&
+           (uint64_t)payload + 8u <= size_bytes ? 10 : -1;
 }
 
 static int provider_fs_inspect_content(void *context, const char *relative_path,
@@ -446,15 +455,18 @@ static int provider_fs_inspect_content(void *context, const char *relative_path,
     char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
     int kind;
     if (!provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
-    kind = provider_fs_image_kind(full_path, size_bytes);
-    /* Some Mod Manager portraits are stored with an .unk suffix. Check actual
-       image signatures first; other .unk files still go through PAK inspection. */
-    if (kind == 10 && strstr(filename, "_img") != NULL) return 10;
+    /* Legacy portraits are proprietary CDBT payloads, not PNG/JPEG images.
+       Their extension is only a hint: the original header/size checks decide. */
+    if (strcasecmp(filename + (strlen(filename) >= 5u ? strlen(filename) - 5u : 0u), ".cdbt") == 0 ||
+        (strlen(filename) >= 4u &&
+         strcasecmp(filename + strlen(filename) - 4u, ".unk") == 0 &&
+         strstr(filename, "_img") != NULL))
+        return provider_fs_portrait_kind(full_path, size_bytes);
     if (strlen(filename) >= 4u &&
         (strcasecmp(filename + strlen(filename) - 4u, ".pak") == 0 ||
          strcasecmp(filename + strlen(filename) - 4u, ".unk") == 0))
         return PortZwProvider_InspectPakFile(full_path, size_bytes);
-    return kind;
+    return -1;
 }
 
 static int provider_fs_resolve_fighter(void *context, const char *filename,
