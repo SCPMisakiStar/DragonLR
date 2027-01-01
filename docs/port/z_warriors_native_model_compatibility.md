@@ -658,3 +658,13 @@ The runtime loader now handles both source forms:
 The host test runner now links the provider into the runtime-composition test target and supplies engine-file stubs. Tests cover the Android `BT3_MODS` registry entry point, stock AFS partition translation, loose-path preference, AFS fallback reference generation, and runtime cleanup on malformed archive reads. The latest host workflow run for commit `4101f22` completed successfully, including the parser, composer, provider, and runtime targets. The filesystem registry tests also cover filtering the app-owned directories and rejecting roots supplied with trailing-slash symlink paths.
 
 This confirms the offline donor-resource path and Android registry bootstrap; it does **not** yet mean the generated character is previewed in the launcher or inserted into a live battle. Those remain separate milestones.
+## 35. Offline companion-resource composition
+
+`PortZwRuntime_BuildResourceSetFromProvider()` now builds an owned, transactional resource set instead of stopping at the composed model PAK. It first composes the body's native model and part donors, then resolves the moves, effects, stance, voice, and style sources through the same filesystem/AFS provider.
+
+- The animation output starts from the selected moves bank and applies the nine native animation categories, stance bank, finisher bank, Blast 1 donors, and Blast 2/Ultimate donors through `PortZwAnim_BuildWarriorPak()`. The melee/rush category remains owned by the moves fighter, matching the original builder.
+- The effects output starts from the selected effects bank and applies Blast 1, Blast 2/Ultimate, effect overrides, and camera donors through `PortZwEffects_BuildWarriorPak()`.
+- Stance, voice, and style source PAKs are retained separately in the result. Moves, voice, and style are restricted to roster identities as in the original Z Warriors contract; appearance, stance, effect, and technique donors can use mod folders.
+- Animation payloads and effects PAKs are revalidated after composition. The resource-set output and texture remap are committed only if every required source and output passes validation. `PortZwRuntime_FreeResourceSet()` releases all owned buffers.
+
+This is still an offline preparation stage: the voice donor PAK is preserved but its voice/lip entries are not yet transplanted into the composed model; style donor stats and Technique Lab edits are not yet applied by this runtime entry point. The resulting model/animation/effects set is not yet written into an installable fighter folder, previewed, or bound to a live `BtlResSlot`. No battle loader or vanilla character table has been changed.
