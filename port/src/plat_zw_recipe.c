@@ -349,14 +349,14 @@ int PortZwRecipe_ResolveDonorsTyped(
             PortZwRecipeDonorIdentity identity;
             const PortZwModelInfo *model = NULL;
             const char *p;
-            if (value == NULL || value[0] == '\\0') continue;
+            if (value == NULL || value[0] == '\0') continue;
             p = value;
-            while (*p == ' ' || *p == '\\t') ++p;
+            while (*p == ' ' || *p == '\t') ++p;
             if ((p[0] == 'n' || p[0] == 'N') &&
                 (p[1] == 'o' || p[1] == 'O') &&
                 (p[2] == 'n' || p[2] == 'N') &&
                 (p[3] == 'e' || p[3] == 'E') &&
-                (p[4] == '\\0' || p[4] == ' ' || p[4] == '\\t')) {
+                (p[4] == '\0' || p[4] == ' ' || p[4] == '\t')) {
                 if (layer) resolved[slot].layer_empty = 1;
                 else resolved[slot].empty = 1;
                 continue;
@@ -552,7 +552,7 @@ int PortZwRecipe_BuildExtraLayersTyped(
         uint32_t slot;
         PortZwRecipeDonorIdentity identity;
         const PortZwModelInfo *model = NULL;
-        if (value == NULL || value[0] == '\\0') continue;
+        if (value == NULL || value[0] == '\0') continue;
         separator = strchr(value, ':');
         if (separator == NULL) separator = strchr(value, ','); /* legacy Studio form */
         if (separator == NULL) return 0;
@@ -563,7 +563,7 @@ int PortZwRecipe_BuildExtraLayersTyped(
             while (slot_size > 0u && recipe_space(slot_start[slot_size - 1u])) --slot_size;
             if (slot_size == 0u || slot_size >= sizeof(slot_name)) return 0;
             memcpy(slot_name, slot_start, slot_size);
-            slot_name[slot_size] = '\\0';
+            slot_name[slot_size] = '\0';
         }
         for (slot = 0u; slot < sizeof(slots) / sizeof(slots[0]); ++slot) {
             if (recipe_name_equal_n(slot_name, slot_size, slots[slot])) break;
