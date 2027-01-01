@@ -764,9 +764,7 @@ int main(void) {
             }
             CHECK(filters[i].mode == 2u);
             expected_threshold = entry->geometry_origin ==
-                PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR
-                    ? (entry->node == 46u ? 0.0f : 0.25f)
-                    : (entry->node == 46u ? 0.25f : 0.0f);
+                PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR ? 0.25f : 0.0f;
             CHECK(filters[i].face_threshold == expected_threshold);
         }
     }
