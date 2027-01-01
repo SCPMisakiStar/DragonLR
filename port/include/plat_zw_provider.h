@@ -111,6 +111,13 @@ typedef struct PortZwProviderFilesystem {
     void *fighter_context;
 } PortZwProviderFilesystem;
 
+/* POSIX adapters for enumerating immediate mod folders and reading mod.txt. */
+int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
+                                           const char *mods_root,
+                                           PortZwProviderFolderOps *out_ops);
+int PortZwProvider_InitFilesystemFolderOpsFromEnv(PortZwProviderFilesystem *filesystem,
+                                                  PortZwProviderFolderOps *out_ops);
+
 typedef struct PortZwProviderScanOps {
     void *context;
     int (*list_entry)(void *context, const char *relative_directory, uint32_t index,
@@ -135,6 +142,10 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
 /* Initialize callbacks that enumerate a real filesystem tree in stable lexical
    order, reject symlinks, inspect model/animation/effects PAKs, and validate
    PNG/JPEG portraits. Returns 0 for an invalid root/layout. */
+int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
+                                         const char *mods_root, const char *folder,
+                                         PortZwProviderScanOps *out_ops);
+
 int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       const char *root, uint32_t model_file,
                                       uint32_t face_file, uint32_t data_file,
