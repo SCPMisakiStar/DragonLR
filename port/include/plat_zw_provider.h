@@ -117,6 +117,10 @@ int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
                                            PortZwProviderFolderOps *out_ops);
 int PortZwProvider_InitFilesystemFolderOpsFromEnv(PortZwProviderFilesystem *filesystem,
                                                   PortZwProviderFolderOps *out_ops);
+/* Convenience entry point used by the Android game thread: reads BT3_MODS and
+   builds the complete bounded folder registry without touching private Extras. */
+int PortZwProvider_InitSharedRegistry(PortZwProviderFilesystem *filesystem,
+                                      PortZwProviderRegistry *out_registry);
 
 typedef struct PortZwProviderScanOps {
     void *context;
