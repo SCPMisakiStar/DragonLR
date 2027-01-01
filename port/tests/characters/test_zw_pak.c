@@ -1204,8 +1204,12 @@ int main(void) {
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x48u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0u; /* ordinary mesh records may share the root node */
+        chain_table[0x2f0u] = 0xffu;
+        pak_bytes[chain_part.offset + 0x2f0u] = 0xffu; /* deactivate the chain node moved off 0x48 */
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x48u;
+        chain_table[0x2f0u] = 0x48u;
+        pak_bytes[chain_part.offset + 0x2f0u] = 0x48u;
         chain_table[1] = 0x47u; /* duplicate type-A node slot */
         pak_bytes[chain_part.offset + 1u] = 0x47u;
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
