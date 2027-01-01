@@ -1425,6 +1425,7 @@ int main(void) {
     }
 
     CHECK(PortZwPak_InspectModel(pak, pak_size, &info));
+    CHECK(info.pak.entry_count == PORT_ZW_MODEL_PART_COUNT);
     for (i = 1; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
         PortPakEntryInfo entry;
         CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, i, &entry));
