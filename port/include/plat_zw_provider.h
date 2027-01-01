@@ -181,6 +181,17 @@ typedef struct PortZwProviderFilesystemModContext {
     int scan_ready;
 } PortZwProviderFilesystemModContext;
 
+typedef struct PortZwProvider {
+    void *context;
+    int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
+    int (*inspect_mod)(void *context, const char *folder,
+                       const char *currently_building_folder, PortZwProviderModInfo *out);
+    int (*mod_file)(void *context, const char *folder, uint32_t kind,
+                    char *path, size_t path_capacity);
+    int (*stock_file)(void *context, int fighter_id, uint32_t kind,
+                      char *path, size_t path_capacity);
+} PortZwProvider;
+
 int PortZwProvider_InitFilesystemProvider(
     PortZwProviderFilesystemModContext *context, const char *mods_root,
     int stock_partition_id, PortZwProvider *out_provider);
@@ -197,16 +208,6 @@ int PortZwProvider_FilesystemStockFile(void *context, int fighter_id,
                                        uint32_t kind, char *path,
                                        size_t path_capacity);
 
-typedef struct PortZwProvider {
-    void *context;
-    int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
-    int (*inspect_mod)(void *context, const char *folder,
-                       const char *currently_building_folder, PortZwProviderModInfo *out);
-    int (*mod_file)(void *context, const char *folder, uint32_t kind,
-                    char *path, size_t path_capacity);
-    int (*stock_file)(void *context, int fighter_id, uint32_t kind,
-                      char *path, size_t path_capacity);
-} PortZwProvider;
 
 /* Resolve one original Dragon Rage resource kind:
    0..9 model PAK (four costumes + four damaged + animation/effects),
