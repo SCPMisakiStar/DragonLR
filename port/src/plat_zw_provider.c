@@ -469,10 +469,12 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       void *fighter_context,
                                       PortZwProviderScanOps *out_ops) {
     size_t n;
+    struct stat root_stat;
     if (filesystem == NULL || root == NULL || root[0] == '\\0' ||
         out_ops == NULL || resolve_fighter == NULL || model_file == 0u || face_file == 0u ||
         data_file == 0u || fighter_count == 0u ||
-        fighter_count > 0xffffffffu / 10u) return 0;
+        fighter_count > 0xffffffffu / 10u || lstat(root, &root_stat) != 0 ||
+        !S_ISDIR(root_stat.st_mode) || S_ISLNK(root_stat.st_mode)) return 0;
     n = strlen(root);
     if (n >= sizeof(filesystem->root)) return 0;
     memcpy(filesystem->root, root, n + 1u);
