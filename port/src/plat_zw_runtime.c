@@ -379,6 +379,7 @@ void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
     free(resources->effects_pak);
     free(resources->stance_animation_pak);
     free(resources->voice_model_pak);
+    free(resources->style_model_pak);
     memset(resources, 0, sizeof(*resources));
 }
 
@@ -423,6 +424,12 @@ static int runtime_validate_animation(const void *bytes, size_t size) {
     return PortZwPak_InspectAnimationFile(bytes, size, &info) &&
            PortZwPak_ValidateAnimationPayloads(bytes, size, scratch,
                sizeof(scratch), &anim_info);
+}
+
+static int runtime_parse_roster_identity(const char *value,
+                                          PortZwRecipeDonorIdentity *out) {
+    return PortZwRecipe_ParseDonorIdentity(value, out) &&
+           out->kind == PORT_ZW_RECIPE_DONOR_ROSTER;
 }
 
 static int runtime_load_recipe_donor(PortZwRuntimeProviderLoadContext *loader,
@@ -498,6 +505,7 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     PortZwRuntimeProviderLoadContext loader;
     PortZwRuntimeResourceSet built;
     PortZwRecipeCore core;
+    PortZwRecipeDonorIdentity moves_identity, voice_identity, style_identity;
     PortZwTextureRemap remap;
     PortZwAnimWarriorSpec anim_spec;
     PortZwEffectsWarriorSpec effects_spec;
@@ -510,7 +518,11 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     uint32_t i;
     int ok = 0;
     if (recipe == NULL || provider == NULL || out_resources == NULL ||
-        !PortZwRecipe_ResolveCore(recipe, &core, NULL)) return 0;
+        !PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
+        !runtime_parse_roster_identity(core.moves, &moves_identity) ||
+        !runtime_parse_roster_identity(core.voice, &voice_identity) ||
+        !runtime_parse_roster_identity(core.style != NULL ? core.style : core.moves,
+                                        &style_identity)) return 0;
     memset(&loader, 0, sizeof(loader));
     memset(&built, 0, sizeof(built));
     memset(&anim_spec, 0, sizeof(anim_spec));
@@ -551,16 +563,25 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             memcpy(built.stance_animation_pak, bytes, size);
             built.stance_animation_size = size;
 
-            if (!runtime_load_recipe_donor(&loader, core.voice, 0u, 0u, 0u, 0,
-                    &bytes, &size, NULL) ||
+            if (!runtime_provider_load_kind(&loader, &voice_identity, 0u,
+                    &bytes, &size) ||
                 !PortZwPak_InspectModel(bytes, size, &model_info)) goto done;
             built.voice_model_pak = malloc(size);
             if (built.voice_model_pak == NULL) goto done;
             memcpy(built.voice_model_pak, bytes, size);
             built.voice_model_size = size;
+            if (!runtime_provider_load_kind(&loader, &style_identity, 0u,
+                    &bytes, &size) ||
+                !PortZwPak_InspectModel(bytes, size, &model_info)) goto done;
+            built.style_model_pak = malloc(size);
+            if (built.style_model_pak == NULL) goto done;
+            memcpy(built.style_model_pak, bytes, size);
+            built.style_model_size = size;
 
-            /* Category overrides. Unspecified categories inherit the moves bank. */
+            /* Category overrides. Unspecified categories inherit the moves bank.
+               The native builder always keeps melee/rush motions from the moves donor. */
             for (i = 0u; i < PORT_ZW_ANIM_CATEGORY_COUNT; ++i) {
+                if (i == PORT_ZW_ANIM_MELEE) continue;
                 if (!runtime_recipe_load_optional(&loader, recipe,
                         animation_keys[i], 8u, 0u, 0u, 0,
                         &anim_spec.category_paks[i],
@@ -626,10 +647,14 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             if (!PortZwAnim_BuildWarriorPak(base_moves, base_moves_size,
                     &anim_spec, animation_scratch, sizeof(animation_scratch),
                     &built.moves_animation_pak, &built.moves_animation_size,
-                    &anim_info)) goto done;
+                    &anim_info) ||
+                !runtime_validate_animation(built.moves_animation_pak,
+                    built.moves_animation_size)) goto done;
             if (!PortZwEffects_BuildWarriorPak(base_effects, base_effects_size,
                     &effects_spec, &built.effects_pak, &built.effects_size,
-                    &pak_info)) goto done;
+                    &pak_info) ||
+                !PortZwPak_InspectEffectsFile(built.effects_pak,
+                    built.effects_size, &pak_info)) goto done;
         }
     }
 
