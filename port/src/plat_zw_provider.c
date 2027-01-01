@@ -760,6 +760,122 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
 }
 
 
+static int provider_fs_ensure_mod_scan(PortZwProviderFilesystemModContext *context,
+                                         const char *folder) {
+    PortZwProviderScanOps scan_ops;
+    PortZwProviderScanResult result;
+    size_t n;
+    if (context == NULL || !context->registry_ready ||
+        !provider_valid_folder(folder)) return 0;
+    if (context->scan_ready && strcmp(context->cached_folder, folder) == 0)
+        return context->scan.fighter_count == 1u;
+    if (PortZwProvider_FindMod(&context->registry, folder) == NULL) return 0;
+    memset(&result, 0, sizeof(result));
+    if (!PortZwProvider_InitFilesystemModScan(&context->filesystem,
+            context->mods_root, folder, &scan_ops) ||
+        !PortZwProvider_ScanMod(&scan_ops, &result)) {
+        context->scan_ready = 0;
+        context->cached_folder[0] = '\0';
+        memset(&context->scan, 0, sizeof(context->scan));
+        return 0;
+    }
+    n = strlen(folder);
+    if (n >= sizeof(context->cached_folder)) return 0;
+    context->scan = result;
+    memcpy(context->cached_folder, folder, n + 1u);
+    context->scan_ready = 1;
+    /* Dragon Rage marks multi-fighter folders as a batch problem; never silently
+       combine unrelated fighter resources into one donor. */
+    return result.fighter_count == 1u;
+}
+
+int PortZwProvider_FilesystemInspectMod(void *context, const char *folder,
+                                        const char *currently_building_folder,
+                                        PortZwProviderModInfo *out) {
+    PortZwProviderFilesystemModContext *filesystem =
+        (PortZwProviderFilesystemModContext *)context;
+    const PortZwProviderModInfo *metadata;
+    if (filesystem == NULL || out == NULL || !provider_valid_folder(folder) ||
+        (currently_building_folder != NULL &&
+         strcmp(folder, currently_building_folder) == 0)) return 0;
+    metadata = PortZwProvider_FindMod(&filesystem->registry, folder);
+    if (metadata == NULL ||
+        !provider_fs_ensure_mod_scan(filesystem, folder)) return 0;
+    *out = *metadata;
+    out->chara = filesystem->scan.fighters[0].fighter_id;
+    return 1;
+}
+
+int PortZwProvider_FilesystemModFile(void *context, const char *folder,
+                                     uint32_t kind, char *path,
+                                     size_t path_capacity) {
+    PortZwProviderFilesystemModContext *filesystem =
+        (PortZwProviderFilesystemModContext *)context;
+    const char *relative;
+    char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    struct stat st;
+    int n;
+    if (filesystem == NULL || path == NULL || path_capacity == 0u ||
+        path_capacity > 0x7fffffffu || kind >= PORT_ZW_PROVIDER_SCAN_KIND_COUNT ||
+        !provider_fs_ensure_mod_scan(filesystem, folder)) return 0;
+    relative = filesystem->scan.fighters[0].files[kind];
+    if (relative[0] == '\0') return 0;
+    n = snprintf(full_path, sizeof(full_path), "%s/%s/%s",
+                 filesystem->mods_root, folder, relative);
+    if (n < 0 || (size_t)n >= sizeof(full_path) ||
+        lstat(full_path, &st) != 0 || S_ISLNK(st.st_mode) ||
+        !S_ISREG(st.st_mode) || st.st_size < 0 ||
+        (uint64_t)st.st_size != filesystem->scan.fighters[0].sizes[kind]) return 0;
+    if ((size_t)n >= path_capacity) return 0;
+    memcpy(path, full_path, (size_t)n + 1u);
+    return 1;
+}
+
+int PortZwProvider_FilesystemStockFile(void *context, int fighter_id,
+                                       uint32_t kind, char *path,
+                                       size_t path_capacity) {
+    PortZwProviderFilesystemModContext *filesystem =
+        (PortZwProviderFilesystemModContext *)context;
+    if (filesystem == NULL) return 0;
+    return PortZwProvider_StockFileFromArchive(&filesystem->stock_archive,
+        fighter_id, kind, path, path_capacity);
+}
+
+int PortZwProvider_InitFilesystemProvider(
+    PortZwProviderFilesystemModContext *context, const char *mods_root,
+    int stock_partition_id, PortZwProvider *out_provider) {
+    PortZwProviderFolderOps folder_ops;
+    size_t n;
+    if (context == NULL || mods_root == NULL || out_provider == NULL) return 0;
+    memset(context, 0, sizeof(*context));
+    if (!PortZwProvider_InitFilesystemFolderOps(&context->filesystem,
+            mods_root, &folder_ops) ||
+        !PortZwProvider_BuildRegistry(&folder_ops, &context->registry)) return 0;
+    n = strlen(mods_root);
+    if (n >= sizeof(context->mods_root)) return 0;
+    memcpy(context->mods_root, mods_root, n + 1u);
+    context->stock_archive.partition_id = stock_partition_id;
+    context->stock_archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
+    context->stock_archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
+    context->registry_ready = 1;
+    memset(out_provider, 0, sizeof(*out_provider));
+    out_provider->context = context;
+    out_provider->resolve_roster = PortZwProvider_ResolveRosterName;
+    out_provider->inspect_mod = PortZwProvider_FilesystemInspectMod;
+    out_provider->mod_file = PortZwProvider_FilesystemModFile;
+    out_provider->stock_file = PortZwProvider_FilesystemStockFile;
+    return 1;
+}
+
+int PortZwProvider_InitFilesystemProviderFromEnv(
+    PortZwProviderFilesystemModContext *context, int stock_partition_id,
+    PortZwProvider *out_provider) {
+    const char *root = getenv("BT3_MODS");
+    return root != NULL && root[0] != '\0' ?
+        PortZwProvider_InitFilesystemProvider(context, root,
+            stock_partition_id, out_provider) : 0;
+}
+
 int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
                                          const char *mods_root, const char *folder,
                                          PortZwProviderScanOps *out_ops) {
