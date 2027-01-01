@@ -737,6 +737,7 @@ int main(void) {
                     (entry->flags & PORT_ZW_PLAN_LAYER) == 0u) primary_nodes |= bit;
             }
             CHECK(layer_nodes == 7u && primary_nodes == 7u);
+            /* All three head hierarchy nodes must be represented in both donor passes. */
         }
         CHECK(record_plan.entries[3].parent_plan_index == 0 &&
               record_plan.entries[3].depth == 1u);
