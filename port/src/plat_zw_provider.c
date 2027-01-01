@@ -295,6 +295,8 @@ int PortZwProvider_MapArchiveIndex(uint32_t archive_index, uint32_t model_file,
                                    uint32_t *kind) {
     uint32_t file_id, offset, fighter, resource_kind;
     if (fighter_id == NULL || kind == NULL || fighter_count == 0u ||
+        fighter_count > 0xffffffffu / 10u ||
+        fighter_count > 0xffffffffu / 2u ||
         archive_index == 0xffffffffu) return 0;
     file_id = archive_index + 1u;
     if (file_id <= archive_index) return 0;
