@@ -630,7 +630,7 @@ int main(void) {
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 0u);
-            CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x590u + 7u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x590u + 6u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 7u);
@@ -638,7 +638,7 @@ int main(void) {
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 10u);
-            CHECK(PortZwProvider_MapArchiveIndexWithLayout(8u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(7u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 11u);
