@@ -470,6 +470,7 @@ int main(void) {
             CHECK(((const unsigned char *)donors)[0] == 0x5a);
             CHECK(PortZwRecipe_Remove(&recipe, "head"));
         }
+        CHECK(PortZwRecipe_Remove(&recipe, "+head"));
     }
     CHECK(PortZwRecipe_Set(&recipe, "body", "Vegeta, costume 1"));
     CHECK(PortZwRecipe_Set(&recipe, "new_option", "1,2,3"));
