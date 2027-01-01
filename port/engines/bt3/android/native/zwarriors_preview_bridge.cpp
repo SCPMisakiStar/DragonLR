@@ -183,8 +183,6 @@ Java_com_dragonlr_bt3_ZWarriorsPreviewNative_nativeInstallRecipePackage(
     jstring jDisplayName, jstring jDataDir, jstring jModsDir) {
     std::string recipe_text, package_id, display_name, data_dir, mods_dir;
     PortZwRecipe recipe;
-    PortZwRecipeCore core;
-    PortZwRecipeDonorIdentity moves;
     uint32_t runtime_id = 0u;
     int moves_id = -1;
     char characters_root[1024];
@@ -205,12 +203,9 @@ Java_com_dragonlr_bt3_ZWarriorsPreviewNative_nativeInstallRecipePackage(
         setenv("BT3_CHARACTERS", characters_root, 1) != 0) return NULL;
     memset(&recipe, 0, sizeof(recipe));
     if (!PortZwRecipe_Parse(recipe_text.data(), recipe_text.size(), &recipe) ||
-        !PortZwRecipe_ResolveCore(&recipe, &core, NULL) ||
-        !PortZwRecipe_ParseDonorIdentity(core.moves, &moves) ||
-        moves.kind != PORT_ZW_RECIPE_DONOR_ROSTER ||
-        !PortZwProvider_ResolveRosterName(NULL, moves.name, &moves_id) ||
-        !PortZwRuntime_InstallRecipePackageFromAndroid(&recipe,
-            package_id.c_str(), display_name.c_str(), NULL, &runtime_id)) return NULL;
+        !PortZwRuntime_InstallRecipePackageFromAndroidEx(&recipe,
+            package_id.c_str(), display_name.c_str(), NULL,
+            &runtime_id, &moves_id)) return NULL;
     n = snprintf(model_path, sizeof(model_path), "%s/%s/model.pak",
                  characters_root, package_id.c_str());
     if (n < 0 || (size_t)n >= sizeof(model_path)) return NULL;
