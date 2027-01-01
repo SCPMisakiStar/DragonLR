@@ -513,6 +513,13 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
              required / 1073741824.0, available / 1073741824.0);
     say(line);
 }
+#else
+// The repair UI is Android-only. Keep desktop builds linkable and fail closed if
+// a repair flag is ever passed there.
+bool file_matches_iso(const std::string &, Iso &, Uint64, Uint64) { return false; }
+void backup_repair_file(const std::string &, const std::string &, const std::string &) {
+    throw Stop{"ISO repair is only available on Android."};
+}
 #endif
 
 #ifdef BT3_ANDROID
