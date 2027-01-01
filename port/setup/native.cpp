@@ -784,7 +784,7 @@ bool valid_ps2_elf(const std::vector<Uint8> &elf) {
     return hasGameLoadSegment;
 }
 
-void step_disc(Iso &iso, const std::string &path, bool flexible) {
+void step_disc(Iso &iso, const std::string &path, bool flexible, bool tlot) {
     step("Disc image");
     say("[diag] Opening ISO and reading its directory tree.");
     iso.open(path);
@@ -817,7 +817,7 @@ void step_disc(Iso &iso, const std::string &path, bool flexible) {
     b.add(menu.data(), menu.size());
     const bool romMatches = a.hex() == kRomSha1;
     const bool dbzpMatches = b.hex() == kDbzpSha1;
-    if (!flexible) {
+    if (!flexible && !tlot) {
         if (!romMatches || !dbzpMatches) {
             throw Stop{"The game's programs on this disc do not have the expected checksums.\n"
                        "Enable flexible ISO identification only for a modified image you trust."};
@@ -832,10 +832,12 @@ void step_disc(Iso &iso, const std::string &path, bool flexible) {
     if (dbzp->size < 4096 || dbzp->size > (64ull << 20)) {
         throw Stop{"Flexible identification rejected this image: BIN/DBZP.BIN has an implausible size."};
     }
-    say(std::string("[diag] Flexible identification accepted structurally valid PS2 ELF; SLUS SHA-1=") +
+    const char *mode = tlot ? "TLOT" : "flexible";
+    say(std::string("[diag] ") + mode + " identification accepted structurally valid PS2 ELF; SLUS SHA-1=" +
         (romMatches ? "original" : "modified") + "; DBZP SHA-1=" +
         (dbzpMatches ? "original" : "modified") + ".");
-    say("@ok USA-compatible disc structure; checksum differences were tolerated");
+    say(std::string("@ok ") + (tlot ? "TLOT-compatible" : "USA-compatible") +
+        " disc structure; checksum differences were tolerated");
 }
 
 void step_data(Iso &iso, const std::string &root, const std::string &installName, bool repair) {
@@ -1210,7 +1212,7 @@ void step_eu(const std::string &root, const std::string &path) {
 }
 
 void work(std::string root, std::string path, std::string eu, std::string installName,
-          bool flexible, bool repair) {
+          bool flexible, bool tlot, bool repair) {
     try {
         if (repair && flexible) {
             throw Stop{"ISO repair requires strict original-disc checksum validation."};
@@ -1224,8 +1226,9 @@ void work(std::string root, std::string path, std::string eu, std::string instal
 #endif
         if (!path.empty()) {
             Iso iso;
-            say(std::string("[diag] ISO identification mode: ") + (flexible ? "flexible" : "strict"));
-            step_disc(iso, path, flexible);
+            const char *mode = tlot ? "TLOT" : (flexible ? "flexible" : "strict");
+            say(std::string("[diag] ISO identification mode: ") + mode);
+            step_disc(iso, path, flexible, tlot);
             check_cancel();
             step_data(iso, root, installName, repair);
             check_cancel();
@@ -1268,7 +1271,7 @@ void Native_SetDiagnosticPath(const std::string &path) {
 }
 
 bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu,
-                   const std::string &installName, bool flexible, bool repair) {
+                   const std::string &installName, bool flexible, bool tlot, bool repair) {
     try {
         std::lock_guard<std::mutex> lifecycle(sThreadLock);
         if (sThread.joinable()) {
@@ -1286,7 +1289,7 @@ bool Native_Start(const std::string &root, const std::string &iso, const std::st
         sCancel = false;
         sRunning = true;
         try {
-            sThread = std::thread(work, root, iso, eu, installName, flexible, repair);
+            sThread = std::thread(work, root, iso, eu, installName, flexible, tlot, repair);
         } catch (...) {
             sCancel = true;
             sRunning = false;
