@@ -1092,7 +1092,7 @@ int main(void) {
                                              &composed_model, &composed_textures,
                                              &composed_chains));
         CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak, 0u, &base_part));
-        CHECK(base_part.size == sizeof(tiny));
+        CHECK(base_part.size == 0x40u); /* PAK entries are sector-aligned */
         CHECK(memcmp((const unsigned char *)composed_pak + base_part.offset, tiny, sizeof(tiny)) == 0);
         CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak,
                                PORT_ZW_MODEL_MESH_PART, &mesh_part));
