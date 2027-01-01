@@ -472,6 +472,7 @@ void PauseMenu_Term(void) {
 #ifdef PORT
     gPortBtlMenuLive = 0;
     gPortMenuTouch = 0;
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
     BtlMenu_Term();
 }
