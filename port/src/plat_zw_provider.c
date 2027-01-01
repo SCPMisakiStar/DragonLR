@@ -4,6 +4,7 @@
 
 static int provider_valid_folder(const char *folder);
 
+
 static int provider_parse_integer(const char *value, int *out) {
     char *end;
     long parsed;
@@ -210,6 +211,135 @@ int PortZwProvider_ClassifyResource(const char *filename, int content_kind,
     *kind_out = kind;
     return 1;
 }
+
+
+#define PROVIDER_SCAN_DEPTH_MAX 4u
+#define PROVIDER_SCAN_NAME_CAPACITY 256u
+
+typedef struct ProviderScanState {
+    const PortZwProviderScanOps *ops;
+    PortZwProviderScanResult result;
+} ProviderScanState;
+
+static int provider_scan_archive_index(const char *filename) {
+    const char *open = strrchr(filename, '(');
+    const char *close;
+    unsigned long value = 0u;
+    const char *p;
+    if (open == NULL) return -1;
+    close = strchr(open + 1, ')');
+    if (close == NULL || close == open + 1) return -1;
+    for (p = open + 1; p < close; ++p) {
+        if (*p < '0' || *p > '9') return -1;
+        value = value * 10u + (unsigned long)(*p - '0');
+        if (value > 0x7fffffffUL) return -1;
+    }
+    if (close[1] != '.' && close[1] != '\0') return -1;
+    return (int)value;
+}
+
+static int provider_scan_fighter(ProviderScanState *state, int fighter_id) {
+    uint32_t i;
+    for (i = 0u; i < state->result.fighter_count; ++i)
+        if (state->result.fighters[i].fighter_id == fighter_id) return (int)i;
+    if (state->result.fighter_count >= PORT_ZW_PROVIDER_SCAN_MAX_FIGHTERS) return -1;
+    i = state->result.fighter_count++;
+    memset(&state->result.fighters[i], 0, sizeof(state->result.fighters[i]));
+    state->result.fighters[i].fighter_id = fighter_id;
+    return (int)i;
+}
+
+static int provider_scan_directory(ProviderScanState *state,
+                                   const char *directory, uint32_t depth) {
+    uint32_t index = 0u;
+    for (;;) {
+        char name[PROVIDER_SCAN_NAME_CAPACITY];
+        char path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+        int is_directory = 0, is_symlink = 0, listed;
+        uint64_t size_bytes = 0u;
+        size_t dlen, nlen;
+        memset(name, 0, sizeof(name));
+        listed = state->ops->list_entry(state->ops->context, directory, index,
+                                        name, sizeof(name), &is_directory,
+                                        &is_symlink, &size_bytes);
+        if (listed == 0) return 1;
+        if (listed != 1 || name[0] == '\0' ||
+            strchr(name, '/') != NULL || strchr(name, '\\') != NULL ||
+            strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
+        if (++state->result.entries_seen > PORT_ZW_PROVIDER_SCAN_BUDGET) return 0;
+        ++index;
+        if (is_symlink || name[0] == '.') continue;
+        dlen = strlen(directory);
+        nlen = strlen(name);
+        if (dlen + (dlen != 0u ? 1u : 0u) + nlen >= sizeof(path)) return 0;
+        if (dlen != 0u) {
+            memcpy(path, directory, dlen);
+            path[dlen] = '/';
+            memcpy(path + dlen + 1u, name, nlen + 1u);
+        } else {
+            memcpy(path, name, nlen + 1u);
+        }
+        if (is_directory) {
+            if (depth < PROVIDER_SCAN_DEPTH_MAX &&
+                !provider_scan_directory(state, path, depth + 1u)) return 0;
+            continue;
+        }
+        if (size_bytes == 0u || size_bytes > 0x7fffffffULL) continue;
+        {
+            int archive_index = provider_scan_archive_index(name);
+            int content_kind = state->ops->inspect_content(
+                state->ops->context, path, name, size_bytes);
+            int fighter_id = -1, resolved, kind = -1, fighter_slot;
+            if (content_kind < -1 || content_kind > 10) return 0;
+            if (archive_index >= 0) {
+                int mapped_fighter;
+                uint32_t mapped_kind;
+                if (!PortZwProvider_MapArchiveIndexWithLayout(
+                        (uint32_t)archive_index, state->ops->model_file,
+                        state->ops->face_file, state->ops->data_file,
+                        state->ops->fighter_count, &mapped_fighter, &mapped_kind))
+                    continue;
+                if (mapped_kind > 10u) continue; /* character tables are inference-only */
+                if ((mapped_kind < 8u && content_kind != 0) ||
+                    (mapped_kind == 8u && content_kind != 8) ||
+                    (mapped_kind == 9u && content_kind != 9) ||
+                    (mapped_kind == 10u && content_kind != 10)) continue;
+                kind = (int)mapped_kind;
+                fighter_id = mapped_fighter;
+            } else {
+                if (!PortZwProvider_ClassifyResource(name, content_kind, 0u, &kind))
+                    continue;
+                resolved = state->ops->resolve_fighter(
+                    state->ops->context, name, archive_index, &fighter_id);
+                if (resolved < 0) return 0;
+                if (resolved == 0 || fighter_id < 0) continue;
+            }
+            if (kind < 0 || kind >= (int)PORT_ZW_PROVIDER_SCAN_KIND_COUNT) continue;
+            fighter_slot = provider_scan_fighter(state, fighter_id);
+            if (fighter_slot < 0) return 0;
+            if (state->result.fighters[fighter_slot].files[kind][0] == '\0') {
+                memcpy(state->result.fighters[fighter_slot].files[kind],
+                       path, strlen(path) + 1u);
+                state->result.fighters[fighter_slot].sizes[kind] = size_bytes;
+            }
+        }
+    }
+}
+
+int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
+                           PortZwProviderScanResult *out) {
+    ProviderScanState state;
+    if (ops == NULL || out == NULL || ops->list_entry == NULL ||
+        ops->inspect_content == NULL || ops->resolve_fighter == NULL ||
+        ops->fighter_count == 0u || ops->model_file == 0u ||
+        ops->face_file == 0u || ops->data_file == 0u) return 0;
+    memset(&state, 0, sizeof(state));
+    state.ops = ops;
+    if (!provider_scan_directory(&state, "", 0u)) return 0;
+    *out = state.result;
+    return 1;
+}
+
 
 static int provider_valid_folder(const char *folder) {
     const unsigned char *p = (const unsigned char *)folder;
