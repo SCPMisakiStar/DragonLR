@@ -453,7 +453,7 @@ int main(void) {
             CHECK(scan_result.entries_seen == 6u);
             CHECK(scan_result.fighters[0].fighter_id == 7);
             CHECK(strcmp(scan_result.fighters[0].files[0], "Goku_1p.pak") == 0);
-            CHECK(strcmp(scan_result.fighters[0].files[1], "") == 0);
+            CHECK(strcmp(scan_result.fighters[0].files[1], "Goku_2p.pak") == 0);
             CHECK(strcmp(scan_result.fighters[0].files[8], "sub/Goku_anm.pak") == 0);
             CHECK(scan_result.fighters[1].fighter_id == 8);
             CHECK(strcmp(scan_result.fighters[1].files[0], "sub/Vegeta_1p.pak") == 0);
