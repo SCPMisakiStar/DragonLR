@@ -390,6 +390,10 @@ int main(void) {
         fighter_id = -99;
         CHECK(PortZwProvider_ResolveRosterName(NULL, "161", &fighter_id) == 0);
         CHECK(fighter_id == -99);
+        CHECK(PortZwProvider_ResolveRosterName(NULL,
+              "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+              &fighter_id) == 0);
+        CHECK(fighter_id == -99);
         CHECK(PortZwProvider_ResolveRosterName(NULL, "Unknown Fighter", &fighter_id) == 0);
         CHECK(fighter_id == -99);
     }
