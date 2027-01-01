@@ -116,7 +116,7 @@ int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
     moves_value = PortZwRecipe_Get(recipe, "moves");
     if (!recipe_parse_fighter(body_value, resolved.body, sizeof(resolved.body),
                               &ignored_costume)) return 0;
-    if (moves_value == NULL || moves_value[0] == '\\0') {
+    if (moves_value == NULL || moves_value[0] == '\0') {
         memcpy(resolved.moves, resolved.body, strlen(resolved.body) + 1u);
     } else {
         size_t moves_size = strlen(moves_value);
@@ -127,9 +127,9 @@ int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
     resolved.voice = PortZwRecipe_Get(recipe, "voice");
     resolved.stance = PortZwRecipe_Get(recipe, "stance");
     resolved.style = PortZwRecipe_Get(recipe, "style");
-    if (resolved.effects == NULL || resolved.effects[0] == '\\0') resolved.effects = NULL;
-    if (resolved.voice == NULL || resolved.voice[0] == '\\0') resolved.voice = NULL;
-    if (resolved.stance == NULL || resolved.stance[0] == '\\0') resolved.stance = NULL;
+    if (resolved.effects == NULL || resolved.effects[0] == '\0') resolved.effects = NULL;
+    if (resolved.voice == NULL || resolved.voice[0] == '\0') resolved.voice = NULL;
+    if (resolved.stance == NULL || resolved.stance[0] == '\0') resolved.stance = NULL;
     *out = resolved;
     if (out->effects == NULL) out->effects = out->moves;
     if (out->voice == NULL) out->voice = out->moves;
@@ -161,12 +161,12 @@ int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelReso
     for (slot = 0u; slot < PORT_ZW_SLOT_COUNT; ++slot) {
         const char *primary = PortZwRecipe_GetPartDonor(recipe, slot, 0);
         const char *layer = PortZwRecipe_GetPartDonor(recipe, slot, 1);
-        if (primary != NULL && primary[0] != '\\0') {
+        if (primary != NULL && primary[0] != '\0') {
             if (!resolver(primary, &resolved[slot].model, context) ||
                 resolved[slot].model == NULL) return 0;
             resolved[slot].selected = 1;
         }
-        if (layer != NULL && layer[0] != '\\0') {
+        if (layer != NULL && layer[0] != '\0') {
             if (!resolver(layer, &resolved[slot].layer_model, context) ||
                 resolved[slot].layer_model == NULL) return 0;
             resolved[slot].layer_selected = 1;
@@ -181,7 +181,7 @@ int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_k
     if (missing_key != NULL) *missing_key = NULL;
     if (!recipe_valid(recipe)) return 0;
     value = PortZwRecipe_Get(recipe, "body");
-    if (value == NULL || value[0] == '\\0') {
+    if (value == NULL || value[0] == '\0') {
         if (missing_key != NULL) *missing_key = "body";
         return 0;
     }
