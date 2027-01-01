@@ -47,7 +47,7 @@ static int test_filesystem_scan(void) {
             PORT_ZW_PROVIDER_ROSTER_COUNT, NULL, NULL, &ops)) goto done;
     if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
     if (result.fighter_count != 1u ||
-        strcmp(result.fighters[0].files[10], "Goku_img.unk") != 0 ||
+        strcmp(result.fighters[0].files[10], "Goku_0_img.unk") != 0 ||
         result.fighters[0].sizes[10] != sizeof(portrait)) goto done;
     ok = 1;
 done:
