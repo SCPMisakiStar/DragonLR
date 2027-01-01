@@ -303,7 +303,7 @@ int main(void) {
         provider.stock_file = provider_stock_file;
 
         {
-            static const char metadata[] = "# creator metadata\\r\\nmode=new\\ntarget=8\\ntemplate=12\\nvoice=4\\n";
+            static const char metadata[] = "# creator metadata\r\nmode=new\ntarget=8\ntemplate=12\nvoice=4\n";
             PortZwProviderModInfo parsed;
             CHECK(PortZwProvider_ParseModMetadata("Test Fighter", metadata,
                                                    sizeof(metadata) - 1u, &parsed));
@@ -311,8 +311,8 @@ int main(void) {
                   parsed.template_fighter == 12 && parsed.chara == -1);
             CHECK(!PortZwProvider_ParseModMetadata("../escape", metadata,
                                                     sizeof(metadata) - 1u, &parsed));
-            CHECK(!PortZwProvider_ParseModMetadata("Test Fighter", "mode=unknown\\n",
-                                                    sizeof("mode=unknown\\n") - 1u, &parsed));
+            CHECK(!PortZwProvider_ParseModMetadata("Test Fighter", "mode=unknown\n",
+                                                    sizeof("mode=unknown\n") - 1u, &parsed));
         }
 
         CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
