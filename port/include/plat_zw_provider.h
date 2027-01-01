@@ -102,6 +102,9 @@ typedef struct PortZwProviderFilesystem {
     uint32_t face_file;
     uint32_t data_file;
     uint32_t fighter_count;
+    int (*resolve_fighter)(void *context, const char *filename, int archive_index,
+                           int *fighter_id);
+    void *fighter_context;
 } PortZwProviderFilesystem;
 
 typedef struct PortZwProviderScanOps {
@@ -128,6 +131,9 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       const char *root, uint32_t model_file,
                                       uint32_t face_file, uint32_t data_file,
                                       uint32_t fighter_count,
+                                      int (*resolve_fighter)(void *context, const char *filename,
+                                                             int archive_index, int *fighter_id),
+                                      void *fighter_context,
                                       PortZwProviderScanOps *out_ops);
 
 typedef struct PortZwProvider {
