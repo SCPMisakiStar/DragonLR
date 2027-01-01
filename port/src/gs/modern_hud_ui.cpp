@@ -1373,8 +1373,6 @@ static void pause_menu_draw(void) {
         const ImVec2 a(left, y), b(left + capsuleWidth, y + rowHeight);
         const bool selected = i == snapshot.cursor;
         const bool disabled = (snapshot.flags[i] & 1u) != 0;
-        const bool hasValue = (snapshot.flags[i] & 2u) != 0;
-        const bool value = (snapshot.flags[i] & 4u) != 0;
         const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(0, 0, 0, 128);
         const ImU32 textColor = disabled ? IM_COL32(145, 145, 145, 255) :
                                 selected ? IM_COL32(244, 255, 63, 255) : IM_COL32(255, 255, 255, 255);
@@ -1391,11 +1389,6 @@ static void pause_menu_draw(void) {
         dl->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + outline), outlineColor, label);
         dl->AddText(font, fontSize, textAt, textColor, label);
 
-        if (hasValue) {
-            const ImVec2 center(left + capsuleWidth - 17.0f * u, y + rowHeight * 0.5f);
-            const float radius = 4.0f * u;
-            dl->AddCircleFilled(center, radius, value ? IM_COL32(244, 255, 63, 255) : IM_COL32(130, 130, 130, 220));
-        }
     }
     dl->PopClipRect();
     pause_menu_diag("draw", 0, 1, snapshot.count);
