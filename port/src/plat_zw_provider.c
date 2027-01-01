@@ -66,6 +66,53 @@ int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t
     return 1;
 }
 
+int PortZwProvider_BuildRegistry(const PortZwProviderFolderOps *ops,
+                                 PortZwProviderRegistry *out) {
+    PortZwProviderRegistry built;
+    uint32_t index;
+    if (ops == NULL || ops->list_folder == NULL || ops->read_metadata == NULL || out == NULL) return 0;
+    memset(&built, 0, sizeof(built));
+    for (index = 0u; index < PORT_ZW_PROVIDER_MAX_MODS; ++index) {
+        char folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
+        char metadata[PORT_ZW_PROVIDER_METADATA_CAPACITY];
+        size_t metadata_size = 0u;
+        int listed, read_status;
+        PortZwProviderModInfo info;
+        memset(folder, 0, sizeof(folder));
+        listed = ops->list_folder(ops->context, index, folder, sizeof(folder));
+        if (listed == 0) {
+            *out = built;
+            return 1;
+        }
+        if (listed != 1 || folder[0] == '\\0' ||
+            strlen(folder) >= sizeof(folder) || !provider_valid_folder(folder)) return 0;
+        if (PortZwProvider_FindMod(&built, folder) != NULL) continue;
+        memset(&info, 0, sizeof(info));
+        info.target = -1;
+        info.template_fighter = -1;
+        info.chara = -1;
+        strcpy(info.folder, folder);
+        read_status = ops->read_metadata(ops->context, folder, metadata, sizeof(metadata), &metadata_size);
+        if (read_status < 0 || (read_status == 1 && metadata_size > sizeof(metadata))) return 0;
+        if (read_status == 1 &&
+            !PortZwProvider_ParseModMetadata(folder, metadata, metadata_size, &info)) return 0;
+        if (built.count >= PORT_ZW_PROVIDER_MAX_MODS) return 0;
+        built.mods[built.count++] = info;
+    }
+    /* Hitting the cap is not treated as a complete scan: never publish a partial registry. */
+    return 0;
+}
+
+const PortZwProviderModInfo *PortZwProvider_FindMod(
+    const PortZwProviderRegistry *registry, const char *folder) {
+    uint32_t i;
+    if (registry == NULL || folder == NULL || folder[0] == '\\0') return NULL;
+    for (i = 0u; i < registry->count && i < PORT_ZW_PROVIDER_MAX_MODS; ++i) {
+        if (strcmp(registry->mods[i].folder, folder) == 0) return &registry->mods[i];
+    }
+    return NULL;
+}
+
 static int provider_valid_folder(const char *folder) {
     const unsigned char *p = (const unsigned char *)folder;
     if (folder == NULL || folder[0] == '\0' ||
