@@ -384,9 +384,7 @@ int main(void) {
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 11u);
-            CHECK(!PortZwProvider_MapArchiveIndex(0u, 0x590u,
-                                                   0x2f9u, 8u, 161u,
-                                                   &fighter, &kind));
+            CHECK(!PortZwProvider_MapArchiveIndex(0, -1, &fighter, (int *)&kind));
         }
 
 
