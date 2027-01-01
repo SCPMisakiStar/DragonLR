@@ -1220,6 +1220,80 @@ int PortZwPak_BuildModel(const PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT],
     return 1;
 }
 
+/* Reconstruct the donor split used by the original Z Warriors model builder.
+   Geometry, textures, and the chain table remain from BODY; character parameter
+   parts come from MOVES; lip/voice model parts come from VOICE. STYLE replaces
+   only the style/stat block in part 17, while BODY retains height and radius. */
+int PortZwPak_BuildWarriorBaseModel(const void *body_pak, size_t body_size,
+                                    const void *moves_pak, size_t moves_size,
+                                    const void *voice_pak, size_t voice_size,
+                                    const void *style_pak, size_t style_size,
+                                    void **out_pak, size_t *out_size) {
+    const unsigned char *sources[4];
+    size_t source_sizes[4];
+    PortZwPakInfo infos[4];
+    PortZwModelPart parts[PORT_ZW_MODEL_PART_COUNT];
+    PortPakEntryInfo body17, style17;
+    unsigned char *part17_copy = NULL;
+    void *built = NULL;
+    size_t built_size = 0u;
+    uint32_t i;
+    if (out_pak == NULL || out_size == NULL) return 0;
+    *out_pak = NULL;
+    *out_size = 0u;
+    sources[0] = (const unsigned char *)body_pak;
+    sources[1] = (const unsigned char *)moves_pak;
+    sources[2] = (const unsigned char *)voice_pak;
+    sources[3] = (const unsigned char *)style_pak;
+    source_sizes[0] = body_size;
+    source_sizes[1] = moves_size;
+    source_sizes[2] = voice_size;
+    source_sizes[3] = style_size;
+    for (i = 0u; i < 4u; ++i) {
+        if (sources[i] == NULL || source_sizes[i] == 0u ||
+            !PortZwPak_InspectModel(sources[i], source_sizes[i], &infos[i])) return 0;
+    }
+
+    memset(parts, 0, sizeof(parts));
+    for (i = 0u; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
+        uint32_t source_index = i >= 52u ? 2u :
+            (i >= 17u && i <= 51u && i != 22u) ? 1u : 0u;
+        PortPakEntryInfo entry;
+        if (!PortPak_GetEntry(sources[source_index], source_sizes[source_index],
+                              &infos[source_index].pak, i, &entry)) goto fail;
+        parts[i].bytes = sources[source_index] + entry.offset;
+        parts[i].size = entry.size;
+    }
+
+    /* Part 17 starts from MOVES. Keep BODY dimensions and overlay STYLE's
+       parameter range only when each donor contains the complete range. */
+    if (parts[17].size >= 0x58u &&
+        PortPak_GetEntry(sources[0], source_sizes[0], &infos[0].pak, 17u, &body17)) {
+        part17_copy = (unsigned char *)malloc(parts[17].size);
+        if (part17_copy == NULL) goto fail;
+        memcpy(part17_copy, parts[17].bytes, parts[17].size);
+        if (body17.size >= 0x0cu)
+            memcpy(part17_copy + 4u, sources[0] + body17.offset + 4u, 8u);
+        if (PortPak_GetEntry(sources[3], source_sizes[3], &infos[3].pak, 17u, &style17) &&
+            style17.size >= 0x58u)
+            memcpy(part17_copy + 0x28u, sources[3] + style17.offset + 0x28u, 0x30u);
+        parts[17].bytes = part17_copy;
+    }
+
+    if (!PortZwPak_BuildModel(parts, &built, &built_size) ||
+        !PortZwPak_InspectModel(built, built_size, &infos[0]) ||
+        !PortZwPak_ValidateNativeModel(built, built_size)) goto fail;
+    free(part17_copy);
+    *out_pak = built;
+    *out_size = built_size;
+    return 1;
+
+fail:
+    free(part17_copy);
+    free(built);
+    return 0;
+}
+
 
 /* Rebuild a native model PAK around a composed mesh and its matching packed
    texture table. All unrelated base-model parts remain byte-for-byte sourced
