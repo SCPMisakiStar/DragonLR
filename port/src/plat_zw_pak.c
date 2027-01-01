@@ -1900,16 +1900,30 @@ static int zw_effects_build_common_cameras(const unsigned char *common, size_t c
     size_t rebuilt_camera_size = 0u;
     uint32_t i;
     int j, apply = 0, state;
+    const unsigned char *probe_camera;
+    size_t probe_camera_size;
     if (out_common == NULL || out_common_size == NULL || spec == NULL) return 0;
     *out_common = NULL;
     *out_common_size = 0u;
     for (j = 0; j < 3; ++j) {
-        if (spec->technique_camera_paks[j] != NULL) apply = 1;
-        else if (spec->technique_camera_sizes[j] != 0u) return 0;
+        if (spec->technique_camera_paks[j] != NULL) {
+            state = zw_effects_get_camera_entry(spec->technique_camera_paks[j],
+                                                spec->technique_camera_sizes[j],
+                                                spec->technique_camera_from[j],
+                                                &probe_camera, &probe_camera_size);
+            if (state < 0) return 0;
+            if (state == 1) apply = 1;
+        } else if (spec->technique_camera_sizes[j] != 0u) return 0;
         if (spec->technique_camera_from[j] > 2u) return 0;
     }
-    if (spec->ultimate_loop_camera_pak != NULL) apply = 1;
-    else if (spec->ultimate_loop_camera_size != 0u) return 0;
+    if (spec->ultimate_loop_camera_pak != NULL) {
+        state = zw_effects_get_camera_entry(spec->ultimate_loop_camera_pak,
+                                            spec->ultimate_loop_camera_size,
+                                            spec->ultimate_loop_camera_from,
+                                            &probe_camera, &probe_camera_size);
+        if (state < 0) return 0;
+        if (state == 1) apply = 1;
+    } else if (spec->ultimate_loop_camera_size != 0u) return 0;
     if (spec->ultimate_loop_camera_from > 2u) return 0;
     if (!apply) return 1;
 
