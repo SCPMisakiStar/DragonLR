@@ -220,6 +220,7 @@ class AfsTableReader {
     Iso &iso;
     const IsoFile &archive;
     Uint32 count;
+    bool volArchive;
     bool volLayout;
     Uint32 values[8192];
     Uint32 first = 0, loaded = 0;
@@ -232,7 +233,9 @@ class AfsTableReader {
 public:
     AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries, bool tlot = false)
         : iso(source), archive(file), count(entries),
-          volLayout(tlot && getenv("BT3_TLOT_ALTERNATE") != NULL && strcmp(getenv("BT3_TLOT_ALTERNATE"), "1") == 0 && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\0", 4) == 0; }()) {
+          volArchive(tlot && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\0", 4) == 0; }()),
+          volLayout(volArchive && getenv("BT3_TLOT_ALTERNATE") != NULL &&
+                    strcmp(getenv("BT3_TLOT_ALTERNATE"), "1") == 0) {
         if ((Uint64)count * 8 + 8 > archive.size) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
@@ -401,7 +404,7 @@ public:
             say(detail);
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged: an entry exceeds the archive bounds."};
         }
-        if (volLayout && size != 0 && offset < tableEnd) {
+        if (volArchive && size != 0 && offset < tableEnd) {
             const std::string detail = "[diag] VOL/AFS table entry overlaps header/table: " + archive.path +
                 " index=" + std::to_string(index) + " offset=" + std::to_string(offset) +
                 " size=" + std::to_string(size) + " archiveBytes=" + std::to_string(archive.size) +
