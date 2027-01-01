@@ -40,6 +40,11 @@ int main(void) {
         CHECK(!PortZwRecipe_ValidateCore(&recipe, &missing));
         CHECK(missing != NULL && strcmp(missing, "body") == 0);
         CHECK(PortZwRecipe_Set(&recipe, "body", "Goku"));
+        CHECK(PortZwRecipe_Set(&recipe, "hair", "Trunks:2"));
+        CHECK(PortZwRecipe_Set(&recipe, "+hair", "Future Trunks"));
+        CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks:2") == 0);
+        CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 1), "Future Trunks") == 0);
+        CHECK(PortZwRecipe_GetPartDonor(&recipe, 12u, 0) == NULL);
     }
     CHECK(PortZwRecipe_Set(&recipe, "body", "Vegeta, costume 1"));
     CHECK(PortZwRecipe_Set(&recipe, "new_option", "1,2,3"));
