@@ -37,10 +37,6 @@ static int runtime_identity_equal(const PortZwRecipeDonorIdentity *a,
            strcmp(a->name, b->name) == 0;
 }
 
-static uint32_t runtime_read_le32(const unsigned char *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
 
 static int runtime_load_identity(PortZwRuntimeResolver *resolver,
                                  const PortZwRecipeDonorIdentity *identity,
