@@ -30,7 +30,7 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
         unsigned char ch = (unsigned char)filename[i];
         lower[i] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
     }
-    lower[n] = '\\0';
+    lower[n] = '\0';
     if (archive_index >= 0) {
         uint32_t kind;
         if (!PortZwProvider_MapArchiveIndexWithLayout(
@@ -51,7 +51,7 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
             unsigned char ch = (unsigned char)prefix[j];
             lowered_prefix[j] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
         }
-        lowered_prefix[prefix_len] = '\\0';
+        lowered_prefix[prefix_len] = '\0';
         if (prefix_len > n || strncmp(lower, lowered_prefix, prefix_len) != 0)
             continue;
         if (lower[prefix_len] != '_' && lower[prefix_len] != '.') continue;
