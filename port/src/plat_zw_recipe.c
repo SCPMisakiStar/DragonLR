@@ -288,7 +288,7 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
 
 
 static int recipe_ascii_equal_prefix(const char *value, const char *prefix) {
-    while (*prefix != '\\0') {
+    while (*prefix != '\0') {
         unsigned char a = (unsigned char)*value++;
         unsigned char b = (unsigned char)*prefix++;
         if (a >= 'A' && a <= 'Z') a = (unsigned char)(a - 'A' + 'a');
