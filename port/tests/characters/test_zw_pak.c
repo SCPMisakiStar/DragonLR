@@ -1041,6 +1041,14 @@ int main(void) {
     CHECK(info.ranges[0].motion_count == 1u);
     CHECK(info.ranges[0].scale > 0.99f && info.ranges[0].scale < 1.01f);
     CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
+    CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, PORT_ZW_MODEL_METADATA_PART,
+                           &source_anim_entry));
+    ((unsigned char *)pak)[source_anim_entry.offset + 0x18u] = 0x7fu;
+    CHECK(PortZwPak_InspectModel(pak, pak_size, &info));
+    CHECK(info.has_tail_clip && info.tail_clip_size == 0x28u);
+    ((unsigned char *)pak)[source_anim_entry.offset + 0x18u] = 0u;
+    CHECK(PortZwPak_InspectModel(pak, pak_size, &info));
+    CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
