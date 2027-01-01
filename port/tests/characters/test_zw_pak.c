@@ -1004,7 +1004,7 @@ int main(void) {
         put_le_float(vtx + 0x10u, 0.0f);
         put_le_float(vtx + 0x14u, 1.0f);
         put_le_float(vtx + 0x18u, 0.0f);
-        put_le32(vtx + 0x1cu, 3u); /* common skeleton node present in the model */
+        put_le32(vtx + 0x1cu, 0u); /* seam follows the required root node */
         put_le_float(vtx + 0x20u, (float)i * 0.5f);
         put_le_float(vtx + 0x24u, 0.0f);
         put_le_float(vtx + 0x28u, 0.0f);
