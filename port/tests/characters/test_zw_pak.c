@@ -1098,6 +1098,7 @@ int main(void) {
         CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak,
                                PORT_ZW_MODEL_MESH_PART, &mesh_part));
         CHECK(mesh_part.size == ((sizeof(mesh) + 0x3fu) & ~(size_t)0x3fu));
+        CHECK(mesh_part.size >= sizeof(mesh));
         CHECK(memcmp((const unsigned char *)composed_pak + mesh_part.offset, mesh, sizeof(mesh)) == 0);
         CHECK(PortPak_GetEntry(composed_pak, composed_pak_size, &composed_info.pak,
                                PORT_ZW_MODEL_TEXTURE_PART, &texture_part));
