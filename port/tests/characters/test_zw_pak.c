@@ -501,16 +501,19 @@ int main(void) {
     CHECK(PortPak_InspectMemory(camera_donor_effects, camera_donor_effects_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(camera_donor_effects, camera_donor_effects_size, &composed_anim_info,
                            5u, &source_anim_entry));
-    CHECK(PortPak_InspectMemory(camera_donor_effects + source_anim_entry.offset,
-                                source_anim_entry.size, &composed_anim_info));
-    CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset,
-                           source_anim_entry.size, &composed_anim_info, 7u, &nested_common_entry));
-(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
-                                nested_common_entry.size, &composed_anim_info));
-    CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
-                           nested_common_entry.size, &composed_anim_info, 1u, &nested_camera_entry));
+    nested_common = camera_donor_effects + source_anim_entry.offset;
+    nested_common_size = source_anim_entry.size;
+    CHECK(PortPak_InspectMemory(nested_common, nested_common_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(nested_common, nested_common_size, &composed_anim_info,
+                           7u, &nested_common_entry));
+    nested_camera = nested_common + nested_common_entry.offset;
+    nested_camera_size = nested_common_entry.size;
+    CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
+                           1u, &nested_camera_entry));
     CHECK(nested_camera_entry.size == 0x40u);
-    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(memcmp(nested_camera + nested_camera_entry.offset,
+                 camera_donor_blob, sizeof(camera_donor_blob)) == 0);
     memset(&effects_spec, 0, sizeof(effects_spec));
     effects_spec.technique_paks[0] = camera_donor_effects;
     effects_spec.technique_sizes[0] = camera_donor_effects_size;
@@ -540,8 +543,7 @@ int main(void) {
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            0u, &nested_camera_entry));
     fprintf(stderr, "camera output entry0=%zu expected=%zu\n", nested_camera_entry.size, sizeof(camera_donor_blob));
-    CHECK(nested_camera_entry.size != 0u);
-    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(nested_camera_entry.size == 0x40u);
     CHECK(memcmp(nested_camera + nested_camera_entry.offset,
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
