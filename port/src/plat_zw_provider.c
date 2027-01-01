@@ -453,14 +453,24 @@ static int provider_fs_inspect_content(void *context, const char *relative_path,
     return kind;
 }
 
+static int provider_fs_resolve_fighter(void *context, const char *filename,
+                                         int archive_index, int *fighter_id) {
+    PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
+    if (fs == NULL || fs->resolve_fighter == NULL) return -1;
+    return fs->resolve_fighter(fs->fighter_context, filename, archive_index, fighter_id);
+}
+
 int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       const char *root, uint32_t model_file,
                                       uint32_t face_file, uint32_t data_file,
                                       uint32_t fighter_count,
+                                      int (*resolve_fighter)(void *context, const char *filename,
+                                                             int archive_index, int *fighter_id),
+                                      void *fighter_context,
                                       PortZwProviderScanOps *out_ops) {
     size_t n;
     if (filesystem == NULL || root == NULL || root[0] == '\\0' ||
-        out_ops == NULL || model_file == 0u || face_file == 0u ||
+        out_ops == NULL || resolve_fighter == NULL || model_file == 0u || face_file == 0u ||
         data_file == 0u || fighter_count == 0u ||
         fighter_count > 0xffffffffu / 10u) return 0;
     n = strlen(root);
@@ -470,11 +480,13 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
     filesystem->face_file = face_file;
     filesystem->data_file = data_file;
     filesystem->fighter_count = fighter_count;
+    filesystem->resolve_fighter = resolve_fighter;
+    filesystem->fighter_context = fighter_context;
     memset(out_ops, 0, sizeof(*out_ops));
     out_ops->context = filesystem;
     out_ops->list_entry = provider_fs_list_entry;
     out_ops->inspect_content = provider_fs_inspect_content;
-    out_ops->resolve_fighter = NULL; /* caller must bind the authoritative roster/name resolver */
+    out_ops->resolve_fighter = provider_fs_resolve_fighter;
     out_ops->model_file = model_file;
     out_ops->face_file = face_file;
     out_ops->data_file = data_file;
