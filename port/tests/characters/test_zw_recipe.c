@@ -117,7 +117,7 @@ int main(void) {
     CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &overlay_model);
     CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
     CHECK(donors[PORT_ZW_SLOT_HEAD].layer_selected == 0);
-    /* Legacy torso/arms/legs keys expand to their original multi-slot groups. */
+    /* Legacy torso/arms/legs keys expand to their original multi-slot groups; none removes a slot. */
     CHECK(PortZwRecipe_Set(&reparsed, "torso", "Vegeta"));
     CHECK(PortZwRecipe_Set(&reparsed, "arms", "Raditz, costume 1"));
     CHECK(PortZwRecipe_Set(&reparsed, "+legs", "none"));
