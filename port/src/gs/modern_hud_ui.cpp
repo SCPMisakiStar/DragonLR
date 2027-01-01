@@ -398,7 +398,9 @@ bool ModernHud_Active(void) {
     /* The pause menu is published by the native battle-menu update and does not depend on
        the fight-panels snapshot. Check it first: training and some duel states can have no
        readable HUD snapshot while the pause menu is still valid and must be rendered. */
-    if (pause_menu_active()) {
+    const bool pauseActive = pause_menu_active();
+    pause_menu_diag("active", pauseActive ? 0 : 1, pauseActive ? 1 : 0, pauseActive ? 1 : 0);
+    if (pauseActive) {
         return true;
     }
     /* Result overlays belong to an active battle only. Read the live fight snapshot before
@@ -886,6 +888,13 @@ struct PauseMenuSnapshot {
 };
 static std::mutex sPauseMenuMutex;
 static PauseMenuSnapshot sPauseMenu = {};
+static void pause_menu_diag(const char *stage, int reason, int visible, int count) {
+    static int sLastReason = -1;
+    if (getenv("BT3_PAUSE_VERBOSE") == NULL) return;
+    if (sLastReason == reason) return;
+    sLastReason = reason;
+    fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\\n", stage, reason, visible, count);
+}
 /* Set only after the replacement was added to a real ImGui frame; read by the game's draw thread. */
 static std::atomic<bool> sPauseMenuDrawn{false};
 
@@ -1036,6 +1045,7 @@ static void duel_result_menu_draw(void) {
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
     if (font == NULL) {
+        pause_menu_diag("draw", 5, 1, snapshot.count);
         sPauseMenuDrawn.store(false, std::memory_order_release);
         return;
     }
@@ -1293,7 +1303,23 @@ static void pause_menu_draw(void) {
         std::lock_guard<std::mutex> lock(sPauseMenuMutex);
         snapshot = sPauseMenu;
     }
-    if (!snapshot.visible || !Port_GameplayModern() || Ui_IsOpen() || gUiPresentW <= 0 || gUiPresentH <= 0) {
+    if (!snapshot.visible) {
+        pause_menu_diag("draw", 1, 0, snapshot.count);
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
+    if (!Port_GameplayModern()) {
+        pause_menu_diag("draw", 2, 1, snapshot.count);
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
+    if (Ui_IsOpen()) {
+        pause_menu_diag("draw", 3, 1, snapshot.count);
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
+    if (gUiPresentW <= 0 || gUiPresentH <= 0) {
+        pause_menu_diag("draw", 4, 1, snapshot.count);
         sPauseMenuDrawn.store(false, std::memory_order_release);
         return;
     }
@@ -1354,6 +1380,7 @@ static void pause_menu_draw(void) {
         }
     }
     dl->PopClipRect();
+    pause_menu_diag("draw", 0, 1, snapshot.count);
     sPauseMenuDrawn.store(true, std::memory_order_release);
 }
 
