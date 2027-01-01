@@ -36,6 +36,9 @@ int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out);
 /* Returns the last value for key, or NULL when it is not present. */
 const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key);
 
+/* Validate the minimum native Z Warriors recipe contract: non-empty body= and moves=. */
+int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key);
+
 /* Set or append a key. Existing duplicate keys are retained; the last value is updated. */
 int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value);
 
