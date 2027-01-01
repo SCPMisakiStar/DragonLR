@@ -1051,6 +1051,7 @@ int main(void) {
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
     CHECK(PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
+    CHECK(model_info.seams.vertex_count == 3u);
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
