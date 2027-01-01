@@ -111,6 +111,12 @@ int main(void) {
     CHECK(!PortZwRuntime_BuildRecipeModel(&recipe, NULL, NULL,
                                            &remap, &output, &output_size));
     {
+        uint32_t runtime_id = 0xabcdef01u;
+        CHECK(!PortZwRuntime_InstallRecipePackageFromAndroid(&recipe,
+              "../invalid-package", "Invalid", NULL, &runtime_id));
+        CHECK(runtime_id == 0xabcdef01u);
+    }
+    {
         PortZwProvider provider;
         memset(&provider, 0, sizeof(provider));
         provider.resolve_roster = fixture_resolve_roster;
