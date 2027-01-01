@@ -615,3 +615,12 @@ The helper currently uses the donor project's 161-entry roster table size. Befor
 
 
 Archive-index mapping exposes two deliberately distinct entry points: `PortZwProvider_MapArchiveIndexWithLayout` accepts the archive offsets and roster count from the active game tables; `PortZwProvider_MapArchiveIndex` is the compatibility helper with the currently documented provisional constants. Face and character-table indices can infer a fighter identity, but only model slots 0–9 are eligible for model-resource collection. The Android scanner must not treat face/gauge or table entries as model PAKs.
+
+
+### Bounded Mod Manager resource scan
+
+Fusion now contains a platform-neutral recursive scanner entry point, `PortZwProvider_ScanMod`. Its filesystem adapter supplies stable directory enumeration, symlink metadata, file sizes, inspected content kinds, and fighter-name resolution. The core scanner enforces the original four-level recursion limit and a 3,000-entry budget, skips hidden entries and symlinks, rejects unsafe entry names and overlong relative paths, and publishes results only after a complete successful scan. It records at most eight distinct fighter IDs and the first valid resource for each of eleven supported kinds (four clean models, four damaged models, animation, effects, and portrait).
+
+Archive-numbered names are checked against caller-supplied game table offsets and roster count. Model slots must match inspected PAK content (model, animation, or effects); portrait indices require validated portrait content; character-table entries are deliberately ignored as importable files. Non-archive filenames use the existing filename/content classifier and a platform callback to infer the fighter.
+
+This is the portable scanner core, not yet the Android filesystem adapter. The roster count and table offsets must come from Fusion's actual game tables at integration time; the 161-fighter fallback mapper remains provisional. Host test fixtures now cover nested traversal, stable first-file precedence, multiple fighters, and symlink skipping, but the suite has not yet been executed in this environment.
