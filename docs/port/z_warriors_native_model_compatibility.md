@@ -617,6 +617,10 @@ The helper currently uses the donor project's 161-entry roster table size. Befor
 Archive-index mapping exposes two deliberately distinct entry points: `PortZwProvider_MapArchiveIndexWithLayout` accepts the archive offsets and roster count from the active game tables; `PortZwProvider_MapArchiveIndex` is the compatibility helper with the currently documented provisional constants. Face and character-table indices can infer a fighter identity, but only model slots 0–9 are eligible for model-resource collection. The Android scanner must not treat face/gauge or table entries as model PAKs.
 
 
+### Unified filesystem donor provider
+
+`PortZwProvider_InitFilesystemProviderFromEnv()` now assembles the complete provider from `BT3_MODS`: it builds the immediate mod registry, supplies canonical roster-name lookup, scans one mod folder on demand, rejects multi-fighter batch folders as donors, and caches that folder's resource scan for the subsequent `mod_file` requests. Mod resource paths are rechecked with `lstat` and size comparison before being returned. The same provider exposes the stock archive fallback for model kinds 0–9, face portraits (kind 10), and per-side data (kinds 11–12). The provider is now usable by the native recipe builder without a separate app-specific callback implementation.
+
 ### Stock archive path bridge
 
 `PortZwProvider_StockFileFromArchive()` maps `(fighter_id, kind 0..9)` to the global file ID `MODEL_FILE + fighter_id * 10 + kind`. It first asks `Port_FilePath()` for a loose override using the game's PT1/PT2 ID translation; if no loose file exists, it returns an internal `@afs:<global-id>` token. The Android runtime loader recognizes that token, reads the stock PAK through `File_GetSize()`/`File_LoadSync()`, obtains the exact PAK length from its final offset-table entry, copies the data to owned memory, and releases the game-heap buffer with `Heap_Free()`. Host fixtures verify the loose-path mapping, AFS fallback token, invalid kinds and out-of-range roster IDs.
