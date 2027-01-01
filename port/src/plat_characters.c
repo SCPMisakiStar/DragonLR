@@ -15,9 +15,6 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include "plat_characters.h"
-#if defined(__GNUC__) || defined(__clang__)
-extern int PortZwRuntime_ProcessPendingRecipes(void) __attribute__((weak));
-#endif
 
 #define PORT_CHAR_MANIFEST "character.json"
 #define PORT_CHAR_MANIFEST_MAX (64 * 1024)
@@ -903,10 +900,6 @@ int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetIn
 void PortCharacters_Init(void) {
     if (sDone) return;
     sDone = 1;
-#if defined(__GNUC__) || defined(__clang__)
-    if (PortZwRuntime_ProcessPendingRecipes != NULL)
-        (void)PortZwRuntime_ProcessPendingRecipes();
-#endif
     scan_packages();
 }
 
