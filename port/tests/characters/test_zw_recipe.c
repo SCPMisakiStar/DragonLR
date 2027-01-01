@@ -216,6 +216,15 @@ int main(void) {
                                              sizeof(catalogue) / sizeof(catalogue[0]), extra));
         CHECK(((const unsigned char *)extra)[0] == 0x5a);
         CHECK(PortZwRecipe_Remove(&reparsed, "extra3"));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra3", "tail:mod/My Custom Fighter, costume 2"));
+        CHECK(PortZwRecipe_BuildExtraLayersTyped(&reparsed, resolve_typed_model, NULL, extra));
+        CHECK(extra[2].selected == 1 && extra[2].model == &gModels[0]);
+        CHECK(extra[2].slot == PORT_ZW_SLOT_EXTRAS && extra[2].tail == 1);
+        memset(extra, 0x5a, sizeof(extra));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra3", "tail:mod/missing"));
+        CHECK(!PortZwRecipe_BuildExtraLayersTyped(&reparsed, resolve_typed_model, NULL, extra));
+        CHECK(((const unsigned char *)extra)[0] == 0x5a);
+        CHECK(PortZwRecipe_Remove(&reparsed, "extra3"));
     }
     CHECK(PortZwRecipe_Set(&reparsed, "body", "Missing fighter"));
     CHECK(!PortZwRecipe_BuildDonors(&reparsed, catalogue,
