@@ -166,3 +166,111 @@ int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, s
     *out_size = at;
     return 1;
 }
+
+static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
+                                uint32_t *costume) {
+    const char *comma;
+    size_t n;
+    uint32_t selected = 0u;
+    if (value == NULL || name == NULL || capacity == 0u || costume == NULL) return 0;
+    comma = strrchr(value, ',');
+    n = comma != NULL ? (size_t)(comma - value) : strlen(value);
+    while (n > 0u && (value[n - 1u] == ' ' || value[n - 1u] == '\t')) --n;
+    while (n > 0u && (*value == ' ' || *value == '\t')) { ++value; --n; }
+    if (n == 0u || n >= capacity) return 0;
+    if (comma != NULL) {
+        const char *p = comma + 1;
+        while (*p == ' ' || *p == '\t') ++p;
+        if (strncmp(p, "costume", 7u) == 0) {
+            char *end;
+            unsigned long parsed;
+            p += 7;
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p < '1' || *p > '4') return 0;
+            parsed = (unsigned long)(*p++ - '0');
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p != '\0') return 0;
+            end = (char *)p;
+            (void)end;
+            selected = (uint32_t)parsed;
+        } else if (*p != '\0') {
+            return 0;
+        }
+    }
+    memcpy(name, value, n);
+    name[n] = '\0';
+    *costume = selected;
+    return 1;
+}
+
+static const PortZwModelInfo *recipe_find_model(
+    const char *name, uint32_t costume,
+    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count) {
+    const PortZwModelInfo *found = NULL;
+    size_t i;
+    for (i = 0u; i < catalogue_count; ++i) {
+        if (catalogue[i].fighter_name != NULL && catalogue[i].model != NULL &&
+            catalogue[i].costume == costume &&
+            strcmp(catalogue[i].fighter_name, name) == 0) {
+            if (found != NULL) return NULL; /* ambiguous catalogue */
+            found = catalogue[i].model;
+        }
+    }
+    return found;
+}
+
+int PortZwRecipe_BuildDonors(
+    const PortZwRecipe *recipe,
+    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    const PortZwModelInfo **out_body, uint32_t *out_body_costume,
+    PortZwComposeDonor *out_donors) {
+    static const char *const keys[PORT_ZW_SLOT_COUNT] = {
+        "hair", "head", "face", "chest", "waist", "upperarms",
+        "forearms", "hands", "hips", "shins", "feet", "accessories"
+    };
+    PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
+    const PortZwModelInfo *body;
+    char name[PORT_ZW_RECIPE_VALUE_CAPACITY];
+    uint32_t body_costume;
+    size_t i;
+    const char *value;
+
+    if (!recipe_valid(recipe) || catalogue == NULL || catalogue_count == 0u ||
+        out_body == NULL || out_body_costume == NULL || out_donors == NULL) return 0;
+    value = PortZwRecipe_Get(recipe, "body");
+    if (!recipe_parse_fighter(value, name, sizeof(name), &body_costume)) return 0;
+    body = recipe_find_model(name, body_costume, catalogue, catalogue_count);
+    if (body == NULL) return 0;
+
+    memset(donors, 0, sizeof(donors));
+    for (i = 0u; i < PORT_ZW_SLOT_COUNT; ++i) {
+        const char *primary = PortZwRecipe_Get(recipe, keys[i]);
+        const char *overlay;
+        uint32_t costume;
+        if (primary != NULL && primary[0] != '\0') {
+            if (!recipe_parse_fighter(primary, name, sizeof(name), &costume)) return 0;
+            donors[i].model = recipe_find_model(name, costume, catalogue, catalogue_count);
+            if (donors[i].model == NULL) return 0;
+            donors[i].selected = 1;
+        }
+        {
+            char layer_key[PORT_ZW_RECIPE_KEY_CAPACITY];
+            size_t key_size = strlen(keys[i]);
+            if (key_size + 2u > sizeof(layer_key)) return 0;
+            layer_key[0] = '+';
+            memcpy(layer_key + 1u, keys[i], key_size + 1u);
+            overlay = PortZwRecipe_Get(recipe, layer_key);
+        }
+        if (overlay != NULL && overlay[0] != '\0') {
+            if (!recipe_parse_fighter(overlay, name, sizeof(name), &costume)) return 0;
+            donors[i].layer_model = recipe_find_model(name, costume, catalogue, catalogue_count);
+            if (donors[i].layer_model == NULL) return 0;
+            donors[i].layer_selected = 1;
+        }
+    }
+
+    *out_body = body;
+    *out_body_costume = body_costume;
+    memcpy(out_donors, donors, sizeof(donors));
+    return 1;
+}
