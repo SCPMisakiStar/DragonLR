@@ -1501,10 +1501,12 @@ int main(void) {
         int16_t batch_origins[2] = {-1, -2};
 
         memset(&body_model, 0, sizeof(body_model));
-        body_model.record_count = 1u;
-        body_model.records[0].node = 16u;
+        body_model.record_count = 2u;
+        body_model.records[0].node = 0u; /* native pose extraction requires the root bone */
         body_model.records[0].parent = -1;
-        body_model.records[0].pivot_a[0] = 10.0f;
+        body_model.records[1].node = 16u;
+        body_model.records[1].parent = 0;
+        body_model.records[1].pivot_a[0] = 10.0f;
 
         memset(&donor_model, 0, sizeof(donor_model));
         donor_model.record_count = 2u;
@@ -1523,7 +1525,7 @@ int main(void) {
         plan.record_count = 2u;
         plan.entries[0].header_origin = PORT_ZW_COMPOSE_BODY_ORIGIN;
         plan.entries[0].parent_plan_index = -1;
-        plan.entries[0].source_record_index = 0u;
+        plan.entries[0].source_record_index = 1u;
         plan.entries[0].source_node = 16u;
         plan.entries[0].node = 16u;
         plan.entries[0].depth = 0u;
