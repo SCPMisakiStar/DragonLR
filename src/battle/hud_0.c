@@ -2,6 +2,10 @@
 #include "battle/hud_0.h"
 #include "battle/battle.h"
 #include "sys/pad.h"
+#ifdef PORT
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 /*
  * Battle pause menu, part 1. Source range 0x2129C8-0x213238.
@@ -65,6 +69,17 @@ extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, cons
 extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
 extern s32 ModernHud_PauseMenuDrawn(void);
 static s32 sModernPauseCustomVisible;
+static s32 sPauseDiagLastReason = -1;
+static s32 sPauseDiagLastDraw = -1;
+static void PauseMenu_Diag(const char *stage, s32 reason, s32 pad, BtlMenu *menu, s32 visibleCount) {
+    if (getenv("BT3_PAUSE_VERBOSE") == NULL) return;
+    if (stage[0] == 'P') { if (sPauseDiagLastReason == reason) return; sPauseDiagLastReason = reason; }
+    else { if (sPauseDiagLastDraw == reason) return; sPauseDiagLastDraw = reason; }
+    fprintf(stderr, "bt3: pause %s reason=%d which=%d modern=%d custom=%d pad=%d menu=%p count=%d cursor=%d firstType=%d visible=%d\n",
+            stage, reason, gPauseMenuWhich, Port_GameplayModern(), sModernPauseCustomVisible, pad, (void *)menu,
+            menu != NULL ? menu->count : -1, menu != NULL ? menu->cursor : -1,
+            menu != NULL && menu->items != NULL && menu->count > 0 ? menu->items[0].type : -1, visibleCount);
+}
 
 /* Publish the result menu using its native tree and cursor. */
 static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
@@ -90,6 +105,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         if (visibleCount >= 8) break;
         labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
+            PauseMenu_Diag("publish", 4, pad, menu, visibleCount);
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
@@ -97,6 +113,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         visibleCount++;
     }
     if (visibleCount == 0) {
+        PauseMenu_Diag("publish", 5, pad, menu, 0);
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
@@ -110,7 +127,8 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
     s32 i;
 
-    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+    PauseMenu_Diag("publish", 1, pad, menu, 0);
+        if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
         sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
@@ -125,6 +143,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     }
     /* Skill and controls pages have their own native layouts, not a flat capsule list. */
     if (BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu)) {
+        PauseMenu_Diag("publish", 3, pad, menu, 0);
         sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
@@ -152,6 +171,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         return;
     }
     sModernPauseCustomVisible = 1;
+    PauseMenu_Diag("publish", 0, pad, menu, visibleCount);
     ModernHud_SetPauseMenu(1, visibleCount, visibleCursor, labels, flags);
 }
 #endif
@@ -620,7 +640,11 @@ void PauseMenu_Draw(void) {
        leaving the native menu visible indefinitely. ModernHud_Active() sees the published
        pause snapshot and schedules the capsule layer; BtlMenu_Update still owns input. */
     if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible) {
+        PauseMenu_Diag("draw", 0, -1, PauseMenu_GetMenu(0), 1);
         return;
+    }
+    PauseMenu_Diag("draw", 1, -1, PauseMenu_GetMenu(gPauseMenuWhich), 0);
+    if (0) {
     }
 #endif
     BtlMenu_DrawAll();
