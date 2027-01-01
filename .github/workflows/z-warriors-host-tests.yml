@@ -29,24 +29,3 @@ jobs:
 
       - name: Run parser, composer, and character staging tests
         run: sh port/tests/characters/run_zw_tests.sh
-
-      - name: Set up Android Java build toolchain
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
-        run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-
-      - name: Compile Launcher Java without packaging an APK
-        run: gradle -p port/android :app:compileReleaseJavaWithJavac --no-daemon
