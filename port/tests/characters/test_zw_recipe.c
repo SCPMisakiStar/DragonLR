@@ -375,6 +375,8 @@ int main(void) {
         char path[512] = "preserve";
         memset(&archive, 0, sizeof(archive));
         archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
+        archive.face_file = PORT_ZW_PROVIDER_FACE_FILE;
+        archive.data_file = PORT_ZW_PROVIDER_DATA_FILE;
         archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
         gStockStatus = 1;
         CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
