@@ -886,10 +886,16 @@ struct PauseMenuSnapshot {
 };
 static std::mutex sPauseMenuMutex;
 static PauseMenuSnapshot sPauseMenu = {};
+/* Set only after the replacement was added to a real ImGui frame; read by the game's draw thread. */
+static std::atomic<bool> sPauseMenuDrawn{false};
 
 static bool pause_menu_active(void) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
     return sPauseMenu.visible != 0 && sPauseMenu.count > 0;
+}
+
+extern "C" int ModernHud_PauseMenuDrawn(void) {
+    return sPauseMenuDrawn.load(std::memory_order_acquire) ? 1 : 0;
 }
 
 static bool duel_result_menu_active(void) {
@@ -947,6 +953,7 @@ extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const
                                                const uint32_t *flags) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
     sPauseMenu.visible = visible != 0 && labels != NULL && flags != NULL && count > 0 && count <= 32;
+    if (!sPauseMenu.visible) sPauseMenuDrawn.store(false, std::memory_order_release);
     sPauseMenu.count = sPauseMenu.visible ? count : 0;
     sPauseMenu.cursor = cursor;
     for (int i = 0; i < 32; ++i) {
@@ -1028,7 +1035,10 @@ static void duel_result_menu_draw(void) {
     const float fontSize = 21.0f * u;
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
-    if (font == NULL) return;
+    if (font == NULL) {
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     const float base = bottom - (float)snapshot.count * rowHeight - (float)(snapshot.count - 1) * rowGap;
 
@@ -1283,7 +1293,10 @@ static void pause_menu_draw(void) {
         std::lock_guard<std::mutex> lock(sPauseMenuMutex);
         snapshot = sPauseMenu;
     }
-    if (!snapshot.visible || !Port_GameplayModern() || Ui_IsOpen() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
+    if (!snapshot.visible || !Port_GameplayModern() || Ui_IsOpen() || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+        return;
+    }
 
     const float u = (float)gUiPresentH / 448.0f;
     const float left = (float)gUiPresentX;
@@ -1338,6 +1351,7 @@ static void pause_menu_draw(void) {
         }
     }
     dl->PopClipRect();
+    sPauseMenuDrawn.store(true, std::memory_order_release);
 }
 
 void ModernHud_Draw(void) {
