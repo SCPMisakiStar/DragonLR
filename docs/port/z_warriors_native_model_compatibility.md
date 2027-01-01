@@ -542,3 +542,9 @@ A direct audit of `port/src/plat_file.c` confirms that the current host file lay
 The existing `PortCharacterStorage` callback is deliberately package-scoped: `PortCharacterLoader_LoadAssetWithStorage()` first asks `PortCharacters_ResolveAsset()` to authorize a path from a registered package manifest. It must not be widened to arbitrary Mod Manager paths as a shortcut.
 
 This narrows the safe implementation plan: keep stock AFS resource reads on the existing file layer; add a separate, explicit Z Warriors provider for recipe donor references and Mod Manager folder metadata; and let that provider call a constrained file-reading backend for verified paths. Do not change global file overlay precedence or stock `File_Request` behavior. Android folder enumeration, metadata schema, and per-kind mod override mapping still need to be implemented and tested before `mod/<folder>` recipes can be declared supported.
+
+### Original Mod Manager per-kind fallback rules
+
+The original `mod_file()` behavior is narrower than a generic “use template if missing” rule. It first checks the requested mod resource. If absent, damaged model kinds 4..7 fall back to the corresponding undamaged kind 0..3, then to the mod's base model kind 0; model kinds 1..3 fall back directly to kind 0. Other kinds do not use those substitutions in `mod_file()`; the caller's later template-fighter fallback handles them. The provider implementation must preserve this order and distinguish a missing override from a malformed or unreadable override (the latter must fail safely, not silently select a different resource).
+
+For new fighters, `target_of()` selects `tmpl` when available and otherwise `chara`; for ordinary replacement mods it selects `target` when available and otherwise `chara`. This distinction is required for correct base-skeleton fitting and resource fallback. The current Fusion branch has no equivalent registry implementation in the Z Warriors path yet.
