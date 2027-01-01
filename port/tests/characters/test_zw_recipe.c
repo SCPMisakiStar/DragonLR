@@ -181,6 +181,7 @@ int main(void) {
             PortZwComposeDonor typed[PORT_ZW_SLOT_COUNT];
             CHECK(PortZwRecipe_ResolveDonorsTyped(&recipe, resolve_typed_model, NULL, typed));
             CHECK(typed[PORT_ZW_SLOT_HEAD].selected == 1);
+            CHECK(typed[PORT_ZW_SLOT_HAIR].selected == 1);
             CHECK(typed[PORT_ZW_SLOT_HEAD].model == &gModels[0]);
             CHECK(typed[PORT_ZW_SLOT_HEAD].layer_selected == 1);
             CHECK(typed[PORT_ZW_SLOT_HEAD].layer_model == &gModels[1]);
