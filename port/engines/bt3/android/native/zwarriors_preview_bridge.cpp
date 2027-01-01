@@ -8,8 +8,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+extern "C" {
 #include "sys/file.h"
 #include "sys/heap.h"
+}
 #include "plat_zw_recipe.h"
 #include "plat_zw_provider.h"
 #include "plat_zw_runtime.h"
