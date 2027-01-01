@@ -22,6 +22,18 @@ static int recipe_space(char c) {
     return c == ' ' || c == '\t';
 }
 
+static int recipe_valid(const PortZwRecipe *recipe) {
+    uint32_t i;
+    if (recipe == NULL || recipe->entry_count > PORT_ZW_RECIPE_MAX_ENTRIES) return 0;
+    for (i = 0u; i < recipe->entry_count; ++i) {
+        const PortZwRecipeEntry *entry = &recipe->entries[i];
+        if (memchr(entry->key, '\0', sizeof(entry->key)) == NULL ||
+            memchr(entry->value, '\0', sizeof(entry->value)) == NULL ||
+            !recipe_key_valid(entry->key) || !recipe_value_valid(entry->value)) return 0;
+    }
+    return 1;
+}
+
 int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out) {
     const char *bytes = (const char *)text;
     PortZwRecipe parsed;
@@ -80,8 +92,7 @@ int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out) {
 
 const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
     uint32_t i;
-    if (recipe == NULL || !recipe_key_valid(key) ||
-        recipe->entry_count > PORT_ZW_RECIPE_MAX_ENTRIES) return NULL;
+    if (!recipe_valid(recipe) || !recipe_key_valid(key)) return NULL;
     for (i = recipe->entry_count; i > 0u; --i) {
         if (strcmp(recipe->entries[i - 1u].key, key) == 0) {
             return recipe->entries[i - 1u].value;
@@ -93,8 +104,7 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
 int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value) {
     uint32_t i;
     PortZwRecipeEntry *entry = NULL;
-    if (recipe == NULL || recipe->entry_count > PORT_ZW_RECIPE_MAX_ENTRIES ||
-        !recipe_key_valid(key) || !recipe_value_valid(value)) return 0;
+    if (!recipe_valid(recipe) || !recipe_key_valid(key) || !recipe_value_valid(value)) return 0;
     for (i = recipe->entry_count; i > 0u; --i) {
         if (strcmp(recipe->entries[i - 1u].key, key) == 0) {
             entry = &recipe->entries[i - 1u];
@@ -104,16 +114,15 @@ int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value) {
     if (entry == NULL) {
         if (recipe->entry_count >= PORT_ZW_RECIPE_MAX_ENTRIES) return 0;
         entry = &recipe->entries[recipe->entry_count++];
-        memcpy(entry->key, key, strlen(key) + 1u);
+        memmove(entry->key, key, strlen(key) + 1u);
     }
-    memcpy(entry->value, value, strlen(value) + 1u);
+    memmove(entry->value, value, strlen(value) + 1u);
     return 1;
 }
 
 int PortZwRecipe_Remove(PortZwRecipe *recipe, const char *key) {
     uint32_t read, write = 0u;
-    if (recipe == NULL || recipe->entry_count > PORT_ZW_RECIPE_MAX_ENTRIES ||
-        !recipe_key_valid(key)) return 0;
+    if (!recipe_valid(recipe) || !recipe_key_valid(key)) return 0;
     for (read = 0u; read < recipe->entry_count; ++read) {
         if (strcmp(recipe->entries[read].key, key) != 0) {
             if (write != read) recipe->entries[write] = recipe->entries[read];
@@ -133,8 +142,7 @@ int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, s
     uint32_t i;
     if (out_size == NULL) return 0;
     *out_size = 0u;
-    if (recipe == NULL || out == NULL || capacity == 0u ||
-        recipe->entry_count > PORT_ZW_RECIPE_MAX_ENTRIES) return 0;
+    if (!recipe_valid(recipe) || out == NULL || capacity == 0u) return 0;
     for (i = 0u; i < recipe->entry_count; ++i) {
         const PortZwRecipeEntry *entry = &recipe->entries[i];
         size_t key_size = strlen(entry->key), value_size = strlen(entry->value);
