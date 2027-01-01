@@ -898,8 +898,9 @@ static void pause_menu_diag(const char *stage, int reason, int visible, int coun
     *lastReason = reason;
     fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\n", stage, reason, visible, count);
 }
-/* Set only after the replacement was added to a real ImGui frame; read by the game's draw thread. */
+/* The draw thread suppresses the native menu only after the overlay backend has submitted this menu. */
 static std::atomic<bool> sPauseMenuDrawn{false};
+static std::atomic<bool> sPauseMenuPending{false};
 
 static bool pause_menu_active(void) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
@@ -961,11 +962,20 @@ extern "C" int ModernHud_PauseMenuDrawn(void) {
     return sPauseMenuDrawn.load(std::memory_order_acquire) ? 1 : 0;
 }
 
+extern "C" void ModernHud_PauseMenuPresented(void) {
+    if (sPauseMenuPending.exchange(false, std::memory_order_acq_rel)) {
+        sPauseMenuDrawn.store(true, std::memory_order_release);
+    }
+}
+
 extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const uint32_t *labels,
                                                const uint32_t *flags) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
     sPauseMenu.visible = visible != 0 && labels != NULL && flags != NULL && count > 0 && count <= 32;
-    if (!sPauseMenu.visible) sPauseMenuDrawn.store(false, std::memory_order_release);
+    if (!sPauseMenu.visible) {
+        sPauseMenuPending.store(false, std::memory_order_release);
+        sPauseMenuDrawn.store(false, std::memory_order_release);
+    }
     sPauseMenu.count = sPauseMenu.visible ? count : 0;
     sPauseMenu.cursor = cursor;
     for (int i = 0; i < 32; ++i) {
@@ -1300,6 +1310,7 @@ static bool result_draw(void) {
    Its contents and selection come from the native BtlMenu tree; no actions are handled here. */
 static void pause_menu_draw(void) {
     PauseMenuSnapshot snapshot;
+    sPauseMenuPending.store(false, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(sPauseMenuMutex);
         snapshot = sPauseMenu;
@@ -1383,7 +1394,7 @@ static void pause_menu_draw(void) {
     }
     dl->PopClipRect();
     pause_menu_diag("draw", 0, 1, snapshot.count);
-    sPauseMenuDrawn.store(true, std::memory_order_release);
+    sPauseMenuPending.store(true, std::memory_order_release);
 }
 
 void ModernHud_Draw(void) {
