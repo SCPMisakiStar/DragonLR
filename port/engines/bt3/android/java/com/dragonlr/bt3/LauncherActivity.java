@@ -5264,6 +5264,8 @@ public class LauncherActivity extends Activity {
         Intent game = new Intent(this, GameActivity.class);
         game.putExtra(EXTRA_INSTALL_FOLDER, folder);
         game.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
+        // Used only for TLOT-gated native startup diagnostics.
+        game.putExtra("dragonlr.tlot.enabled", isTlotIsoIdentificationEnabled());
         DiagnosticsManager.record("Lanzando motor nativo. Instalacion: " + folder);
         startActivity(game);
     }
