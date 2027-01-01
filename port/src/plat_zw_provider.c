@@ -416,9 +416,9 @@ static int provider_scan_directory(ProviderScanState *state,
                 if (kind == 10 && content_kind != 10) continue;
                 resolved = state->ops->resolve_fighter(
                     state->ops->context, name, archive_index, &fighter_id);
-                if (resolved < 0) return 0;
+                if (resolved == 0) continue;
                 if (resolved != 1 || fighter_id < 0 ||
-                    (uint32_t)fighter_id >= state->ops->fighter_count) continue;
+                    (uint32_t)fighter_id >= state->ops->fighter_count) return 0;
             }
             if (kind < 0 || kind >= (int)PORT_ZW_PROVIDER_SCAN_KIND_COUNT) continue;
             fighter_slot = provider_scan_fighter(state, fighter_id);
