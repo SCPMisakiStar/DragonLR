@@ -982,10 +982,8 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
         backup_active = 1;
     }
     if (rename(temp_dir, target_dir) != 0) {
-        if (backup_active) {
-            (void)rename(backup_dir, target_dir);
+        if (backup_active && rename(backup_dir, target_dir) == 0)
             backup_active = 0;
-        }
         goto cleanup_temp;
     }
     installed = 1;
@@ -999,10 +997,8 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     }
     if (runtime_id == 0u) {
         runtime_remove_package_directory(target_dir);
-        if (backup_active) {
-            (void)rename(backup_dir, target_dir);
+        if (backup_active && rename(backup_dir, target_dir) == 0)
             backup_active = 0;
-        }
         PortCharacters_Refresh();
         installed = 0;
         goto done;
