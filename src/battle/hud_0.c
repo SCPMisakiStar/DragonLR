@@ -52,6 +52,46 @@ extern BtlMenu gPauseMenuMode7;
    result tree or return path. */
 static BtlMenuItem sPauseMenuTrainingItems[2];
 static BtlMenu sPauseMenuTraining;
+#define PAUSE_MENU_OPTIONS_TEXT 0x7FFF
+#define PAUSE_MENU_OPTIONS_ID   0x7FFF
+static BtlMenuItem sPauseMenuOptionsItems[11][33];
+static u16 sPauseMenuOptionsText[9];
+
+extern const char *MenuTranslation_Locale(void);
+extern void Port_UiOpenOptionsFromPause(void);
+
+u16 *PauseMenu_GetOptionsText(void) {
+    return sPauseMenuOptionsText;
+}
+
+static s32 PauseMenu_OptionsFunc(BtlMenuEvent *ev) {
+    if (ev->selected) {
+        Port_UiOpenOptionsFromPause();
+        return 1;
+    }
+    return 0;
+}
+
+static void PauseMenu_AddOptions(BtlMenu *menu, s32 slot) {
+    BtlMenuItem *item;
+    s32 i;
+
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count >= 32 ||
+        slot < 0 || slot >= 11 || menu->items == sPauseMenuOptionsItems[slot]) {
+        return;
+    }
+    for (i = 0; i < menu->count; i++) {
+        sPauseMenuOptionsItems[slot][i] = menu->items[i];
+    }
+    item = &sPauseMenuOptionsItems[slot][menu->count];
+    memset(item, 0, sizeof(*item));
+    item->text[0] = item->text[1] = PAUSE_MENU_OPTIONS_TEXT;
+    item->id = PAUSE_MENU_OPTIONS_ID;
+    item->func = PauseMenu_OptionsFunc;
+    item->type = BTL_MENU_ITEM_BACK;
+    menu->items = sPauseMenuOptionsItems[slot];
+    menu->count++;
+}
 #endif
 /* The cursor words (BtlMenu + 0x18) of the yes / no box at 0x2C4F00 and of the CPU level menu at 0x2C5158. */
 extern s32 gPauseMenuConfirmCursor[8];
@@ -527,6 +567,30 @@ void PauseMenu_Init(void) {
             sPauseMenuTraining.items = NULL;
             sPauseMenuTraining.count = 0;
         }
+
+        {
+            const char *locale = MenuTranslation_Locale();
+            const char *label = locale != NULL && locale[0] == 'e' && locale[1] == 's' ? "Opciones" : "Options";
+            s32 i;
+            for (i = 0; i < 8; i++) {
+                sPauseMenuOptionsText[i] = (u16)(u8)label[i];
+            }
+            sPauseMenuOptionsText[8] = 0;
+        }
+
+        /* Append the port settings entry to every pause-menu root, keeping each
+           mode's original items, callbacks and submenus intact. */
+        PauseMenu_AddOptions(&gPauseMenuVersus, 0);
+        PauseMenu_AddOptions(&gPauseMenuReplayRec, 1);
+        PauseMenu_AddOptions(&gPauseMenuReplayPlay, 2);
+        PauseMenu_AddOptions(&gPauseMenuMode1, 3);
+        PauseMenu_AddOptions(&gPauseMenuMode2, 4);
+        PauseMenu_AddOptions(&gPauseMenuMode3, 5);
+        PauseMenu_AddOptions(&gPauseMenuMode4, 6);
+        PauseMenu_AddOptions(&gPauseMenuMode5, 7);
+        PauseMenu_AddOptions(&gPauseMenuMode6, 8);
+        PauseMenu_AddOptions(&gPauseMenuMode7, 9);
+        PauseMenu_AddOptions(&sPauseMenuTraining, 10);
     }
 #endif
     BtlMenu_Init();
