@@ -1,5 +1,8 @@
 #include "common.h"
 #include "menu/menu_i.h"
+#include "sys/bpe.h"
+#include "sys/file.h"
+#include <stdio.h>
 
 BootCard *gBootCard = NULL; /* 0x3B5908 */
 
@@ -18,10 +21,45 @@ void BootCard_OnFlowDone(void) {
 
 /* Unpacks the screen (section `section` of archive 0) and starts the dialog and card modules. */
 void BootCard_Init(s32 section) {
+    s32 archiveSize;
+    u32 tableBytes;
+    u32 packOffset;
+    u32 *archive;
+
     gBootCard = Heap_Alloc(0x14, 0x20, 0, 2);
+    if (gBootCard == NULL) {
+        fprintf(stderr, "[bootcard] allocation failed\n");
+        return;
+    }
     memset(gBootCard, 0, 0x14);
-    gBootCard->pack = (u32 *)MPACK_AT(gMenuArc0, section);
-    gBootCard->res = Sprite_Unpack(gBootCard->pack, NULL, NULL);
+    if (gMenuArc0 == NULL || section < 0) {
+        fprintf(stderr, "[bootcard] missing archive or invalid section=%d\n", section);
+        return;
+    }
+    archiveSize = File_GetSize(gProgress->baseFile + 0x19);
+    tableBytes = ((u32)section + 1) * sizeof(u32);
+    if (archiveSize <= 0 || tableBytes > (u32)archiveSize) {
+        fprintf(stderr, "[bootcard] invalid archive size=%d section=%d\n", archiveSize, section);
+        return;
+    }
+    archive = (u32 *)gMenuArc0;
+    packOffset = archive[section] & ~3u;
+    if (packOffset < tableBytes || packOffset > (u32)archiveSize ||
+        (u32)archiveSize - packOffset < sizeof(BpeHeader)) {
+        fprintf(stderr, "[bootcard] invalid section offset=%u size=%d section=%d\n",
+                packOffset, archiveSize, section);
+        return;
+    }
+    gBootCard->pack = (u32 *)((u8 *)gMenuArc0 + packOffset);
+    gBootCard->res = Sprite_UnpackBounded(gBootCard->pack, (u32)archiveSize - packOffset,
+                                          NULL, 0, NULL);
+    if (gBootCard->res == NULL) {
+        BpeHeader *header = (BpeHeader *)gBootCard->pack;
+        fprintf(stderr, "[bootcard] BPE rejected section=%d offset=%u raw=%d pack=%d available=%u\n",
+                section, packOffset, header->rawSize, header->packSize,
+                (u32)archiveSize - packOffset);
+        return;
+    }
     Dialog_Init(MPACK_AT(gBootCard->res, 1), NULL, 0);
     McFlow_Init(1);
     McFlow_SetDoneCb(0, BootCard_OnFlowDone, NULL);
