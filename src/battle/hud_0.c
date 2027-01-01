@@ -62,14 +62,12 @@ extern s32 BattleReplay_IsLoaded(void);
 #ifdef PORT
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
+extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
 
-/* Publish from the update path: the active menu tree and cursor are authoritative here,
-   independently of whether the native menu draw callback runs this frame. */
+/* Publish the result menu using its native tree and cursor. */
 static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
-    /* Game pointers are 32-bit window offsets; pass their raw words across the C/C++ boundary. */
     u32 labels[8];
-    s32 visibleCount = 0;
-    s32 visibleCursor = -1;
+    s32 visibleCount = 0, visibleCursor = -1;
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
     s32 i;
 
@@ -77,44 +75,71 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
-
-    /* Only the deepest open submenu is visible; parents are suppressed by BtlMenu_Draw. */
-    while (menu->open >= 0 && menu->open < menu->count &&
-           menu->items[menu->open].sub != NULL) {
+    while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
         menu = menu->items[menu->open].sub;
         if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 8) {
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
     }
-
     for (i = 0; i < menu->count; i++) {
         s32 text = menu->items[i].text[labelPad];
-
-        /* Negative text IDs are sprite-only headings (the hidden 1P / 2P PAUSE art),
-           not rows. They must not invalidate the actual selectable result options. */
-        if (text < 0) {
-            continue;
-        }
-        if (visibleCount >= 8) {
-            break;
-        }
+        if (text < 0) continue;
+        if (visibleCount >= 8) break;
         labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
-        if (menu->cursor == i) {
-            visibleCursor = visibleCount;
-        }
+        if (menu->cursor == i) visibleCursor = visibleCount;
         visibleCount++;
     }
-
     if (visibleCount == 0) {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
     ModernHud_SetDuelResultMenu(1, visibleCount, visibleCursor, labels);
+}
+
+/* The Remaster pause layer mirrors the native tree; BtlMenu_Update remains the input/action owner. */
+static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
+    u32 labels[32], flags[32];
+    s32 visibleCount = 0, visibleCursor = -1;
+    s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
+    s32 i;
+
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        return;
+    }
+    while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
+        menu = menu->items[menu->open].sub;
+        if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+            ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+            return;
+        }
+    }
+    for (i = 0; i < menu->count; i++) {
+        BtlMenuItem *item = &menu->items[i];
+        s32 text = item->text[labelPad];
+        if (text < 0) continue;
+        if (visibleCount >= 32) break;
+        labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
+        if (labels[visibleCount] == NULL) {
+            ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+            return;
+        }
+        flags[visibleCount] = (item->disabled ? 1u : 0u) |
+                              (item->type == BTL_MENU_ITEM_VALUE ? 2u : 0u) |
+                              (item->value ? 4u : 0u);
+        if (menu->cursor == i) visibleCursor = visibleCount;
+        visibleCount++;
+    }
+    if (visibleCount == 0) {
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        return;
+    }
+    ModernHud_SetPauseMenu(1, visibleCount, visibleCursor, labels, flags);
 }
 #endif
 extern s32 BattleSide_GetObjId(s32 side);
