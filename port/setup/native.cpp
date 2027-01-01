@@ -224,6 +224,10 @@ class AfsTableReader {
     Uint32 values[8192];
     Uint32 first = 0, loaded = 0;
     bool ready = false;
+    // TLOT VOL archives store the first absolute data offset, then zero offsets
+    // for packed entries. Reconstruct those offsets in index order.
+    Uint64 volNextOffset = 0;
+    Uint32 volNextIndex = 0;
 
 public:
     AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries, bool tlot = false)
@@ -347,6 +351,48 @@ public:
         offset = values[slot];
         size = values[slot + 1];
         const Uint64 tableEnd = (Uint64)count * 8 + 8;
+        if (volLayout) {
+            if (index != volNextIndex) {
+                throw Stop{"TLOT VOL entries must be resolved in sequential index order (" + archive.path + ")."};
+            }
+            const Uint32 storedOffset = offset;
+            Uint64 resolvedOffset = storedOffset;
+            if (index != 0 && storedOffset == 0) {
+                resolvedOffset = volNextOffset;
+            } else if (index != 0 && resolvedOffset < volNextOffset) {
+                say("[diag] TLOT VOL explicit offset overlaps preceding entry: " + archive.path +
+                    " index=" + std::to_string(index) +
+                    " storedOffset=" + std::to_string(storedOffset) +
+                    " minimumOffset=" + std::to_string(volNextOffset));
+                throw Stop{"The TLOT VOL archive (" + archive.path + ") contains overlapping entries."};
+            }
+            if (size != 0 && resolvedOffset < tableEnd) {
+                say("[diag] TLOT VOL reconstructed entry overlaps index: " + archive.path +
+                    " index=" + std::to_string(index) +
+                    " offset=" + std::to_string(resolvedOffset) +
+                    " size=" + std::to_string(size) +
+                    " tableEnd=" + std::to_string(tableEnd));
+                throw Stop{"The TLOT VOL archive (" + archive.path + ") contains an entry overlapping its index."};
+            }
+            if (resolvedOffset > archive.size || (Uint64)size > archive.size - resolvedOffset) {
+                say("[diag] TLOT VOL reconstructed entry exceeds archive: " + archive.path +
+                    " index=" + std::to_string(index) +
+                    " offset=" + std::to_string(resolvedOffset) +
+                    " size=" + std::to_string(size) +
+                    " archiveBytes=" + std::to_string(archive.size));
+                throw Stop{"The TLOT VOL archive (" + archive.path + ") contains an entry outside its bounds."};
+            }
+            offset = (Uint32)resolvedOffset;
+            Uint64 next = resolvedOffset + size;
+            // VOL payloads are packed on 16-byte boundaries. Keep the cursor
+            // wide until after bounds checks to avoid 32-bit wraparound.
+            if (next > UINT64_MAX - 15) {
+                throw Stop{"The TLOT VOL archive (" + archive.path + ") has an overflowing entry boundary."};
+            }
+            volNextOffset = (next + 15) & ~((Uint64)15);
+            ++volNextIndex;
+            return;
+        }
         if ((Uint64)offset + size > archive.size) {
             const std::string detail = "[diag] VOL/AFS table entry out of archive bounds: " + archive.path +
                 " index=" + std::to_string(index) + " offset=" + std::to_string(offset) +
