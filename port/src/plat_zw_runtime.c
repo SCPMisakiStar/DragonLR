@@ -1,8 +1,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
+#include <limits.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "../../include/sys/file.h"
+#include "../../include/sys/heap.h"
 
 #include "plat_pak_inspector.h"
 #include "plat_zw_runtime.h"
@@ -253,29 +257,71 @@ static int runtime_provider_load_model(void *context,
         !PortZwProvider_ResolveResource(loader->provider, identity,
             loader->currently_building_folder[0] != '\0' ?
                 loader->currently_building_folder : NULL,
-            0u, path, sizeof(path)) ||
-        lstat(path, &st) != 0 || S_ISLNK(st.st_mode) ||
-        !S_ISREG(st.st_mode) || st.st_size < 16 ||
-        (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) return 0;
-    fp = fopen(path, "rb");
-    if (fp == NULL) return 0;
-    if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) ||
-        st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
-        fclose(fp);
-        return 0;
-    }
-    buffer = malloc((size_t)st.st_size);
-    if (buffer == NULL) {
-        fclose(fp);
-        return 0;
-    }
-    got = fread(buffer, 1u, (size_t)st.st_size, fp);
-    {
-        int failed = ferror(fp);
-        if (fclose(fp) != 0) failed = 1;
-        if (failed || got != (size_t)st.st_size) {
-            free(buffer);
+            0u, path, sizeof(path))) return 0;
+    if (strncmp(path, "@afs:", 5u) == 0) {
+        char *end = NULL;
+        long file_id;
+        unsigned char *raw;
+        int padded_size;
+        uint32_t entry_count, actual_size;
+        uint64_t table_end;
+        errno = 0;
+        file_id = strtol(path + 5u, &end, 10);
+        if (errno != 0 || end == path + 5u || *end != '\0' ||
+            file_id <= 0 || file_id > INT_MAX) return 0;
+        padded_size = File_GetSize((int)file_id);
+        if (padded_size < 16 ||
+            (uint64_t)padded_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE + 0x800u)
             return 0;
+        raw = (unsigned char *)File_LoadSync((int)file_id, NULL, 0);
+        if (raw == NULL) return 0;
+        entry_count = runtime_read_le32(raw);
+        table_end = 4u + ((uint64_t)entry_count + 1u) * 4u;
+        if (entry_count == 0u || entry_count >= 4096u ||
+            table_end > (uint64_t)padded_size) {
+            Heap_Free(raw);
+            return 0;
+        }
+        actual_size = runtime_read_le32(raw + 4u + (size_t)entry_count * 4u);
+        if ((uint64_t)actual_size < table_end ||
+            actual_size > (uint32_t)padded_size ||
+            actual_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+            Heap_Free(raw);
+            return 0;
+        }
+        buffer = malloc(actual_size);
+        if (buffer == NULL) {
+            Heap_Free(raw);
+            return 0;
+        }
+        memcpy(buffer, raw, actual_size);
+        Heap_Free(raw);
+        got = actual_size;
+    } else {
+        lstat(path, &st);
+        if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode) ||
+            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE)
+            return 0;
+        fp = fopen(path, "rb");
+        if (fp == NULL) return 0;
+        if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+            fclose(fp);
+            return 0;
+        }
+        buffer = malloc((size_t)st.st_size);
+        if (buffer == NULL) {
+            fclose(fp);
+            return 0;
+        }
+        got = fread(buffer, 1u, (size_t)st.st_size, fp);
+        {
+            int failed = ferror(fp);
+            if (fclose(fp) != 0) failed = 1;
+            if (failed || got != (size_t)st.st_size) {
+                free(buffer);
+                return 0;
+            }
         }
     }
     loader->identities[loader->count] = *identity;
@@ -317,13 +363,13 @@ int PortZwRuntime_BuildRecipeModelFromProvider(
 }
 
 int PortZwRuntime_BuildRecipeModelFromAndroid(
-    const PortZwRecipe *recipe, int stock_partition_id,
-    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    const PortZwRecipe *recipe, const char *currently_building_folder,
+    PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size) {
     PortZwProviderFilesystemModContext provider_context;
     PortZwProvider provider;
     if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context,
-            stock_partition_id, &provider)) return 0;
+            &provider)) return 0;
     return PortZwRuntime_BuildRecipeModelFromProvider(recipe, &provider,
         currently_building_folder, texture_remap, out_pak_bytes, out_pak_size);
 }
