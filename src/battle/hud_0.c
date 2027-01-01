@@ -4,7 +4,6 @@
 #include "sys/pad.h"
 #ifdef PORT
 #include <stdio.h>
-#include <stdlib.h>
 #endif
 
 /*
@@ -72,7 +71,6 @@ static s32 sModernPauseCustomVisible;
 static s32 sPauseDiagLastReason = -1;
 static s32 sPauseDiagLastDraw = -1;
 static void PauseMenu_Diag(const char *stage, s32 reason, s32 pad, BtlMenu *menu, s32 visibleCount) {
-    if (getenv("BT3_PAUSE_VERBOSE") == NULL) return;
     if (stage[0] == 'P') { if (sPauseDiagLastReason == reason) return; sPauseDiagLastReason = reason; }
     else { if (sPauseDiagLastDraw == reason) return; sPauseDiagLastDraw = reason; }
     fprintf(stderr, "bt3: pause %s reason=%d which=%d modern=%d custom=%d pad=%d menu=%p count=%d cursor=%d firstType=%d visible=%d\n",
