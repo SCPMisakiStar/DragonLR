@@ -104,7 +104,7 @@ done:
 
 static int test_filesystem_registry(void) {
     char root[] = "/tmp/zw-registry-XXXXXX";
-    char folder_a[512], folder_b[512], link_path[512], root_link[512];
+    char folder_a[512], folder_b[512], link_path[512], root_link[512], root_link_slash[520];
     char characters_dir[512], recipes_dir[512], metadata_path[1024];
     PortZwProviderFilesystem filesystem;
     PortZwProviderFolderOps folder_ops;
@@ -151,6 +151,12 @@ static int test_filesystem_registry(void) {
     if (symlink(root, root_link) != 0) goto done;
     if (PortZwProvider_InitFilesystemModScan(&filesystem, root_link, "A_Fighter", &scan_ops))
         goto done;
+    snprintf(root_link_slash, sizeof(root_link_slash), "%s/", root_link);
+    if (PortZwProvider_InitFilesystemFolderOps(&filesystem, root_link_slash, &folder_ops) ||
+        PortZwProvider_InitFilesystemScan(&filesystem, root_link_slash,
+            PORT_ZW_PROVIDER_MODEL_FILE, PORT_ZW_PROVIDER_FACE_FILE,
+            PORT_ZW_PROVIDER_DATA_FILE, PORT_ZW_PROVIDER_ROSTER_COUNT,
+            NULL, NULL, &scan_ops)) goto done;
     ok = 1;
 done:
     unlink(root_link);
