@@ -58,6 +58,9 @@ int PortZwProvider_MapArchiveIndexWithLayout(uint32_t archive_index, uint32_t mo
 const PortZwProviderModInfo *PortZwProvider_FindMod(
     const PortZwProviderRegistry *registry, const char *folder);
 
+/* Inspect a real PAK using Dragon Rage's entry-count content rules: 0 model, 8 animation, 9 effects, -1 invalid/other. Portraits require a separate image validator. */
+int PortZwProvider_InspectPakFile(const char *path, uint64_t size_bytes);
+
 /* Classify a Mod Manager file using its name and inspected content.
    content_kind: 0=model PAK, positive=recognized kind, negative=unknown.
    occupied_mask marks already claimed clean costume slots (bits 0..3). */
