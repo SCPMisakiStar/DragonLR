@@ -39,6 +39,7 @@ typedef struct SpriteRes {
 } SpriteRes;
 
 void *Sprite_Unpack(void *src, void *dst, s32 *rawSize);
+void *Sprite_UnpackBounded(void *src, u32 srcSize, void *dst, u32 dstSize, s32 *rawSize);
 s32 Sprite_ConvY(s32 y);
 void Sprite_DrawPicture(SpriteRes *res, s32 x, s32 y, s32 alpha);
 void Sprite_DrawList(SpriteRes *res, s32 x, s32 y, LoadSprite *list);
