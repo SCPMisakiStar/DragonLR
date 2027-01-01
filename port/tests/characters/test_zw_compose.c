@@ -724,35 +724,50 @@ int main(void) {
         CHECK(record_plan.record_count == 9u);
         {
             uint32_t layer_nodes = 0u, primary_nodes = 0u, entry_index;
+            int layer_index[3] = {-1, -1, -1};
+            int primary_index[3] = {-1, -1, -1};
             for (entry_index = 0u; entry_index < record_plan.record_count; ++entry_index) {
                 const PortZwComposeRecordPlanEntry *entry = &record_plan.entries[entry_index];
-                uint32_t bit = entry->node == 46u ? 1u :
-                               entry->node == 47u ? 2u :
-                               entry->node == 48u ? 4u : 0u;
+                uint32_t slot_index = entry->node == 46u ? 0u :
+                                      entry->node == 47u ? 1u :
+                                      entry->node == 48u ? 2u : 3u;
+                uint32_t bit = slot_index < 3u ? (1u << slot_index) : 0u;
                 if (bit == 0u) continue;
                 if (entry->geometry_origin ==
-                    PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR) layer_nodes |= bit;
-                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR) primary_nodes |= bit;
-                /* Geometry origin is the authoritative donor identity for these entries. */
+                    PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR) {
+                    layer_nodes |= bit;
+                    layer_index[slot_index] = (int)entry_index;
+                }
+                if (entry->geometry_origin == PORT_ZW_SLOT_HAIR) {
+                    primary_nodes |= bit;
+                    primary_index[slot_index] = (int)entry_index;
+                }
             }
             CHECK(layer_nodes == 7u && primary_nodes == 7u);
-            /* All three head hierarchy nodes must be represented in both donor passes. */
+            CHECK(layer_index[1] >= 0 && layer_index[2] >= 0 && primary_index[0] >= 0);
+            CHECK(record_plan.entries[layer_index[1]].parent_plan_index == 0 &&
+                  record_plan.entries[layer_index[1]].depth == 1u);
+            CHECK(record_plan.entries[layer_index[2]].parent_plan_index == 1 &&
+                  record_plan.entries[layer_index[2]].depth == 2u);
+            CHECK(record_plan.entries[primary_index[0]].parent_plan_index == -1 &&
+                  record_plan.entries[primary_index[0]].depth == 0u);
         }
-        CHECK(record_plan.entries[3].parent_plan_index == 0 &&
-              record_plan.entries[3].depth == 1u);
-        CHECK(record_plan.entries[4].parent_plan_index == 1 &&
-              record_plan.entries[4].depth == 2u);
-        CHECK(record_plan.entries[7].parent_plan_index == -1 &&
-              record_plan.entries[7].depth == 0u);
         CHECK(PortZwCompose_BuildOverlayFilters(&record_plan, filters,
                                                  PORT_ZW_COMPOSE_MAX_PLAN_RECORDS));
-        CHECK(filters[0].mode == 1u && filters[1].mode == 1u && filters[2].mode == 1u);
-        CHECK(filters[3].mode == 2u && filters[3].face_threshold == 0.25f);
-        CHECK(filters[4].mode == 2u && filters[4].face_threshold == 0.25f);
-        CHECK(filters[5].mode == 2u && filters[5].face_threshold == 0.0f);
-        CHECK(filters[6].mode == 2u && filters[6].face_threshold == 0.0f);
-        CHECK(filters[7].mode == 2u && filters[7].face_threshold == 0.25f);
-        CHECK(filters[8].mode == 2u && filters[8].face_threshold == 0.0f);
+        for (i = 0u; i < record_plan.record_count; ++i) {
+            const PortZwComposeRecordPlanEntry *entry = &record_plan.entries[i];
+            float expected_threshold;
+            if (entry->geometry_origin == PORT_ZW_COMPOSE_BODY_ORIGIN) {
+                CHECK(filters[i].mode == 1u);
+                continue;
+            }
+            CHECK(filters[i].mode == 2u);
+            expected_threshold = entry->geometry_origin ==
+                PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR
+                    ? (entry->node == 46u ? 0.0f : 0.25f)
+                    : (entry->node == 46u ? 0.25f : 0.0f);
+            CHECK(filters[i].face_threshold == expected_threshold);
+        }
     }
 
     memset(donors, 0, sizeof(donors));
