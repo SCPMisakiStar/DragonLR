@@ -1137,6 +1137,8 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_TTT_EBOOT_DECRYPTED = 1413;
     private static final int REQUEST_TTT_GAME_ISO = 1414;
     private static final int REQUEST_INSTALL_CHARACTER = 1411;
+    private static final int REQUEST_REPAIR_ISO = 1415;
+    private String pendingRepairFolder = "";
     private File pendingTemplateSource;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
     private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
@@ -3639,6 +3641,8 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, (selected ? "✓  " : "") + name
                             + (selected ? "  · SELECCIONADA" : ""), true,
                             () -> selectLibraryEntry(folder));
+                    addPanelAction(content, "REPARAR ARCHIVOS", true,
+                            () -> openRepairIsoPicker(folder));
                     addPanelAction(content, "ELIMINAR ISO", true,
                             () -> confirmDeleteLibraryEntry(name, folder));
                 }
@@ -5349,6 +5353,160 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private void openRepairIsoPicker(String folder) {
+        if (isoExtracting) return;
+        JSONObject entry = null;
+        JSONArray entries = libraryCatalog().readEntries();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject candidate = entries.optJSONObject(i);
+            if (candidate != null && folder.equals(candidate.optString("folder", ""))) {
+                entry = candidate;
+                break;
+            }
+        }
+        File installDirectory = installationManager().gameDataDirectory(entry);
+        if (installDirectory == null || !new File(installDirectory, ".installed").isFile()) {
+            Toast.makeText(this, launcherText("La instalación seleccionada no está disponible para reparar."),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        pendingRepairFolder = folder;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/x-iso9660-image", "application/octet-stream"
+        });
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(picker, REQUEST_REPAIR_ISO);
+    }
+
+    private void confirmRepairIso(Uri uri, String folder) {
+        if (uri == null || folder == null || !folder.matches("iso [0-9]+")) return;
+        new AlertDialog.Builder(this)
+                .setTitle(launcherText("Reparar instalación"))
+                .setMessage(launcherText("Selecciona una ISO original USA de Budokai Tenkaichi 3. Se compararán los archivos byte por byte. Los archivos diferentes pueden ser mods o cambios intencionales; antes de sustituirlos se guardará una copia recuperable en la carpeta .repair-backup de la instalación. Los archivos idénticos se conservarán. ¿Continuar?"))
+                .setPositiveButton(launcherText("CONTINUAR"), (dialog, which) -> startIsoRepair(uri, folder))
+                .setNegativeButton(launcherText("CANCELAR"), null)
+                .show();
+    }
+
+    private void startIsoRepair(Uri uri, String folder) {
+        if (!IsoExtractionService.tryBeginRequest()) {
+            Toast.makeText(this, launcherText("Ya hay una operación ISO en curso."), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        JSONObject entry = null;
+        JSONArray entries = libraryCatalog().readEntries();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject candidate = entries.optJSONObject(i);
+            if (candidate != null && folder.equals(candidate.optString("folder", ""))) {
+                entry = candidate;
+                break;
+            }
+        }
+        final File installDirectory = installationManager().gameDataDirectory(entry);
+        if (installDirectory == null || !new File(installDirectory, ".installed").isFile()) {
+            IsoExtractionService.endRequest();
+            Toast.makeText(this, launcherText("La instalación seleccionada ya no está disponible."),
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        final String originalName = displayName(uri);
+        final android.content.Context appContext = getApplicationContext();
+        final File libraryDirectory = new AndroidStoragePaths(appContext).externalLibraryDirectory();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        isoExtracting = true;
+        showExtractionProgress();
+        updateIsoProgressPhase("COPIANDO ISO PARA REPARAR", 0, false);
+        Thread repairWorker = new Thread(() -> {
+            File copiedIso = null;
+            IsoExtractionService.Result result = null;
+            String failure = "";
+            try {
+                copiedIso = IsoImportService.copy(resolver, libraryDirectory, uri, originalName,
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).referencedIsoNames(),
+                        (copied, total) -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                int percent = total > 0 ? (int) Math.min(100, copied * 100L / total) : -1;
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateIsoProgressPhase("COPIANDO ISO PARA REPARAR", percent, total <= 0);
+                                    }
+                                });
+                            }
+                        });
+                LauncherActivity activity = activityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.runOnUiThread(() -> {
+                        LauncherActivity current = activityRef.get();
+                        if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                            current.updateIsoProgressPhase("VERIFICANDO Y REPARANDO ARCHIVOS", 0, true);
+                        }
+                    });
+                }
+                File installerLog = DiagnosticsManager.createInstallerLog(appContext);
+                DiagnosticsManager.record("Inicio de reparación ISO estricta para la instalación: " + folder);
+                result = IsoExtractionService.repair(installDirectory, copiedIso,
+                        installerLog.getAbsolutePath(), percent -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateIsoProgressPhase("REPARANDO ARCHIVOS", percent, false);
+                                    }
+                                });
+                            }
+                        });
+                DiagnosticsManager.record(result.success
+                        ? "Reparación ISO completada para " + folder
+                        : "Reparación ISO detenida para " + folder + ": " + result.error);
+            } catch (Throwable error) {
+                failure = error.getMessage() == null ? "error de lectura" : error.getMessage();
+                DiagnosticsManager.record("Error durante la reparación ISO: " + failure);
+            } finally {
+                if (copiedIso != null && copiedIso.exists() && !copiedIso.delete()) {
+                    DiagnosticsManager.record("No se pudo eliminar la copia temporal de la ISO de reparación: "
+                            + copiedIso.getName());
+                }
+                IsoExtractionService.endRequest();
+            }
+            final IsoExtractionService.Result completed = result;
+            final String errorText = failure;
+            LauncherActivity activity = activityRef.get();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    current.isoExtracting = false;
+                    current.hideExtractionProgress();
+                    if (completed != null && completed.success) {
+                        Toast.makeText(current, launcherText("Reparación completada. Las copias originales están en .repair-backup."),
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        String message = completed != null ? completed.error : errorText;
+                        Toast.makeText(current, launcherText("No se pudo completar la reparación: ")
+                                + launcherText(message == null || message.isEmpty() ? "error desconocido" : message),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    if (current.activePanel == 2) current.refreshLibraryPanel();
+                });
+            }
+        }, "DragonLR-ISO-Repair");
+        try {
+            repairWorker.start();
+        } catch (RuntimeException error) {
+            isoExtracting = false;
+            IsoExtractionService.endRequest();
+            hideExtractionProgress();
+            Toast.makeText(this, launcherText("No se pudo iniciar la reparación ISO."), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void chooseIsoIdentificationMode(File iso, String originalName) {
         final String[] modes = {
                 "Normal: ISO original, con SHA-1 exactos",
@@ -5659,6 +5817,19 @@ public class LauncherActivity extends Activity {
                 Toast.makeText(this, launcherText("No se pudo guardar el registro."), Toast.LENGTH_LONG).show();
             }
             pendingLogText = "";
+            return;
+        }
+        if (requestCode == REQUEST_REPAIR_ISO) {
+            String folder = pendingRepairFolder;
+            pendingRepairFolder = "";
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri repairUri = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            repairUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) { }
+                confirmRepairIso(repairUri, folder);
+            }
             return;
         }
         if (resultCode != RESULT_OK || data == null) return;
