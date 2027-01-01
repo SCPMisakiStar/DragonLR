@@ -40,12 +40,12 @@ int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out);
 /* Returns the last value for key, or NULL when it is not present. */
 const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key);
 
-/* Validate the minimum native Z Warriors recipe contract: non-empty body= and moves=. */
+/* Validate the minimum native Z Warriors recipe contract: a non-empty body=. Moves default to body. */
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key);
 
 typedef struct PortZwRecipeCore {
-    const char *body;
-    const char *moves;
+    char body[PORT_ZW_RECIPE_VALUE_CAPACITY];
+    char moves[PORT_ZW_RECIPE_VALUE_CAPACITY];
     const char *effects; /* defaults to moves */
     const char *voice;   /* defaults to moves */
     const char *stance;  /* defaults to body */
