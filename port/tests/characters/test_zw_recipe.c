@@ -51,6 +51,23 @@ int main(void) {
         const char *missing = NULL;
         CHECK(PortZwRecipe_ValidateCore(&recipe, &missing));
         CHECK(missing == NULL);
+        {
+            PortZwRecipeCore core;
+            CHECK(PortZwRecipe_ResolveCore(&recipe, &core, &missing));
+            CHECK(strcmp(core.body, "Goku") == 0);
+            CHECK(strcmp(core.moves, "Goku") == 0);
+            CHECK(core.effects == core.moves);
+            CHECK(core.voice == core.moves);
+            CHECK(core.stance == core.body);
+            CHECK(core.style == NULL);
+            CHECK(PortZwRecipe_Set(&recipe, "effects", "Piccolo"));
+            CHECK(PortZwRecipe_Set(&recipe, "voice", "Gohan"));
+            CHECK(PortZwRecipe_Set(&recipe, "stance", "Vegeta"));
+            CHECK(PortZwRecipe_ResolveCore(&recipe, &core, &missing));
+            CHECK(strcmp(core.effects, "Piccolo") == 0);
+            CHECK(strcmp(core.voice, "Gohan") == 0);
+            CHECK(strcmp(core.stance, "Vegeta") == 0);
+        }
         CHECK(PortZwRecipe_Remove(&recipe, "body"));
         CHECK(!PortZwRecipe_ValidateCore(&recipe, &missing));
         CHECK(missing != NULL && strcmp(missing, "body") == 0);
