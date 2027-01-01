@@ -3,9 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-
-struct PortZwModelInfo;
-struct PortZwComposeDonor;
+#include "plat_zw_compose.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,7 +27,7 @@ typedef struct PortZwRecipe {
 typedef struct PortZwRecipeModelBinding {
     const char *fighter_name;
     uint32_t costume;
-    const struct PortZwModelInfo *model;
+    const PortZwModelInfo *model;
 } PortZwRecipeModelBinding;
 
 /* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
@@ -53,8 +51,8 @@ int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, s
 int PortZwRecipe_BuildDonors(
     const PortZwRecipe *recipe,
     const struct PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
-    const struct PortZwModelInfo **out_body, uint32_t *out_body_costume,
-    struct PortZwComposeDonor *out_donors);
+    const PortZwModelInfo **out_body, uint32_t *out_body_costume,
+    PortZwComposeDonor *out_donors);
 
 #ifdef __cplusplus
 }
