@@ -717,8 +717,8 @@ int main(int, char **) {
         return fail("No se pudo transferir el estado de TLOT al cargador del juego.");
     }
     if (tlotDiagnostics) {
-        fprintf(stderr, "TLOT startup diagnostics: ON; compatibility flag passed to game loader\\n");
-        fprintf(stderr, "TLOT startup diagnostics: entering Android_LoadGame\\n");
+        fprintf(stderr, "TLOT startup diagnostics: ON; compatibility flag passed to game loader\n");
+        fprintf(stderr, "TLOT startup diagnostics: entering Android_LoadGame\n");
     }
     std::string why;
     fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\n");
