@@ -271,6 +271,17 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
     return 1;
 }
 
+static int recipe_name_equal(const char *a, const char *b) {
+    while (*a != '\0' && *b != '\0') {
+        unsigned char ca = (unsigned char)*a++;
+        unsigned char cb = (unsigned char)*b++;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
 static const PortZwModelInfo *recipe_find_model(
     const char *name, uint32_t costume,
     const PortZwRecipeModelBinding *catalogue, size_t catalogue_count) {
@@ -279,7 +290,7 @@ static const PortZwModelInfo *recipe_find_model(
     for (i = 0u; i < catalogue_count; ++i) {
         if (catalogue[i].fighter_name != NULL && catalogue[i].model != NULL &&
             catalogue[i].costume == costume &&
-            strcmp(catalogue[i].fighter_name, name) == 0) {
+            recipe_name_equal(catalogue[i].fighter_name, name)) {
             if (found != NULL) return NULL; /* ambiguous catalogue */
             found = catalogue[i].model;
         }
