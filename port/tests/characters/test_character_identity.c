@@ -27,7 +27,7 @@ static int make_file(const char *dir, const char *name) {
 
 int main(void) {
     char root[] = "/tmp/bt3_character_identity_XXXXXX";
-    char pkg[512], manifest[1024];
+    char pkg[512], manifest[1024], second_pkg[512], second_manifest[1024];
     FILE *fp;
     int base = -1;
     uint32_t id = package_hash("test.fighter");
@@ -62,6 +62,37 @@ int main(void) {
     CHECK(base == -1);
     CHECK(!PortCharacters_GetBaseCharacterId(id, NULL));
 
+    snprintf(second_pkg, sizeof(second_pkg), "%s/second", root);
+    CHECK(mkdir(second_pkg, 0700) == 0);
+    CHECK(make_file(second_pkg, "portrait.bpe"));
+    CHECK(make_file(second_pkg, "model.bin"));
+    CHECK(make_file(second_pkg, "anim_a.bin"));
+    CHECK(make_file(second_pkg, "anim_b.bin"));
+    snprintf(second_manifest, sizeof(second_manifest), "%s/character.json", second_pkg);
+    fp = fopen(second_manifest, "wb");
+    CHECK(fp != NULL);
+    fputs("{\\"schema\\":2,\\"package_type\\":\\"fighter\\",\\"id\\":\\"second.fighter\\","
+          "\\"name\\":\\"Second Fighter\\",\\"version\\":\\"1\\",\\"base_character_id\\":8,"
+          "\\"assets\\":[\\"portrait.bpe\\",\\"model.bin\\",\\"anim_a.bin\\",\\"anim_b.bin\\"],"
+          "\\"resources\\":{\\"portrait\\":\\"portrait.bpe\\",\\"model\\":\\"model.bin\\","
+          "\\"animation_a\\":\\"anim_a.bin\\",\\"animation_b\\":\\"anim_b.bin\\","
+          "\\"voice\\":\\"\\",\\"side_data\\":\\"\\"}}", fp);
+    CHECK(fclose(fp) == 0);
+    PortCharacters_Refresh();
+    CHECK(PortCharacters_Count() == 2);
+    CHECK(PortCharacters_Find(package_hash("second.fighter")) != NULL);
+
+    unlink(second_manifest);
+    {
+        const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin"};
+        unsigned i;
+        char path[512];
+        for (i = 0; i < sizeof(files)/sizeof(files[0]); i++) {
+            snprintf(path, sizeof(path), "%s/%s", second_pkg, files[i]);
+            unlink(path);
+        }
+    }
+    rmdir(second_pkg);
     unlink(manifest);
     unlink("/tmp/nonexistent");
     {
