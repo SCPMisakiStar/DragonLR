@@ -17,7 +17,7 @@ void Common_LoadBoot(void) {
     CommonRes *res = gCommonRes;
 
     memset(res, 0, 0x20);
-    res->bootSize = File_GetSize(COMMON_FILE_BOOT);
+    *(s32 *)res->unk20 = File_GetSize(COMMON_FILE_BOOT);
     res->boot = File_LoadSync(COMMON_FILE_BOOT, NULL, 0);
     res->size[0] = File_GetSize(2);
     res->data[0] = Heap_Alloc(res->size[0], 0x40, 0, HEAP_ANY);
@@ -68,7 +68,7 @@ void Common_Reload(void) {
 
 /* Returns the byte size of the boot resource loaded by Common_LoadBoot. */
 s32 Common_GetBootSize(void) {
-    return gCommonRes != NULL ? gCommonRes->bootSize : 0;
+    return gCommonRes != NULL ? *(s32 *)gCommonRes->unk20 : 0;
 }
 
 /* Allocates and clears gCommonRes. */
