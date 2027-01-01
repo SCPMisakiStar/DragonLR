@@ -60,7 +60,7 @@ static int provider_scan_list(void *context, const char *directory, uint32_t ind
     static const ProviderScanEntry root[] = {
         {"Goku_1p.pak",0,0,100u}, {"sub",1,0,0u},
         {"linked",1,1,0u}, {"Goku_2p.pak",0,0,100u},
-        {"Face(760).unk",0,0,100u}, {"face_img.unk",0,0,100u}
+        {"Face(760).unk",0,0,100u}, {"Goku_img.unk",0,0,100u}
     };
     static const ProviderScanEntry sub[] = {
         {"Goku_anm.pak",0,0,200u}, {"Vegeta_1p.pak",0,0,100u}
@@ -85,6 +85,7 @@ static int provider_scan_inspect(void *context, const char *path,
     (void)context; (void)path; (void)size_bytes;
     if (strstr(filename, "anm") != NULL) return 8;
     if (strstr(filename, "Face") != NULL) return 10;
+    if (strstr(filename, "_img") != NULL) return -1;
     return 0;
 }
 static int provider_scan_fighter_id(void *context, const char *filename,
@@ -452,7 +453,7 @@ int main(void) {
             memset(&scan_result, 0, sizeof(scan_result));
             CHECK(PortZwProvider_ScanMod(&scan_ops, &scan_result));
             CHECK(scan_result.fighter_count == 2u);
-            CHECK(scan_result.entries_seen == 8u);
+            CHECK(scan_result.entries_seen == 9u);
             CHECK(scan_result.fighters[0].fighter_id == 7);
             CHECK(strcmp(scan_result.fighters[0].files[0], "Goku_1p.pak") == 0);
             CHECK(strcmp(scan_result.fighters[0].files[1], "Goku_2p.pak") == 0);
