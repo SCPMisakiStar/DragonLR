@@ -297,6 +297,19 @@ static int recipe_name_equal(const char *a, const char *b) {
     return *a == '\0' && *b == '\0';
 }
 
+static int recipe_name_equal_n(const char *a, size_t a_size, const char *b) {
+    size_t i;
+    if (strlen(b) != a_size) return 0;
+    for (i = 0u; i < a_size; ++i) {
+        unsigned char ca = (unsigned char)a[i];
+        unsigned char cb = (unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+    }
+    return 1;
+}
+
 static const PortZwModelInfo *recipe_find_model(
     const char *name, uint32_t costume,
     const PortZwRecipeModelBinding *catalogue, size_t catalogue_count) {
@@ -453,12 +466,17 @@ int PortZwRecipe_BuildExtraLayers(
         separator = strchr(value, ':');
         if (separator == NULL) separator = strchr(value, ','); /* legacy Studio form */
         if (separator == NULL) return 0;
-        slot_size = (size_t)(separator - value);
-        if (slot_size == 0u || slot_size >= sizeof(slot_name)) return 0;
-        memcpy(slot_name, value, slot_size);
-        slot_name[slot_size] = '\0';
+        {
+            const char *slot_start = value;
+            while (slot_start < separator && recipe_space(*slot_start)) ++slot_start;
+            slot_size = (size_t)(separator - slot_start);
+            while (slot_size > 0u && recipe_space(slot_start[slot_size - 1u])) --slot_size;
+            if (slot_size == 0u || slot_size >= sizeof(slot_name)) return 0;
+            memcpy(slot_name, slot_start, slot_size);
+            slot_name[slot_size] = '\0';
+        }
         for (slot = 0u; slot < sizeof(slots) / sizeof(slots[0]); ++slot) {
-            if (strcmp(slot_name, slots[slot]) == 0) break;
+            if (recipe_name_equal_n(slot_name, slot_size, slots[slot])) break;
         }
         if (slot >= sizeof(slots) / sizeof(slots[0]) ||
             !recipe_parse_fighter(separator + 1, fighter, sizeof(fighter), &costume)) return 0;
