@@ -102,6 +102,21 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
     return NULL;
 }
 
+int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key) {
+    static const char *const required[] = { "body", "moves" };
+    size_t i;
+    if (missing_key != NULL) *missing_key = NULL;
+    if (!recipe_valid(recipe)) return 0;
+    for (i = 0u; i < sizeof(required) / sizeof(required[0]); ++i) {
+        const char *value = PortZwRecipe_Get(recipe, required[i]);
+        if (value == NULL || value[0] == '\\0') {
+            if (missing_key != NULL) *missing_key = required[i];
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value) {
     uint32_t i;
     PortZwRecipeEntry *entry = NULL;
