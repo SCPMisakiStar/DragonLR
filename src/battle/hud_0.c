@@ -637,10 +637,14 @@ void PauseMenu_Draw(void) {
        latched between frames: if the game draws before ui.cpp on a frame, the native
        menu is still available for that frame and the replacement is drawn over it.
        pause_menu_draw clears the acknowledgement whenever one of its draw guards fails. */
-    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible &&
-        ModernHud_PauseMenuDrawn()) {
-        PauseMenu_Diag("draw", 0, -1, PauseMenu_GetMenu(0), 1);
-        return;
+    {
+        BtlMenuWork *work = BtlMenu_GetWork();
+        BtlMenu *pauseMenu = PauseMenu_GetMenu(0);
+        if (work != NULL && pauseMenu != NULL && work->top == pauseMenu &&
+            Port_GameplayModern() && sModernPauseCustomVisible && ModernHud_PauseMenuDrawn()) {
+            PauseMenu_Diag("draw", 0, -1, pauseMenu, 1);
+            return;
+        }
     }
     PauseMenu_Diag("draw", 1, -1, PauseMenu_GetMenu(gPauseMenuWhich), 0);
 #endif
