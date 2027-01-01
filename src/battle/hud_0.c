@@ -105,7 +105,6 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         if (visibleCount >= 8) break;
         labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
-            PauseMenu_Diag("publish", 4, pad, menu, visibleCount);
             ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
             return;
         }
@@ -113,7 +112,6 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
         visibleCount++;
     }
     if (visibleCount == 0) {
-        PauseMenu_Diag("publish", 5, pad, menu, 0);
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
         return;
     }
@@ -127,8 +125,8 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
     s32 i;
 
-    PauseMenu_Diag("publish", 1, pad, menu, 0);
-        if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+        PauseMenu_Diag("publish", 1, pad, menu, 0);
         sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
@@ -136,12 +134,12 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
         menu = menu->items[menu->open].sub;
         if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+            PauseMenu_Diag("publish", 2, pad, menu, 0);
             sModernPauseCustomVisible = 0;
             ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
             return;
         }
     }
-    /* Skill and controls pages have their own native layouts, not a flat capsule list. */
     if (BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu)) {
         PauseMenu_Diag("publish", 3, pad, menu, 0);
         sModernPauseCustomVisible = 0;
@@ -155,6 +153,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         if (visibleCount >= 32) break;
         labels[visibleCount] = (u32)BtlMenu_GetItemText(text);
         if (labels[visibleCount] == NULL) {
+            PauseMenu_Diag("publish", 4, pad, menu, visibleCount);
             sModernPauseCustomVisible = 0;
             ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
             return;
@@ -166,6 +165,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         visibleCount++;
     }
     if (visibleCount == 0) {
+        PauseMenu_Diag("publish", 5, pad, menu, 0);
         sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
@@ -644,8 +644,6 @@ void PauseMenu_Draw(void) {
         return;
     }
     PauseMenu_Diag("draw", 1, -1, PauseMenu_GetMenu(gPauseMenuWhich), 0);
-    if (0) {
-    }
 #endif
     BtlMenu_DrawAll();
 }
