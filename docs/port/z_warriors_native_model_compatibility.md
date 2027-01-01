@@ -605,3 +605,10 @@ The archive mapping helper has focused test cases for model, damaged-model, face
 The portable provider now exposes `PortZwProvider_ClassifyResource()`, matching the legacy Mod Manager's filename rules for costume PAKs, damaged-costume PAKs, animation/effect PAKs, face-image CDBT/UNK files, and unknown model PAKs. The caller supplies the result of content inspection rather than allowing a filename alone to prove that a file is a valid model. For an otherwise unlabelled model, the helper selects the first unoccupied clean-costume slot; if all four are occupied, it rejects the candidate. Voice-named PAKs are not classified as model resources.
 
 This is deliberately only the classification primitive. The bounded recursive directory walk, archive-index mapping, fighter-ID inference, and PAK content inspection still need to be connected by the Android storage adapter before arbitrary Mod Manager folders can be consumed.
+
+
+### Archive-index mapping
+
+Added `PortZwProvider_MapArchiveIndex()` for unpacked archive filenames such as `Name(2002).pak`. It maps the archive's zero-based file number to the roster fighter and resource kind using the original model, face, and character-data ranges. Model slots are accepted only when the inspected content agrees with the slot: model PAK for costumes/damaged costumes, animation kind 8, or effect kind 9. Unrelated archive entries and mismatched file contents are rejected.
+
+The helper currently uses the donor project's 161-entry roster table size. Before it is wired into the scanner, that constant must be reconciled with Fusion's actual roster build/configuration rather than assumed portable across game variants. The scanner still needs bounded recursion, symlink-safe path traversal, content inspection, and first-file-wins collection.
