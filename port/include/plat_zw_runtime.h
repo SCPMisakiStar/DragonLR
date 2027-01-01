@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "plat_zw_compose.h"
 #include "plat_zw_recipe.h"
+#include "plat_zw_provider.h"
 
 /* The caller supplies exact PAK bytes for a typed donor identity. The returned
    bytes must remain valid until PortZwRuntime_BuildRecipeModel returns.
@@ -20,6 +21,19 @@ typedef int (*PortZwRuntimeLoadModel)(void *context,
 int PortZwRuntime_BuildRecipeModel(
     const PortZwRecipe *recipe, PortZwRuntimeLoadModel load_model, void *context,
     PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size);
+
+/* Convenience layers that resolve stock resources through the game's ADXF
+   archive and mod resources below BT3_MODS, then release all source buffers
+   after composition. stock_partition_id is the real ADXF partition ID for
+   pzs3us1, supplied by the game rather than guessed here. */
+int PortZwRuntime_BuildRecipeModelFromProvider(
+    const PortZwRecipe *recipe, const PortZwProvider *provider,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    void **out_pak_bytes, size_t *out_pak_size);
+int PortZwRuntime_BuildRecipeModelFromAndroid(
+    const PortZwRecipe *recipe, int stock_partition_id,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size);
 
 #endif
