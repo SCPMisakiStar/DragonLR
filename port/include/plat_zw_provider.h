@@ -16,8 +16,9 @@ typedef struct PortZwProviderModInfo {
     int chara;
 } PortZwProviderModInfo;
 
-/* mod_file returns 1 for a valid override, 0 when that kind is absent, and -1
-   when an override exists but is unreadable/invalid. The latter must fail closed. */
+/* mod_file checks only the exact requested kind: 1 for a valid override, 0 when
+   absent, and -1 when present but unreadable/invalid. The provider applies the
+   original kind-4..7 and kind-1..3 fallback order around this exact lookup. */
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
