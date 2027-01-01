@@ -5,7 +5,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <sys/stat.h>
-#include "sys/file.h"
+#include "../../include/sys/file.h"
 #include "plat_zw_provider.h"
 #include "plat_pak_inspector.h"
 
