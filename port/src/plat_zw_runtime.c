@@ -602,6 +602,8 @@ int PortZwRuntime_BuildResourceSetFromProvider(
     /* First build the native model from the body's base and the twelve part slots. */
     if (!runtime_resolve_base_character_id(provider, &body_identity,
             currently_building_folder, &built.base_character_id) ||
+        !runtime_resolve_base_character_id(provider, &moves_identity,
+            currently_building_folder, &built.moves_character_id) ||
         !PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
             &loader, &remap, &built.model_pak, &built.model_size)) goto done;
     /* The moves bank is the base for all animation categories; the effects bank is
