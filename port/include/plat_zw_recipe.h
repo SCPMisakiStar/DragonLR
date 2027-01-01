@@ -54,6 +54,22 @@ typedef struct PortZwRecipeCore {
 int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
                              const char **missing_key);
 
+
+typedef enum PortZwRecipeDonorKind {
+    PORT_ZW_RECIPE_DONOR_ROSTER = 0,
+    PORT_ZW_RECIPE_DONOR_MOD_FOLDER = 1
+} PortZwRecipeDonorKind;
+
+typedef struct PortZwRecipeDonorIdentity {
+    PortZwRecipeDonorKind kind;
+    char name[PORT_ZW_RECIPE_VALUE_CAPACITY]; /* roster fighter name or exact Mod Manager folder */
+    uint32_t costume; /* 0 = default; 1..4 = explicit */
+} PortZwRecipeDonorIdentity;
+
+/* Parse a roster name or mod/<folder> reference without resolving/loading resources.
+   Mod folder names are preserved exactly; path separators and traversal names are rejected. */
+int PortZwRecipe_ParseDonorIdentity(const char *value, PortZwRecipeDonorIdentity *out);
+
 /* Resolve one of the twelve creator slots from hair= .. accessories= or +hair= .. +accessories=. */
 const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer);
 
