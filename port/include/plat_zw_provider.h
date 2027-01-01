@@ -62,7 +62,7 @@ int PortZwProvider_MapArchiveIndexWithLayout(uint32_t archive_index, uint32_t mo
 const PortZwProviderModInfo *PortZwProvider_FindMod(
     const PortZwProviderRegistry *registry, const char *folder);
 
-/* Inspect a real PAK using Dragon Rage's entry-count content rules: 0 model, 8 animation, 9 effects, -1 invalid/other. Portraits require a separate image validator. */
+/* Classify a PAK using Dragon Rage's original header/count rules: 0 model, 8 animation, 9 effects, -1 invalid/other. Native model validation remains a later, stricter step. */
 int PortZwProvider_InspectPakFile(const char *path, uint64_t size_bytes);
 
 /* Classify a Mod Manager file using its name and inspected content.
