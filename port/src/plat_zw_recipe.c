@@ -102,6 +102,23 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
     return NULL;
 }
 
+int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
+                             const char **missing_key) {
+    PortZwRecipeCore resolved;
+    if (out == NULL || !PortZwRecipe_ValidateCore(recipe, missing_key)) return 0;
+    resolved.body = PortZwRecipe_Get(recipe, "body");
+    resolved.moves = PortZwRecipe_Get(recipe, "moves");
+    resolved.effects = PortZwRecipe_Get(recipe, "effects");
+    resolved.voice = PortZwRecipe_Get(recipe, "voice");
+    resolved.stance = PortZwRecipe_Get(recipe, "stance");
+    resolved.style = PortZwRecipe_Get(recipe, "style");
+    if (resolved.effects == NULL || resolved.effects[0] == '\\0') resolved.effects = resolved.moves;
+    if (resolved.voice == NULL || resolved.voice[0] == '\\0') resolved.voice = resolved.moves;
+    if (resolved.stance == NULL || resolved.stance[0] == '\\0') resolved.stance = resolved.body;
+    *out = resolved;
+    return 1;
+}
+
 const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer) {
     static const char *const keys[12] = {
         "hair", "head", "face", "chest", "waist", "upperarms",
