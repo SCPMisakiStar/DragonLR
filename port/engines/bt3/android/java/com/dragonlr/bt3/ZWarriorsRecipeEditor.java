@@ -282,7 +282,7 @@ final class ZWarriorsRecipeEditor {
                             .setPositiveButton("CERRAR", null)
                             .create();
                     dialog.setOnDismissListener(ignored -> {
-                        preview.onPause();
+                        preview.releasePreview();
                         onBack.run();
                     });
                     dialog.show();
