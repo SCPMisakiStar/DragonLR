@@ -303,7 +303,7 @@ static int provider_scan_directory(ProviderScanState *state,
                         state->ops->face_file, state->ops->data_file,
                         state->ops->fighter_count, &mapped_fighter, &mapped_kind))
                     continue;
-                if (mapped_kind > 10u) continue; /* character tables are inference-only */
+                if (mapped_kind >= 10u) continue; /* face/gauge and character tables are inference-only */
                 if ((mapped_kind < 8u && content_kind != 0) ||
                     (mapped_kind == 8u && content_kind != 8) ||
                     (mapped_kind == 9u && content_kind != 9) ||
