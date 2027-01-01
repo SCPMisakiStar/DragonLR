@@ -31,9 +31,10 @@ void Common_LoadBoot(void) {
 void Common_Reload(void) {
     CommonRes *res = gCommonRes;
     void *bank;
-    s32 bankSize = File_GetSize(COMMON_FILE_SND_BANK);
+    s32 bankSize;
 
     File_CancelRequests();
+    bankSize = File_GetSize(COMMON_FILE_SND_BANK);
     res->data[0] = File_RequestSized(2, res->data[0], res->size[0]);
     res->data[1] = File_RequestSized(3, res->data[1], res->size[1]);
     res->data[2] = File_RequestSized(4, res->data[2], res->size[2]);
@@ -51,12 +52,12 @@ void Common_Reload(void) {
             Snd_LoadBank(1, bank, 1);
         } else {
             fprintf(stderr,
-                    "[snddiag] common bank file=%d bytes=%d invalid offsets body=%u hd=%u seq=%u end=%u\\n",
+                    "[snddiag] common bank file=%d bytes=%d invalid offsets body=%u hd=%u seq=%u end=%u\n",
                     COMMON_FILE_SND_BANK, bankSize, header->bodyOfs, header->hdOfs,
                     header->seqOfs, header->endOfs);
         }
     } else {
-        fprintf(stderr, "[snddiag] common bank file=%d invalid buffer bytes=%d\\n",
+        fprintf(stderr, "[snddiag] common bank file=%d invalid buffer bytes=%d\n",
                 COMMON_FILE_SND_BANK, bankSize);
     }
     Heap_Free(bank);
