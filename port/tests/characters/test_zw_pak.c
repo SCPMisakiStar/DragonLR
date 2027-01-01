@@ -1333,6 +1333,7 @@ int main(void) {
     CHECK(!PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     put_le32(chain_table + 0x10u, 0u);
     CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
+    CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(model_info.record_count == 3u);
     CHECK(model_info.seams.offset == 0x210u);
     CHECK(model_info.seams.vertex_count == 3u && model_info.seams.triangle_count == 1u);
