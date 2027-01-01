@@ -39,6 +39,9 @@ int PortZwRuntime_BuildRecipeModelFromAndroid(
    The model is composed from body/part donors; the other fields preserve the
    selected moves/effects/stance/voice source files for the later native slot adapter. */
 typedef struct PortZwRuntimeResourceSet {
+    int base_character_id;
+    void *portrait_cdbt;
+    size_t portrait_size;
     void *model_pak;
     size_t model_size;
     void *moves_animation_pak;
