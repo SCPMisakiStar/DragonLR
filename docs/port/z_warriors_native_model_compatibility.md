@@ -580,3 +580,12 @@ The original `target_of()` rule is conditional: a new fighter uses `template` wh
 Fusion now has `PortZwProvider_ParseModMetadata()`, a bounded parser for this resource-resolution subset. It preserves the exact folder name, defaults target/template/chara to -1, accepts comments and surrounding horizontal whitespace, and rejects invalid mode values, malformed numeric fields, overlong lines, embedded NUL bytes, oversized metadata, and unsafe folder names. The caller still supplies `chara` after scanning/classifying the folder's actual resources; metadata alone cannot infer it.
 
 This parser is not yet an Android folder scanner. The platform adapter must enumerate immediate child directories under `<BT3_DATA>/mods`, read each folder's `mod.txt`, scan resource files under the original bounded depth/budget rules, validate PAK contents and sizes, and provide exact-kind paths to `PortZwProvider`. Until that adapter exists, the new parser and provider remain a host-side compatibility core and no in-game creator availability is claimed.
+
+
+## 32. Bounded Mod Manager folder registry
+
+A registry layer now sits between the platform's filesystem callbacks and the resource provider. `PortZwProvider_BuildRegistry()` enumerates immediate mod-folder names through a narrow callback contract, reads each optional `mod.txt`, parses its compatibility metadata, and publishes the registry atomically only after the scan completes. `PortZwProvider_FindMod()` performs exact, case-sensitive folder lookup, matching the original mod-reference table's folder identity.
+
+The registry is capped at 256 folders, rejects unsafe names and duplicate folders are ignored. A missing `mod.txt` is allowed (the original loader also starts with replacement/default metadata); an unreadable or malformed metadata file aborts the scan rather than publishing a partially trusted registry. Reaching the cap without an explicit end-of-list is treated as overflow, not as a complete scan.
+
+The callbacks deliberately do not assume POSIX `DIR*` or an Android path implementation. The next platform-specific step is to supply callbacks backed by Android's app-private `gamedata/mods` directory, then implement the original recursive resource scan (depth 4, budget 3000 entries), filename/content classification, archive-number mapping and PAK validation. Until then this is a tested-by-design interface and implementation, not a live Android folder browser; tests have been added but the suite has not yet been executed in this environment.
