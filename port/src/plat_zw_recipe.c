@@ -315,7 +315,7 @@ int PortZwRecipe_ParseDonorIdentity(const char *value, PortZwRecipeDonorIdentity
             (n == 2u && folder[0] == '.' && folder[1] == '.')) return 0;
         for (i = 0u; i < n; ++i) {
             unsigned char ch = (unsigned char)folder[i];
-            if (ch == '/' || ch == '\\\\' || ch == ':' || ch < 0x20u || ch == 0x7fu)
+            if (ch == '/' || ch == '\\' || ch == ':' || ch < 0x20u || ch == 0x7fu)
                 return 0;
         }
         memcpy(parsed.name, folder, n + 1u);
