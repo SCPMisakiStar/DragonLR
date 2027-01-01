@@ -819,7 +819,8 @@ static int runtime_write_file(const char *directory, const char *name,
 static void runtime_remove_package_directory(const char *directory) {
     static const char *const files[] = {
         "character.json", "portrait.cdbt", "model.pak", "animation_a.pak",
-        "animation_b.pak", "stance.pak", "voice_model.pak", "style_model.pak"
+        "animation_b.pak", "stance.pak", "voice_model.pak", "style_model.pak",
+        "side_data_p1.bin", "side_data_p2.bin"
     };
     char path[PORT_ZW_PROVIDER_PATH_CAPACITY * 2u];
     size_t i;
@@ -877,7 +878,9 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     if (!runtime_resource_fits(resources.portrait_size, 0x16800u) ||
         !runtime_resource_fits(resources.model_size, 0xCE000u) ||
         !runtime_resource_fits(resources.moves_animation_size, 0x160800u) ||
-        !runtime_resource_fits(resources.effects_size, 0xCE800u)) goto done;
+        !runtime_resource_fits(resources.effects_size, 0xCE800u) ||
+        !runtime_resource_fits(resources.side_data_sizes[0], 0x1000u) ||
+        !runtime_resource_fits(resources.side_data_sizes[1], 0x1000u)) goto done;
     configured_root = getenv("BT3_CHARACTERS");
     if (configured_root != NULL && configured_root[0] != '\0') {
         n = snprintf(characters_root, sizeof(characters_root), "%s", configured_root);
@@ -917,6 +920,10 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
             resources.voice_model_pak, resources.voice_model_size) ||
         !runtime_write_file(temp_dir, "style_model.pak",
             resources.style_model_pak, resources.style_model_size) ||
+        !runtime_write_file(temp_dir, "side_data_p1.bin",
+            resources.side_data[0], resources.side_data_sizes[0]) ||
+        !runtime_write_file(temp_dir, "side_data_p2.bin",
+            resources.side_data[1], resources.side_data_sizes[1]) ||
         !runtime_package_manifest(&resources, package_id, display_name,
                                   manifest, sizeof(manifest)) ||
         !runtime_write_file(temp_dir, "character.json", manifest, strlen(manifest)))
