@@ -632,12 +632,13 @@ void PauseMenu_Draw(void) {
         BtlMenu_SetActive();
     }
 #ifdef PORT
-    /* The Remaster overlay is scheduled independently by ui.cpp after the game's
-       picture is drawn. Do not gate this replacement on a presentation acknowledgement:
-       the game draw can run before the overlay's render thread for the current frame,
-       leaving the native menu visible indefinitely. ModernHud_Active() sees the published
-       pause snapshot and schedules the capsule layer; BtlMenu_Update still owns input. */
-    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible) {
+    /* Keep the native menu as a fallback until the render thread has actually
+       presented the Remaster replacement. The acknowledgement is atomic and remains
+       latched between frames: if the game draws before ui.cpp on a frame, the native
+       menu is still available for that frame and the replacement is drawn over it.
+       pause_menu_draw clears the acknowledgement whenever one of its draw guards fails. */
+    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible &&
+        ModernHud_PauseMenuDrawn()) {
         PauseMenu_Diag("draw", 0, -1, PauseMenu_GetMenu(0), 1);
         return;
     }
