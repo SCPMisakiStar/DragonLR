@@ -74,7 +74,5 @@ int PortZwRuntime_BuildResourceSetFromAndroid(
 int PortZwRuntime_InstallRecipePackageFromAndroid(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
     const char *currently_building_folder, uint32_t *out_runtime_id);
-/* Installs one queued recipe from BT3_MODS/warrior-recipes; called on the game thread. */
-int PortZwRuntime_ProcessPendingRecipes(void);
 
 #endif
