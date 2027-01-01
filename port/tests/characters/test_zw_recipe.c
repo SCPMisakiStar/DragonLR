@@ -389,6 +389,21 @@ int main(void) {
                                                    &fighter, &kind));
         }
 
+
+        {
+            int classified = -1;
+            CHECK(PortZwProvider_ClassifyResource("Goku_1p.pak", 0, 0u, &classified));
+            CHECK(classified == 0);
+            CHECK(PortZwProvider_ClassifyResource("Goku_3p_dmg.pak", 0, 0u, &classified));
+            CHECK(classified == 6);
+            CHECK(PortZwProvider_ClassifyResource("fighter_anm.pak", 8, 0u, &classified));
+            CHECK(classified == 8);
+            CHECK(PortZwProvider_ClassifyResource("face_img.unk", -1, 0u, &classified));
+            CHECK(classified == 10);
+            CHECK(!PortZwProvider_ClassifyResource("unknown_model.pak", 0, 15u, &classified));
+            CHECK(!PortZwProvider_ClassifyResource("fighter_voice.pak", -1, 0u, &classified));
+            CHECK(!PortZwProvider_ClassifyResource("fighter_anm.txt", -1, 0u, &classified));
+        }
         CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                              path, sizeof(path)));
