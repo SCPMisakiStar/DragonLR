@@ -530,10 +530,9 @@ int PortZwRecipe_BuildDonors(
     return 1;
 }
 
-int PortZwRecipe_BuildExtraLayers(
-    const PortZwRecipe *recipe,
-    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
-    PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]) {
+int PortZwRecipe_BuildExtraLayersTyped(
+    const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
+    void *context, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]) {
     static const char *const keys[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT] = {
         "extra1", "extra2", "extra3", "extra4"
     };
@@ -543,16 +542,17 @@ int PortZwRecipe_BuildExtraLayers(
     };
     PortZwComposeExtraLayer layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
     uint32_t i;
-    if (!recipe_valid(recipe) || catalogue == NULL || catalogue_count == 0u ||
-        out_layers == NULL) return 0;
+    if (!recipe_valid(recipe) || resolver == NULL || out_layers == NULL) return 0;
     memset(layers, 0, sizeof(layers));
     for (i = 0u; i < PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT; ++i) {
         const char *value = PortZwRecipe_Get(recipe, keys[i]);
         const char *separator;
-        char slot_name[24], fighter[PORT_ZW_RECIPE_VALUE_CAPACITY];
+        char slot_name[24];
         size_t slot_size;
-        uint32_t costume, slot;
-        if (value == NULL || value[0] == '\0') continue;
+        uint32_t slot;
+        PortZwRecipeDonorIdentity identity;
+        const PortZwModelInfo *model = NULL;
+        if (value == NULL || value[0] == '\\0') continue;
         separator = strchr(value, ':');
         if (separator == NULL) separator = strchr(value, ','); /* legacy Studio form */
         if (separator == NULL) return 0;
@@ -563,19 +563,47 @@ int PortZwRecipe_BuildExtraLayers(
             while (slot_size > 0u && recipe_space(slot_start[slot_size - 1u])) --slot_size;
             if (slot_size == 0u || slot_size >= sizeof(slot_name)) return 0;
             memcpy(slot_name, slot_start, slot_size);
-            slot_name[slot_size] = '\0';
+            slot_name[slot_size] = '\\0';
         }
         for (slot = 0u; slot < sizeof(slots) / sizeof(slots[0]); ++slot) {
             if (recipe_name_equal_n(slot_name, slot_size, slots[slot])) break;
         }
         if (slot >= sizeof(slots) / sizeof(slots[0]) ||
-            !recipe_parse_fighter(separator + 1, fighter, sizeof(fighter), &costume)) return 0;
-        layers[i].model = recipe_find_model(fighter, costume, catalogue, catalogue_count);
-        if (layers[i].model == NULL) return 0;
+            !PortZwRecipe_ParseDonorIdentity(separator + 1, &identity) ||
+            !resolver(&identity, &model, context) || model == NULL) return 0;
+        layers[i].model = model;
         layers[i].selected = 1;
         layers[i].slot = slot == 12u ? PORT_ZW_SLOT_EXTRAS : (int)slot;
         layers[i].tail = slot == 12u;
     }
     memcpy(out_layers, layers, sizeof(layers));
     return 1;
+}
+
+typedef struct PortZwRecipeCatalogueContext {
+    const PortZwRecipeModelBinding *catalogue;
+    size_t count;
+} PortZwRecipeCatalogueContext;
+
+static int recipe_resolve_catalogue_identity(
+    const PortZwRecipeDonorIdentity *identity,
+    const PortZwModelInfo **model, void *context) {
+    PortZwRecipeCatalogueContext *catalogue = (PortZwRecipeCatalogueContext *)context;
+    if (identity == NULL || model == NULL || catalogue == NULL ||
+        catalogue->catalogue == NULL) return 0;
+    *model = recipe_find_model(identity->name, identity->costume,
+                               catalogue->catalogue, catalogue->count);
+    return *model != NULL;
+}
+
+int PortZwRecipe_BuildExtraLayers(
+    const PortZwRecipe *recipe,
+    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]) {
+    PortZwRecipeCatalogueContext context;
+    if (catalogue == NULL || catalogue_count == 0u) return 0;
+    context.catalogue = catalogue;
+    context.count = catalogue_count;
+    return PortZwRecipe_BuildExtraLayersTyped(recipe, recipe_resolve_catalogue_identity,
+                                               &context, out_layers);
 }
