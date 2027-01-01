@@ -506,7 +506,6 @@ static int provider_fs_inspect_content(void *context, const char *relative_path,
                                        const char *filename, uint64_t size_bytes) {
     PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
     char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
-    int kind;
     if (!provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
     /* Legacy portraits are proprietary CDBT payloads, not PNG/JPEG images.
        Their extension is only a hint: the original header/size checks decide. */
