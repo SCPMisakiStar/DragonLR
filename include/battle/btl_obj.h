@@ -4,6 +4,7 @@
 #include "types.h"
 #include "sys/list.h"
 #include "sys/math3d.h"
+#include "battle/btl_res.h"
 
 /*
  * Battle objects: every animated model of a battle (the two fighters and the extra models loaded by
@@ -207,16 +208,12 @@ typedef struct BtlResSlot {
 #define BTL_RES_SLOT_HEAP 2 /* the buffers came from the heap (File_Request allocated them) */
 #define BTL_RES_SLOT_PRELOAD_PENDING 4
 #define BTL_RES_SLOT_PRELOAD_READY 8
-#define BTL_RES_PRELOAD_BUDGET 0x1000000 /* 16 MiB: keep reserve loading bounded on Android */
 
 #define BTL_RES_SLOT_MAX 12
 #define BTL_RES_FIXED_MAX 2
 #define BTL_RES_ID_KEEP (-99) /* BtlRes_SetFileId: leave the file as it is */
 
 /* Buffer sizes of a fixed slot. */
-#define BTL_RES_MODEL_SIZE 0xCE000
-#define BTL_RES_ANIM0_SIZE 0x160800
-#define BTL_RES_ANIM1_SIZE 0xCE800
 
 /* The resource part of the work block (gBtlObjWork + 0x6B3EC). */
 typedef struct BtlResWork {
