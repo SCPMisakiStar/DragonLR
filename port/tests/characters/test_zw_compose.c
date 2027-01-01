@@ -733,6 +733,7 @@ int main(void) {
                 if (entry->geometry_origin ==
                     PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR) layer_nodes |= bit;
                 if (entry->geometry_origin == PORT_ZW_SLOT_HAIR) primary_nodes |= bit;
+                /* Geometry origin is the authoritative donor identity for these entries. */
             }
             CHECK(layer_nodes == 7u && primary_nodes == 7u);
             /* All three head hierarchy nodes must be represented in both donor passes. */
