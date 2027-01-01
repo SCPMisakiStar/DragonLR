@@ -1374,6 +1374,7 @@ int main(void) {
         body_model.records[0].size = 0x40u;
         body_model.records[0].node = 16u;
         body_model.records[0].parent = -1;
+        CHECK(body_model.records[0].node == PORT_ZW_MODEL_ROOT_NODE);
         body_model.records[0].depth = 0u;
         body_model.records[1].offset = 0xd0u;
         body_model.records[1].size = 0x40u;
