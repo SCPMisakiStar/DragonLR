@@ -40,7 +40,11 @@ static int preview_write_cache(const char *path, const uint8_t *bytes, size_t si
         if (written <= 0) { close(fd); unlink(path); return 0; }
         offset += (size_t)written;
     }
-    if (fsync(fd) != 0 || close(fd) != 0) { unlink(path); return 0; }
+    {
+        int sync_result = fsync(fd);
+        int close_result = close(fd);
+        if (sync_result != 0 || close_result != 0) { unlink(path); return 0; }
+    }
     return 1;
 }
 
@@ -63,7 +67,10 @@ static int preview_stock_path(int partition, int file_index, char *out, size_t c
        extract only the requested stock entry into a private, bounded cache. */
     if (mods != NULL && mods[0] != '\0') {
         char cache_root[1024], cache_part[1200], afs_name[32];
+        struct stat mods_stat;
         uint8_t *bytes = NULL;
+        if (lstat(mods, &mods_stat) != 0 || !S_ISDIR(mods_stat.st_mode) ||
+            S_ISLNK(mods_stat.st_mode)) return 0;
         uint32_t size = 0u;
         n = snprintf(cache_root, sizeof(cache_root), "%s/.zwafs-cache", mods);
         if (n < 0 || (size_t)n >= sizeof(cache_root) ||
