@@ -538,7 +538,7 @@ static int runtime_resolve_base_character_id(
     } else {
         return 0;
     }
-    if (fighter_id < 0) return 0;
+    if (fighter_id < 0 || (uint32_t)fighter_id >= PORT_ZW_PROVIDER_ROSTER_COUNT) return 0;
     *base_character_id = fighter_id;
     return 1;
 }
