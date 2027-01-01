@@ -379,6 +379,18 @@ int main(void) {
         CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
         CHECK(strcmp(path, "@afs:1502") == 0);
         gStockStatus = 1;
+
+        /* The global AFS ID space crosses from pzs3us1 to pzs3us2. */
+        archive.model_file = 0xD48u;
+        archive.fighter_count = 1u;
+        strcpy(path, "preserve");
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 0, 0u, path, sizeof(path)));
+        CHECK(gStockPartition == 2);
+        CHECK(gStockFileId == 0);
+        gStockStatus = 0;
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 0, 0u, path, sizeof(path)));
+        CHECK(strcmp(path, "@afs:3400") == 0);
+        gStockStatus = 1;
     }
     {
         int fighter_id = -99;
