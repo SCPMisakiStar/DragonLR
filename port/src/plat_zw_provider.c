@@ -880,8 +880,11 @@ int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
                                          const char *mods_root, const char *folder,
                                          PortZwProviderScanOps *out_ops) {
     char root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    struct stat root_stat;
     int n;
-    if (mods_root == NULL || !provider_valid_folder(folder)) return 0;
+    if (mods_root == NULL || mods_root[0] == '\0' ||
+        !provider_valid_folder(folder) || lstat(mods_root, &root_stat) != 0 ||
+        S_ISLNK(root_stat.st_mode) || !S_ISDIR(root_stat.st_mode)) return 0;
     n = snprintf(root, sizeof(root), "%s/%s", mods_root, folder);
     if (n < 0 || (size_t)n >= sizeof(root)) return 0;
     return PortZwProvider_InitFilesystemScan(
