@@ -139,6 +139,10 @@ int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
    Compatible with the callback signature accepted by InitFilesystemScan. */
 int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
                                          int archive_index, int *fighter_id);
+/* Resolve recipe donor names exactly as the original Mod Manager did: display
+   name, internal filename prefix, or numeric roster ID. */
+int PortZwProvider_ResolveRosterName(void *context, const char *fighter_name,
+                                     int *fighter_id);
 /* Initialize callbacks that enumerate a real filesystem tree in stable lexical
    order, reject symlinks, inspect model/animation/effects PAKs, and validate
    legacy CDBT portrait headers. Returns 0 for an invalid root/layout. */
