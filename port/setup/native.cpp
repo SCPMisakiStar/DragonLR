@@ -488,7 +488,17 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         Uint32 count;
         iso.read(f->offset, head, sizeof(head));
         memcpy(&count, head + 4, 4);
+        char afsHeaderInfo[256];
+        snprintf(afsHeaderInfo, sizeof(afsHeaderInfo),
+                 "[diag] AFS header %s: magic=%02X %02X %02X %02X countLE=%u archiveBytes=%llu tableBytes=%llu",
+                 f->path, head[0], head[1], head[2], head[3], count,
+                 (unsigned long long)f->size,
+                 (unsigned long long)((Uint64)count * 8 + 8));
+        say(afsHeaderInfo);
         if (memcmp(head, "AFS", 3) != 0 || head[3] != 0 || (Uint64)count * 8 + 8 > f->size) {
+            const char *reason = (memcmp(head, "AFS", 3) != 0 || head[3] != 0)
+                ? "invalid AFS magic" : "entry table exceeds archive size";
+            say(std::string("[diag] AFS preflight rejected ") + f->path + ": " + reason);
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
         say(std::string("[diag] Preflight scanning AFS entries with bounded reads: ") + f->path + " entries=" + std::to_string(count));
