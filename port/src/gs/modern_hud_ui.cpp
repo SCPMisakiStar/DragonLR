@@ -968,6 +968,11 @@ extern "C" void ModernHud_PauseMenuPresented(void) {
     }
 }
 
+extern "C" void ModernHud_PauseMenuNotPresented(void) {
+    sPauseMenuPending.store(false, std::memory_order_release);
+    sPauseMenuDrawn.store(false, std::memory_order_release);
+}
+
 extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const uint32_t *labels,
                                                const uint32_t *flags) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
