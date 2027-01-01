@@ -463,6 +463,6 @@ The colour transform preserves low-saturation/near-black colours, derives the do
 This is a binary effects-pack transformation only: it does not yet update the character's live aura preset, transformation-aura configuration, or per-player runtime aura state. Tests cover a red-to-blue skill effect palette, recursive green aura tinting in common-effects part 5, and the automatic tint pass through the full effects PAK builder; tests have not been executed.
 
 
-## 13. The native root node must be present in every composed model
+## 23. The native root node must be present in every composed model
 
 `BtlObjPose_CalcMatrices` walks the model's parent-first bounds list and resolves each `BobjBone.id` through `BtlObj_GetNode`. After the walk it unconditionally resolves node 0 again to write `xf.rootPos`. `BtlObj_GetNode` indexes `parts.first[162]` and does not check for a missing entry. Since `BtlObjMdl_AllocParts` fills that table from the mesh/bounds records, a model without a record for node 0 can pass the mesh parser but crash during pose-matrix calculation. `PortZwPak_ValidateNativeModel` now requires `PORT_ZW_MODEL_ROOT_NODE` (0) and the PAK regression fixture includes it; a negative test removes it and expects rejection. This is a structural preflight only: it does not establish that every animation, hitbox, or chain node required by a particular fighter is present.
