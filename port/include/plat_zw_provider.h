@@ -170,6 +170,33 @@ int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
                                         uint32_t kind, char *path,
                                         size_t path_capacity);
 
+typedef struct PortZwProviderFilesystemModContext {
+    PortZwProviderFilesystem filesystem;
+    PortZwProviderRegistry registry;
+    PortZwProviderScanResult scan;
+    PortZwProviderStockArchive stock_archive;
+    char mods_root[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char cached_folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
+    int registry_ready;
+    int scan_ready;
+} PortZwProviderFilesystemModContext;
+
+int PortZwProvider_InitFilesystemProvider(
+    PortZwProviderFilesystemModContext *context, const char *mods_root,
+    int stock_partition_id, PortZwProvider *out_provider);
+int PortZwProvider_InitFilesystemProviderFromEnv(
+    PortZwProviderFilesystemModContext *context, int stock_partition_id,
+    PortZwProvider *out_provider);
+int PortZwProvider_FilesystemInspectMod(void *context, const char *folder,
+                                        const char *currently_building_folder,
+                                        PortZwProviderModInfo *out);
+int PortZwProvider_FilesystemModFile(void *context, const char *folder,
+                                     uint32_t kind, char *path,
+                                     size_t path_capacity);
+int PortZwProvider_FilesystemStockFile(void *context, int fighter_id,
+                                       uint32_t kind, char *path,
+                                       size_t path_capacity);
+
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
