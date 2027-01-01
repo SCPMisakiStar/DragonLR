@@ -592,7 +592,6 @@ extern s32 BtlPause_GetPad(void);
 extern s32 PauseMenu_Update(s32 a, s32 b);     /* pause / result menu update */
 #ifdef PORT
 extern int Port_NetActive(void); /* port/src/gs/net.c: 1 in an online match */
-extern int Port_GameplayModern(void); /* Remaster gameplay setting */
 extern int Port_NetMe(void);     /* which player this copy plays (0 or 1) */
 extern s32 gPortSeSilent;        /* src/sys/snd.c */
 extern void PauseMenu_Reset(void);
