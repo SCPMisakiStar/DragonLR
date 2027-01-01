@@ -254,6 +254,81 @@ public:
                     " word0=" + std::to_string(a) + " word1=" + std::to_string(b) +
                     " swappedOffset=" + std::to_string(b) + " swappedSize=" + std::to_string(a));
             }
+
+            // Full TLOT-only index survey. This is observational: it does not alter
+            // the AFS reader, accept entries, or relax any bounds checks.
+            const Uint64 tableBytes = (Uint64)count * 8;
+            std::vector<Uint8> tableRaw((size_t)tableBytes);
+            if (tableBytes != 0) {
+                iso.read(archive.offset + 8, tableRaw.data(), (size_t)tableBytes);
+            }
+            Uint64 zeroWords = 0, nonzeroWords = 0, inArchiveWords = 0;
+            Uint64 aligned16Words = 0, aligned2048Words = 0, monotonicPairs = 0;
+            Uint32 previous = 0;
+            bool havePrevious = false;
+            Uint32 minNonzero = UINT32_MAX, maxWord = 0;
+            for (size_t p = 0; p + 4 <= tableRaw.size(); p += 4) {
+                Uint32 value = 0;
+                memcpy(&value, tableRaw.data() + p, sizeof(value));
+                if (value == 0) ++zeroWords;
+                else {
+                    ++nonzeroWords;
+                    if (value < minNonzero) minNonzero = value;
+                    if (value < archive.size) ++inArchiveWords;
+                    if ((value & 15u) == 0) ++aligned16Words;
+                    if ((value & 2047u) == 0) ++aligned2048Words;
+                }
+                if (value > maxWord) maxWord = value;
+                if (havePrevious && value >= previous) ++monotonicPairs;
+                previous = value;
+                havePrevious = true;
+            }
+            say("[diag] TLOT VOL full index survey " + archive.path +
+                ": bytes=" + std::to_string(tableBytes) +
+                " words32=" + std::to_string(tableRaw.size() / 4) +
+                " zeroWords=" + std::to_string(zeroWords) +
+                " nonzeroWords=" + std::to_string(nonzeroWords) +
+                " inArchiveWords=" + std::to_string(inArchiveWords) +
+                " aligned16=" + std::to_string(aligned16Words) +
+                " aligned2048=" + std::to_string(aligned2048Words) +
+                " nondecreasingAdjacent=" + std::to_string(monotonicPairs) +
+                " minNonzero=" + std::to_string(minNonzero == UINT32_MAX ? 0 : minNonzero) +
+                " maxWord=" + std::to_string(maxWord));
+
+            // Dump the first 48 32-bit words with their byte positions. This reveals
+            // whether the apparent 8-byte records are actually interleaved arrays.
+            const size_t wordDumpCount = tableRaw.size() / 4 < 48 ? tableRaw.size() / 4 : 48;
+            for (size_t i = 0; i < wordDumpCount; ++i) {
+                Uint32 value = 0;
+                memcpy(&value, tableRaw.data() + i * 4, sizeof(value));
+                say("[diag] TLOT VOL index word " + archive.path +
+                    " byte=" + std::to_string(8 + i * 4) +
+                    " word=" + std::to_string(i) +
+                    " value=" + std::to_string(value));
+            }
+
+            // Summarize candidate record strides without interpreting them as valid.
+            for (size_t stride : { (size_t)8, (size_t)12, (size_t)16 }) {
+                const size_t records = tableRaw.size() / stride;
+                Uint64 allZero = 0, firstZeroSecondNonzero = 0;
+                Uint64 firstNonzeroSecondZero = 0, bothNonzero = 0;
+                for (size_t i = 0; i < records; ++i) {
+                    Uint32 a = 0, b = 0;
+                    memcpy(&a, tableRaw.data() + i * stride, sizeof(a));
+                    memcpy(&b, tableRaw.data() + i * stride + 4, sizeof(b));
+                    if (a == 0 && b == 0) ++allZero;
+                    else if (a == 0 && b != 0) ++firstZeroSecondNonzero;
+                    else if (a != 0 && b == 0) ++firstNonzeroSecondZero;
+                    else ++bothNonzero;
+                }
+                say("[diag] TLOT VOL candidate stride " + archive.path +
+                    ": stride=" + std::to_string(stride) +
+                    " records=" + std::to_string(records) +
+                    " bothZero=" + std::to_string(allZero) +
+                    " firstZeroSecondNonzero=" + std::to_string(firstZeroSecondNonzero) +
+                    " firstNonzeroSecondZero=" + std::to_string(firstNonzeroSecondZero) +
+                    " bothNonzero=" + std::to_string(bothNonzero));
+            }
         }
     }
 
