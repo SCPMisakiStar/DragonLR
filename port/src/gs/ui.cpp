@@ -87,6 +87,7 @@ void SkillPanel_Draw(void);                     // ... the panel over the pictur
 bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
 void ModernHud_Draw(void);
+extern "C" void ModernHud_PauseMenuPresented(void);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
 static Uint64 sCapUntil;                       // ... until then: a controller has no button that is not a binding, so the wait ends by itself
@@ -2179,6 +2180,7 @@ void Ui_DrawAgain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
     pass = SDL_BeginGPURenderPass(cmd, &ti, 1, NULL);
     ImGui_ImplSDLGPU3_RenderDrawData(dd, cmd, pass);
     SDL_EndGPURenderPass(pass);
+    ModernHud_PauseMenuPresented();
 }
 
 static char sNotice[256];
@@ -2604,5 +2606,6 @@ void Ui_Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
 void Ui_DrawGL(void) {
     if (sGL && frame_build()) {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        ModernHud_PauseMenuPresented();
     }
 }
