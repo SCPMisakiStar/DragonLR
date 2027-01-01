@@ -295,6 +295,87 @@ bool regular_file_exists(const std::string &path) {
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
 }
 
+// Compare an installed output with the exact byte range in the source ISO. Size alone
+// cannot distinguish a damaged file from a same-size file, or an intentional mod.
+bool file_matches_iso(const std::string &path, Iso &iso, Uint64 offset, Uint64 size) {
+    struct stat info;
+    if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode) || (Uint64)info.st_size != size) return false;
+    FILE *input = fopen(path.c_str(), "rb");
+    if (input == NULL) return false;
+    Uint8 expected[64 * 1024], actual[64 * 1024];
+    Uint64 remaining = size, sourceOffset = offset;
+    bool matches = true;
+    try {
+        while (remaining > 0) {
+            const size_t n = remaining < sizeof(expected) ? (size_t)remaining : sizeof(expected);
+            if (fread(actual, 1, n, input) != n) { matches = false; break; }
+            iso.read(sourceOffset, expected, n);
+            if (memcmp(actual, expected, n) != 0) { matches = false; break; }
+            sourceOffset += n;
+            remaining -= n;
+        }
+    } catch (...) {
+        fclose(input);
+        throw;
+    }
+    fclose(input);
+    return matches;
+}
+
+// Preserve every existing file before replacing it. Backups live outside the game's
+// active lookup folders and are never overwritten by a later repair.
+void backup_repair_file(const std::string &path, const std::string &data, const std::string &relative) {
+    struct stat sourceInfo;
+    if (stat(path.c_str(), &sourceInfo) != 0) {
+        if (errno == ENOENT) return;
+        throw Stop{"Could not inspect existing file before repair: " + path};
+    }
+    if (!S_ISREG(sourceInfo.st_mode)) {
+        throw Stop{"Refusing to replace a non-regular installation file: " + path};
+    }
+    const std::string backupRoot = data + ".repair-backup/";
+    const std::string backup = backupRoot + relative + "." + std::to_string(SDL_GetTicksNS());
+    const std::string parent = backup.substr(0, backup.find_last_of('/'));
+    if (!SDL_CreateDirectory(parent.c_str())) {
+        struct stat parentInfo;
+        if (stat(parent.c_str(), &parentInfo) != 0 || !S_ISDIR(parentInfo.st_mode)) {
+            throw Stop{"Could not create repair backup folder: " + parent};
+        }
+    }
+    const std::string part = backup + ".part";
+    int input = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (input < 0) throw Stop{"Could not open file for repair backup: " + path};
+    int output = open(part.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (output < 0) {
+        close(input);
+        throw Stop{"Could not create repair backup: " + part};
+    }
+    Uint8 buffer[64 * 1024];
+    bool ok = true;
+    for (;;) {
+        ssize_t count = read(input, buffer, sizeof(buffer));
+        if (count < 0 && errno == EINTR) continue;
+        if (count < 0) { ok = false; break; }
+        if (count == 0) break;
+        ssize_t written = 0;
+        while (written < count) {
+            ssize_t n = write(output, buffer + written, (size_t)(count - written));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) { ok = false; break; }
+            written += n;
+        }
+        if (!ok) break;
+    }
+    if (ok && fsync(output) != 0) ok = false;
+    if (close(input) != 0) ok = false;
+    if (close(output) != 0) ok = false;
+    if (!ok || rename(part.c_str(), backup.c_str()) != 0) {
+        unlink(part.c_str());
+        throw Stop{"Could not finish repair backup for: " + path};
+    }
+    say("[diag] Repair backup saved: " + backup);
+}
+
 bool checked_add(Uint64 &value, Uint64 amount) {
     if (amount > UINT64_MAX - value) return false;
     value += amount;
@@ -307,15 +388,18 @@ bool checked_mul(Uint64 a, Uint64 b, Uint64 &result) {
     return true;
 }
 
-void verify_android_outputs(const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
+void verify_android_outputs(const std::string &data, Iso &iso,
+                            const std::vector<const IsoFile *> &take, bool repair) {
     Uint64 verified = 0;
     for (const IsoFile *f : take) {
         std::string u = upper(f->path);
         bool afs = u.rfind("DATA/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, ".AFS") == 0;
         if (!afs) {
             const std::string out = data + "disc/" + u;
-            if (!file_matches(out, f->size)) {
-                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            const bool valid = repair ? file_matches_iso(out, iso, f->offset, f->size)
+                                      : file_matches(out, f->size);
+            if (!valid) {
+                throw Stop{"Verification failed: " + out + " does not match the source ISO."};
             }
             ++verified;
             check_cancel();
@@ -337,8 +421,10 @@ void verify_android_outputs(const std::string &data, Iso &iso, const std::vector
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             const std::string out = dir + name;
-            if (!file_matches(out, size)) {
-                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            const bool valid = repair ? file_matches_iso(out, iso, f->offset + offset, size)
+                                      : file_matches(out, size);
+            if (!valid) {
+                throw Stop{"Verification failed: " + out + " does not match the source ISO."};
             }
             ++verified;
             check_cancel();
@@ -347,17 +433,23 @@ void verify_android_outputs(const std::string &data, Iso &iso, const std::vector
     sVerifiedOutputCount = verified;
 }
 
-void check_android_space(const std::string &root, const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
-    Uint64 bytes = 0, files = 0, largest = 0;
+void check_android_space(const std::string &root, const std::string &data, Iso &iso,
+                         const std::vector<const IsoFile *> &take, bool repair) {
+    Uint64 bytes = 0, backupBytes = 0, files = 0, largest = 0;
     for (const IsoFile *f : take) {
         say(std::string("[diag] Processing ISO file: ") + f->path);
         std::string u = upper(f->path);
         bool afs = u.rfind("DATA/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, ".AFS") == 0;
         if (!afs) {
             std::string out = data + "disc/" + u;
-            if (!file_matches(out, f->size)) {
+            const bool matches = repair ? file_matches_iso(out, iso, f->offset, f->size)
+                                        : file_matches(out, f->size);
+            if (!matches) {
                 if (!checked_add(bytes, f->size) || !checked_add(files, 1)) {
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
+                if (repair && regular_file_exists(out) && !checked_add(backupBytes, f->size)) {
+                    throw Stop{"Repair backup size exceeds Android's supported storage accounting range."};
                 }
                 if (f->size > largest) largest = f->size;
             }
@@ -379,9 +471,15 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
             table.read(i, offset, size);
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
-            if (!file_matches(dir + name, size)) {
+            const std::string output = dir + name;
+            const bool matches = repair ? file_matches_iso(output, iso, f->offset + offset, size)
+                                        : file_matches(output, size);
+            if (!matches) {
                 if (!checked_add(bytes, size) || !checked_add(files, 1)) {
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
+                if (repair && regular_file_exists(output) && !checked_add(backupBytes, size)) {
+                    throw Stop{"Repair backup size exceeds Android's supported storage accounting range."};
                 }
                 if (size > largest) largest = size;
             }
@@ -397,7 +495,7 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
     }
     // Reserve one 4 KiB filesystem block per output file, 5% safety margin and 16 MiB for metadata/temp files.
     Uint64 required = bytes, blockReserve;
-    if (!checked_mul(files, 4096, blockReserve) || !checked_add(required, blockReserve) ||
+    if (!checked_add(required, backupBytes) || !checked_mul(files, 4096, blockReserve) || !checked_add(required, blockReserve) ||
         !checked_add(required, bytes / 20) || !checked_add(required, largest) ||
         !checked_add(required, 16ull << 20)) {
         required = UINT64_MAX;
@@ -538,12 +636,13 @@ int write_entry(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, c
 }
 #endif
 
-void copy_out_atomic(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, std::vector<Uint8> &buf) {
+void copy_out_atomic(Iso &iso, Uint64 offset, Uint64 size, const std::string &path,
+                     std::vector<Uint8> &buf, bool force = false) {
 #ifdef BT3_ANDROID
     sPerf.files++;
     {
         Timed t(sPerf.check);
-        if (file_matches(path, size)) {
+        if (!force && file_matches(path, size)) {
             return;
         }
     }
@@ -703,7 +802,7 @@ void step_disc(Iso &iso, const std::string &path, bool flexible) {
     say("@ok USA-compatible disc structure; checksum differences were tolerated");
 }
 
-void step_data(Iso &iso, const std::string &root, const std::string &installName) {
+void step_data(Iso &iso, const std::string &root, const std::string &installName, bool repair) {
     step("Game data");
     say("[diag] Entered Game data stage.");
     say("[diag] Preparing installation paths.");
@@ -726,10 +825,11 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     bool markerExists = SDL_GetPathInfo(marker.c_str(), &info);
     say(std::string("[diag] SDL_GetPathInfo marker returned; exists=") + (markerExists ? "yes" : "no"));
 #endif
-    if (markerExists) {
+    if (markerExists && !repair) {
         say("@skip already unpacked");
         return;
     }
+    if (repair) say("[diag] Repair mode: comparing installed outputs byte-for-byte with the verified source ISO.");
     say("[diag] Preparing the list of files to extract.");
     std::vector<const IsoFile *> take;
     Uint64 total = 0, done = 0;
@@ -749,7 +849,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say(std::string("[diag] Extraction selection complete: ") + std::to_string(take.size()) + " files; total bytes=" + std::to_string(total));
 #ifdef BT3_ANDROID
     say("[diag] Checking free storage and AFS tables.");
-    check_android_space(root, data, iso, take);
+    check_android_space(root, data, iso, take, repair);
     say("[diag] Storage preflight completed.");
 #endif
 #ifdef BT3_ANDROID
@@ -785,7 +885,14 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         if (!afs) {
             std::string out = data + "disc/" + u; // upper case, as the game asks for them
             SDL_CreateDirectory(out.substr(0, out.rfind('/')).c_str());
-            copy_out_atomic(iso, f->offset, f->size, out, buf);
+            if (repair) {
+                if (!file_matches_iso(out, iso, f->offset, f->size)) {
+                    backup_repair_file(out, data, "disc/" + u);
+                    copy_out_atomic(iso, f->offset, f->size, out, buf, true);
+                }
+            } else {
+                copy_out_atomic(iso, f->offset, f->size, out, buf);
+            }
 #ifdef BT3_ANDROID
 #endif
             files++;
@@ -824,7 +931,15 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             snprintf(name, sizeof(name), "%05u.bin", i);
             Uint32 entryOffset, entrySize;
             table.read(i, entryOffset, entrySize);
-            copy_out_atomic(iso, f->offset + entryOffset, entrySize, dir + name, buf);
+            if (repair) {
+                const std::string out = dir + name;
+                if (!file_matches_iso(out, iso, f->offset + entryOffset, entrySize)) {
+                    backup_repair_file(out, data, stem + "/" + name);
+                    copy_out_atomic(iso, f->offset + entryOffset, entrySize, out, buf, true);
+                }
+            } else {
+                copy_out_atomic(iso, f->offset + entryOffset, entrySize, dir + name, buf);
+            }
 #ifdef BT3_ANDROID
 #endif
             files++;
@@ -841,7 +956,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say("[diag] Verifying extracted files.");
     const Uint64 verifying = SDL_GetTicksNS();
     sVerifiedOutputCount = 0;
-    verify_android_outputs(data, iso, take);
+    verify_android_outputs(data, iso, take, repair);
     const Uint64 finished = SDL_GetTicksNS();
     char summary[160];
     snprintf(summary, sizeof(summary), "[perf] total: %llu files verified in %.1f s; extraction and verification %.1f s",
@@ -1047,7 +1162,8 @@ void step_eu(const std::string &root, const std::string &path) {
     say("@ok European languages and opening soundtrack: the game makes the languages at its next start");
 }
 
-void work(std::string root, std::string path, std::string eu, std::string installName, bool flexible) {
+void work(std::string root, std::string path, std::string eu, std::string installName,
+          bool flexible, bool repair) {
     try {
         say("[diag] Installer worker started.");
         sStep = 0;
@@ -1061,7 +1177,7 @@ void work(std::string root, std::string path, std::string eu, std::string instal
             say(std::string("[diag] ISO identification mode: ") + (flexible ? "flexible" : "strict"));
             step_disc(iso, path, flexible);
             check_cancel();
-            step_data(iso, root, installName);
+            step_data(iso, root, installName, repair);
             check_cancel();
         }
         if (!eu.empty()) {
@@ -1101,7 +1217,8 @@ void Native_SetDiagnosticPath(const std::string &path) {
     sDiagnosticPath = path;
 }
 
-bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName, bool flexible) {
+bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu,
+                   const std::string &installName, bool flexible, bool repair) {
     try {
         std::lock_guard<std::mutex> lifecycle(sThreadLock);
         if (sThread.joinable()) {
@@ -1119,7 +1236,7 @@ bool Native_Start(const std::string &root, const std::string &iso, const std::st
         sCancel = false;
         sRunning = true;
         try {
-            sThread = std::thread(work, root, iso, eu, installName, flexible);
+            sThread = std::thread(work, root, iso, eu, installName, flexible, repair);
         } catch (...) {
             sCancel = true;
             sRunning = false;
