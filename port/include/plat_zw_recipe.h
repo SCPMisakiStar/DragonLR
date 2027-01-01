@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "plat_zw_compose.h"
+#include "plat_zw_compose.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,6 +42,11 @@ int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_k
 
 /* Resolve one of the twelve creator slots from hair= .. accessories= or +hair= .. +accessories=. */
 const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot, int layer);
+
+/* Resolve recipe donor names to already-inspected model sources, then build the native composer selection atomically. */
+typedef int (*PortZwRecipeModelResolver)(const char *donor, const PortZwModelInfo **model, void *context);
+int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelResolver resolver,
+                               void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]);
 
 /* Set or append a key. Existing duplicate keys are retained; the last value is updated. */
 int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value);
