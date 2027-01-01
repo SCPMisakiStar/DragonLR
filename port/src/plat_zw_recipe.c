@@ -182,7 +182,6 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
         const char *p = comma + 1;
         while (*p == ' ' || *p == '\t') ++p;
         if (strncmp(p, "costume", 7u) == 0) {
-            char *end;
             unsigned long parsed;
             p += 7;
             while (*p == ' ' || *p == '\t') ++p;
@@ -190,8 +189,6 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
             parsed = (unsigned long)(*p++ - '0');
             while (*p == ' ' || *p == '\t') ++p;
             if (*p != '\0') return 0;
-            end = (char *)p;
-            (void)end;
             selected = (uint32_t)parsed;
         } else if (*p != '\0') {
             return 0;
