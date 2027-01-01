@@ -10,6 +10,7 @@
 #include "../../include/sys/heap.h"
 
 #include "plat_pak_inspector.h"
+#include "plat_zw_pak.h"
 #include "plat_zw_runtime.h"
 
 #define PORT_ZW_RUNTIME_MAX_MODELS 29u
@@ -235,35 +236,18 @@ typedef struct PortZwRuntimeProviderLoadContext {
     char currently_building_folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
     uint32_t count;
     PortZwRecipeDonorIdentity identities[PORT_ZW_RUNTIME_MAX_MODELS];
+    uint32_t kinds[PORT_ZW_RUNTIME_MAX_MODELS];
     void *buffers[PORT_ZW_RUNTIME_MAX_MODELS];
     size_t sizes[PORT_ZW_RUNTIME_MAX_MODELS];
 } PortZwRuntimeProviderLoadContext;
 
-static int runtime_provider_load_model(void *context,
-                                       const PortZwRecipeDonorIdentity *identity,
-                                       const void **pak_bytes, size_t *pak_size) {
-    PortZwRuntimeProviderLoadContext *loader =
-        (PortZwRuntimeProviderLoadContext *)context;
-    char path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+static int runtime_provider_read_path(const char *path, void **out_buffer,
+                                      size_t *out_size) {
     struct stat st;
     FILE *fp;
     void *buffer;
     size_t got;
-    uint32_t i;
-    if (loader == NULL || loader->provider == NULL || identity == NULL ||
-        pak_bytes == NULL || pak_size == NULL) return 0;
-    for (i = 0u; i < loader->count; ++i) {
-        if (runtime_identity_equal(&loader->identities[i], identity)) {
-            *pak_bytes = loader->buffers[i];
-            *pak_size = loader->sizes[i];
-            return 1;
-        }
-    }
-    if (loader->count >= PORT_ZW_RUNTIME_MAX_MODELS ||
-        !PortZwProvider_ResolveResource(loader->provider, identity,
-            loader->currently_building_folder[0] != '\0' ?
-                loader->currently_building_folder : NULL,
-            0u, path, sizeof(path))) return 0;
+    if (path == NULL || out_buffer == NULL || out_size == NULL) return 0;
     if (strncmp(path, "@afs:", 5u) == 0) {
         char *end = NULL;
         long file_id;
@@ -302,44 +286,83 @@ static int runtime_provider_load_model(void *context,
         }
         memcpy(buffer, raw, actual_size);
         Heap_Free(raw);
-        got = actual_size;
-    } else {
-        {
-            int fd = open(path, O_RDONLY | O_NOFOLLOW);
-            if (fd < 0) return 0;
-            if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
-                st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
-                close(fd);
-                return 0;
-            }
-            fp = fdopen(fd, "rb");
-            if (fp == NULL) {
-                close(fd);
-                return 0;
-            }
-        }
-        buffer = malloc((size_t)st.st_size);
-        if (buffer == NULL) {
-            fclose(fp);
+        *out_buffer = buffer;
+        *out_size = actual_size;
+        return 1;
+    }
+    {
+        int fd = open(path, O_RDONLY | O_NOFOLLOW);
+        if (fd < 0) return 0;
+        if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+            st.st_size < 16 || (uint64_t)st.st_size > PORT_ZW_RUNTIME_MAX_PAK_SIZE) {
+            close(fd);
             return 0;
         }
-        got = fread(buffer, 1u, (size_t)st.st_size, fp);
-        {
-            int failed = ferror(fp);
-            if (fclose(fp) != 0) failed = 1;
-            if (failed || got != (size_t)st.st_size) {
-                free(buffer);
-                return 0;
-            }
+        fp = fdopen(fd, "rb");
+        if (fp == NULL) {
+            close(fd);
+            return 0;
         }
     }
+    buffer = malloc((size_t)st.st_size);
+    if (buffer == NULL) {
+        fclose(fp);
+        return 0;
+    }
+    got = fread(buffer, 1u, (size_t)st.st_size, fp);
+    {
+        int failed = ferror(fp);
+        if (fclose(fp) != 0) failed = 1;
+        if (failed || got != (size_t)st.st_size) {
+            free(buffer);
+            return 0;
+        }
+    }
+    *out_buffer = buffer;
+    *out_size = got;
+    return 1;
+}
+
+static int runtime_provider_load_kind(void *context,
+                                     const PortZwRecipeDonorIdentity *identity,
+                                     uint32_t kind,
+                                     const void **pak_bytes, size_t *pak_size) {
+    PortZwRuntimeProviderLoadContext *loader =
+        (PortZwRuntimeProviderLoadContext *)context;
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    void *buffer = NULL;
+    size_t size = 0u;
+    uint32_t i;
+    if (loader == NULL || loader->provider == NULL || identity == NULL ||
+        pak_bytes == NULL || pak_size == NULL || kind > 12u) return 0;
+    for (i = 0u; i < loader->count; ++i) {
+        if (loader->kinds[i] == kind &&
+            runtime_identity_equal(&loader->identities[i], identity)) {
+            *pak_bytes = loader->buffers[i];
+            *pak_size = loader->sizes[i];
+            return 1;
+        }
+    }
+    if (loader->count >= PORT_ZW_RUNTIME_MAX_MODELS ||
+        !PortZwProvider_ResolveResource(loader->provider, identity,
+            loader->currently_building_folder[0] != '\0' ?
+                loader->currently_building_folder : NULL,
+            kind, path, sizeof(path)) ||
+        !runtime_provider_read_path(path, &buffer, &size)) return 0;
     loader->identities[loader->count] = *identity;
+    loader->kinds[loader->count] = kind;
     loader->buffers[loader->count] = buffer;
-    loader->sizes[loader->count] = got;
+    loader->sizes[loader->count] = size;
     *pak_bytes = buffer;
-    *pak_size = got;
+    *pak_size = size;
     ++loader->count;
     return 1;
+}
+
+static int runtime_provider_load_model(void *context,
+                                       const PortZwRecipeDonorIdentity *identity,
+                                       const void **pak_bytes, size_t *pak_size) {
+    return runtime_provider_load_kind(context, identity, 0u, pak_bytes, pak_size);
 }
 
 static void runtime_provider_release(PortZwRuntimeProviderLoadContext *loader) {
@@ -347,6 +370,35 @@ static void runtime_provider_release(PortZwRuntimeProviderLoadContext *loader) {
     if (loader == NULL) return;
     for (i = 0u; i < loader->count; ++i) free(loader->buffers[i]);
     memset(loader, 0, sizeof(*loader));
+}
+
+static int runtime_provider_copy_kind(PortZwRuntimeProviderLoadContext *loader,
+                                      const char *donor_value, uint32_t kind,
+                                      void **out_buffer, size_t *out_size) {
+    PortZwRecipeDonorIdentity identity;
+    const void *bytes = NULL;
+    size_t size = 0u;
+    void *copy;
+    if (donor_value == NULL || out_buffer == NULL || out_size == NULL ||
+        !PortZwRecipe_ParseDonorIdentity(donor_value, &identity) ||
+        !runtime_provider_load_kind(loader, &identity, kind, &bytes, &size) ||
+        bytes == NULL || size == 0u) return 0;
+    copy = malloc(size);
+    if (copy == NULL) return 0;
+    memcpy(copy, bytes, size);
+    *out_buffer = copy;
+    *out_size = size;
+    return 1;
+}
+
+void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
+    if (resources == NULL) return;
+    free(resources->model_pak);
+    free(resources->moves_animation_pak);
+    free(resources->effects_pak);
+    free(resources->stance_animation_pak);
+    free(resources->voice_model_pak);
+    memset(resources, 0, sizeof(*resources));
 }
 
 int PortZwRuntime_BuildRecipeModelFromProvider(
@@ -381,4 +433,85 @@ int PortZwRuntime_BuildRecipeModelFromAndroid(
             &provider)) return 0;
     return PortZwRuntime_BuildRecipeModelFromProvider(recipe, &provider,
         currently_building_folder, texture_remap, out_pak_bytes, out_pak_size);
+}
+
+static int runtime_validate_animation(const void *bytes, size_t size) {
+    unsigned char scratch[PORT_ZW_ANIM_RAW_MAX_SIZE];
+    PortPakInfo info;
+    PortZwAnimPakInfo anim_info;
+    return PortZwPak_InspectAnimationFile(bytes, size, &info) &&
+           PortZwPak_ValidateAnimationPayloads(bytes, size, scratch,
+               sizeof(scratch), &anim_info);
+}
+
+int PortZwRuntime_BuildResourceSetFromProvider(
+    const PortZwRecipe *recipe, const PortZwProvider *provider,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    PortZwRuntimeResourceSet *out_resources) {
+    PortZwRuntimeProviderLoadContext loader;
+    PortZwRuntimeResourceSet built;
+    PortZwRecipeCore core;
+    PortZwTextureRemap remap;
+    PortPakInfo pak_info;
+    PortZwPakInfo model_info;
+    PortZwRecipeDonorIdentity voice_identity;
+    const void *voice_bytes = NULL;
+    size_t voice_size = 0u, n;
+    int ok = 0;
+    if (recipe == NULL || provider == NULL || out_resources == NULL ||
+        !PortZwRecipe_ResolveCore(recipe, &core, NULL)) return 0;
+    memset(&loader, 0, sizeof(loader));
+    memset(&built, 0, sizeof(built));
+    loader.provider = provider;
+    if (currently_building_folder != NULL && currently_building_folder[0] != '\0') {
+        n = strlen(currently_building_folder);
+        if (n >= sizeof(loader.currently_building_folder)) return 0;
+        memcpy(loader.currently_building_folder, currently_building_folder, n + 1u);
+    }
+    if (texture_remap != NULL) remap = *texture_remap;
+    else memset(&remap, 0, sizeof(remap));
+
+    if (!PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
+            &loader, &remap, &built.model_pak, &built.model_size)) goto done;
+    if (!runtime_provider_copy_kind(&loader, core.moves, 8u,
+            &built.moves_animation_pak, &built.moves_animation_size) ||
+        !runtime_validate_animation(built.moves_animation_pak,
+                                    built.moves_animation_size)) goto done;
+    if (!runtime_provider_copy_kind(&loader, core.effects, 9u,
+            &built.effects_pak, &built.effects_size) ||
+        !PortZwPak_InspectEffectsFile(built.effects_pak, built.effects_size,
+                                      &pak_info)) goto done;
+    if (!runtime_provider_copy_kind(&loader, core.stance, 8u,
+            &built.stance_animation_pak, &built.stance_animation_size) ||
+        !runtime_validate_animation(built.stance_animation_pak,
+                                    built.stance_animation_size)) goto done;
+    if (!PortZwRecipe_ParseDonorIdentity(core.voice, &voice_identity) ||
+        !runtime_provider_load_kind(&loader, &voice_identity, 0u,
+            &voice_bytes, &voice_size) ||
+        !PortZwPak_InspectModel(voice_bytes, voice_size, &model_info)) goto done;
+    built.voice_model_pak = malloc(voice_size);
+    if (built.voice_model_pak == NULL) goto done;
+    memcpy(built.voice_model_pak, voice_bytes, voice_size);
+    built.voice_model_size = voice_size;
+
+    *out_resources = built;
+    memset(&built, 0, sizeof(built));
+    if (texture_remap != NULL) *texture_remap = remap;
+    ok = 1;
+done:
+    PortZwRuntime_FreeResourceSet(&built);
+    runtime_provider_release(&loader);
+    return ok;
+}
+
+int PortZwRuntime_BuildResourceSetFromAndroid(
+    const PortZwRecipe *recipe, const char *currently_building_folder,
+    PortZwTextureRemap *texture_remap,
+    PortZwRuntimeResourceSet *out_resources) {
+    PortZwProviderFilesystemModContext provider_context;
+    PortZwProvider provider;
+    if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context,
+            &provider)) return 0;
+    return PortZwRuntime_BuildResourceSetFromProvider(recipe, &provider,
+        currently_building_folder, texture_remap, out_resources);
 }
