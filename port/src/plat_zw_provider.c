@@ -648,20 +648,19 @@ static int provider_fs_inspect_content(void *context, const char *relative_path,
                                        const char *filename, uint64_t size_bytes) {
     PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
     char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    int kind = -1;
+    size_t n;
     if (provider_fs_ignored_resource_name(filename) ||
         !provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
-    /* Legacy portraits are proprietary CDBT payloads, not PNG/JPEG images.
-       Their extension is only a hint: the original header/size checks decide. */
-    if (strcasecmp(filename + (strlen(filename) >= 5u ? strlen(filename) - 5u : 0u), ".cdbt") == 0 ||
-        (strlen(filename) >= 4u &&
-         strcasecmp(filename + strlen(filename) - 4u, ".unk") == 0 &&
-         strstr(filename, "_img") != NULL))
-        return provider_fs_portrait_kind(full_path, size_bytes);
-    if (strlen(filename) >= 4u &&
-        (strcasecmp(filename + strlen(filename) - 4u, ".pak") == 0 ||
-         strcasecmp(filename + strlen(filename) - 4u, ".unk") == 0))
-        return PortZwProvider_InspectPakFile(full_path, size_bytes);
-    return -1;
+    n = strlen(filename);
+    if (n >= 4u &&
+        (strcasecmp(filename + n - 4u, ".pak") == 0 ||
+         strcasecmp(filename + n - 4u, ".unk") == 0))
+        kind = PortZwProvider_InspectPakFile(full_path, size_bytes);
+    if (kind >= 0) return kind;
+    /* Original kind_by_content() falls through to portrait_ok() for any
+       otherwise-unrecognized file, regardless of its suffix. */
+    return provider_fs_portrait_kind(full_path, size_bytes);
 }
 
 static int provider_fs_resolve_fighter(void *context, const char *filename,
