@@ -55,6 +55,7 @@ int main(void) {
     CHECK(donors[PORT_ZW_SLOT_HAIR].layer_selected == 1);
     CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &overlay_model);
     CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
+    CHECK(donors[PORT_ZW_SLOT_HEAD].layer_selected == 0);
     CHECK(PortZwRecipe_Set(&reparsed, "body", "Missing fighter"));
     CHECK(!PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                     sizeof(catalogue) / sizeof(catalogue[0]),
