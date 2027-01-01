@@ -543,7 +543,6 @@ int main(void) {
     CHECK(PortPak_InspectMemory(nested_camera, nested_camera_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            0u, &nested_camera_entry));
-    fprintf(stderr, "camera output entry0=%zu expected=%zu\n", nested_camera_entry.size, sizeof(camera_donor_blob));
     CHECK(nested_camera_entry.size == 0x40u);
     CHECK(memcmp(nested_camera + nested_camera_entry.offset,
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
@@ -1051,6 +1050,7 @@ int main(void) {
     CHECK(!info.has_tail_clip && info.tail_clip_size == 0u);
     CHECK(info.motion_scale > 0.99f && info.motion_scale < 1.01f);
     CHECK(info.metadata_size == 0x40u);
+    CHECK(PortZwModel_InspectMesh(mesh, sizeof(mesh), &model_info));
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(PortZwPak_InspectTexturePart(pak, pak_size, &texture_info));
     CHECK(texture_info.entry_count == 2u && texture_info.entries[0].pixel_size == 0x80u);
