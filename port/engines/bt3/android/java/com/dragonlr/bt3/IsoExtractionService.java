@@ -16,11 +16,17 @@ final class IsoExtractionService {
         final boolean success;
         final String error;
         final String installFolder;
+        final boolean sourceReleased;
 
         Result(boolean success, String error, String installFolder) {
+            this(success, error, installFolder, true);
+        }
+
+        Result(boolean success, String error, String installFolder, boolean sourceReleased) {
             this.success = success;
             this.error = error;
             this.installFolder = installFolder;
+            this.sourceReleased = sourceReleased;
         }
     }
 
@@ -58,7 +64,7 @@ final class IsoExtractionService {
         String folder = installations.nextInstallFolder(entries);
         File installDirectory = installations.internalInstallDirectory(folder);
         Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, flexible, false, listener);
-        return new Result(result.success, result.error, folder);
+        return new Result(result.success, result.error, folder, result.sourceReleased);
     }
 
     static Result repair(File installDirectory, File iso, String diagnosticPath, ProgressListener listener) {
@@ -121,7 +127,7 @@ final class IsoExtractionService {
         }
         if (!nativeJoinExtraction()) {
             // The worker's termination could not be confirmed; preserve its files and source ISO.
-            return new Result(false, "No se pudo confirmar la finalización del proceso nativo.", folder);
+            return new Result(false, "No se pudo confirmar la finalización del proceso nativo.", folder, false);
         }
 
         if (!success && !repair) {
