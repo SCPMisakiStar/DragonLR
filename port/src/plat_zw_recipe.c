@@ -2,6 +2,9 @@
 
 #include <string.h>
 
+static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
+                                uint32_t *costume);
+
 static int recipe_key_valid(const char *key) {
     size_t n;
     if (key == NULL || key[0] == '\0') return 0;
@@ -105,17 +108,32 @@ const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key) {
 int PortZwRecipe_ResolveCore(const PortZwRecipe *recipe, PortZwRecipeCore *out,
                              const char **missing_key) {
     PortZwRecipeCore resolved;
+    const char *body_value, *moves_value;
+    uint32_t ignored_costume;
     if (out == NULL || !PortZwRecipe_ValidateCore(recipe, missing_key)) return 0;
-    resolved.body = PortZwRecipe_Get(recipe, "body");
-    resolved.moves = PortZwRecipe_Get(recipe, "moves");
+    memset(&resolved, 0, sizeof(resolved));
+    body_value = PortZwRecipe_Get(recipe, "body");
+    moves_value = PortZwRecipe_Get(recipe, "moves");
+    if (!recipe_parse_fighter(body_value, resolved.body, sizeof(resolved.body),
+                              &ignored_costume)) return 0;
+    if (moves_value == NULL || moves_value[0] == '\\0') {
+        memcpy(resolved.moves, resolved.body, strlen(resolved.body) + 1u);
+    } else {
+        size_t moves_size = strlen(moves_value);
+        if (moves_size >= sizeof(resolved.moves)) return 0;
+        memcpy(resolved.moves, moves_value, moves_size + 1u);
+    }
     resolved.effects = PortZwRecipe_Get(recipe, "effects");
     resolved.voice = PortZwRecipe_Get(recipe, "voice");
     resolved.stance = PortZwRecipe_Get(recipe, "stance");
     resolved.style = PortZwRecipe_Get(recipe, "style");
-    if (resolved.effects == NULL || resolved.effects[0] == '\\0') resolved.effects = resolved.moves;
-    if (resolved.voice == NULL || resolved.voice[0] == '\\0') resolved.voice = resolved.moves;
-    if (resolved.stance == NULL || resolved.stance[0] == '\\0') resolved.stance = resolved.body;
+    if (resolved.effects == NULL || resolved.effects[0] == '\\0') resolved.effects = NULL;
+    if (resolved.voice == NULL || resolved.voice[0] == '\\0') resolved.voice = NULL;
+    if (resolved.stance == NULL || resolved.stance[0] == '\\0') resolved.stance = NULL;
     *out = resolved;
+    if (out->effects == NULL) out->effects = out->moves;
+    if (out->voice == NULL) out->voice = out->moves;
+    if (out->stance == NULL) out->stance = out->body;
     return 1;
 }
 
@@ -159,16 +177,13 @@ int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelReso
 }
 
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key) {
-    static const char *const required[] = { "body", "moves" };
-    size_t i;
+    const char *value;
     if (missing_key != NULL) *missing_key = NULL;
     if (!recipe_valid(recipe)) return 0;
-    for (i = 0u; i < sizeof(required) / sizeof(required[0]); ++i) {
-        const char *value = PortZwRecipe_Get(recipe, required[i]);
-        if (value == NULL || value[0] == '\\0') {
-            if (missing_key != NULL) *missing_key = required[i];
-            return 0;
-        }
+    value = PortZwRecipe_Get(recipe, "body");
+    if (value == NULL || value[0] == '\\0') {
+        if (missing_key != NULL) *missing_key = "body";
+        return 0;
     }
     return 1;
 }
