@@ -1,6 +1,17 @@
 #include <string.h>
 #include "plat_zw_provider.h"
 
+static int provider_valid_folder(const char *folder) {
+    const unsigned char *p = (const unsigned char *)folder;
+    if (folder == NULL || folder[0] == '\0' ||
+        strcmp(folder, ".") == 0 || strcmp(folder, "..") == 0) return 0;
+    while (*p != '\0') {
+        if (*p == '/' || *p == '\\' || *p == ':' || *p < 0x20u || *p == 0x7fu) return 0;
+        ++p;
+    }
+    return 1;
+}
+
 static int provider_copy_path(char *out, size_t capacity, const char *path) {
     size_t n;
     if (out == NULL || capacity == 0u || path == NULL || path[0] == '\0') return 0;
@@ -24,7 +35,8 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
     uint32_t resolved_kind;
     int fighter_id;
     if (provider == NULL || donor == NULL || out_path == NULL ||
-        out_path_capacity == 0u || kind > 12u) return 0;
+        out_path_capacity == 0u || kind > 12u || donor->costume > 4u ||
+        donor->name[0] == '\0') return 0;
     resolved_kind = provider_costume_kind(kind, donor->costume);
     path[0] = '\0';
 
@@ -42,7 +54,7 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
         PortZwProviderModInfo info;
         int template_fighter, status;
         if (provider->inspect_mod == NULL || provider->mod_file == NULL ||
-            provider->stock_file == NULL || donor->name[0] == '\0' ||
+            provider->stock_file == NULL || !provider_valid_folder(donor->name) ||
             (currently_building_folder != NULL &&
              strcmp(donor->name, currently_building_folder) == 0)) return 0;
         memset(&info, 0, sizeof(info));
@@ -59,7 +71,7 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
 
         status = provider->mod_file(provider->context, donor->name,
                                     resolved_kind, path, sizeof(path));
-        if (status < 0) return 0; /* malformed/unreadable override is not "missing" */
+        if (status != 0 && status != 1) return 0; /* malformed/unreadable override is not "missing" */
         if (status == 0) {
             path[0] = '\0';
             if (!provider->stock_file(provider->context, template_fighter,
