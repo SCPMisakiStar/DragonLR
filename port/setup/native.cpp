@@ -1166,8 +1166,8 @@ void step_eu(const std::string &root, const std::string &path) {
     Uint8 head[8];
     Uint32 count;
     iso.read(afs->offset, head, 8);
-    count = afs_entry_count(head);
-    if (!afs_header_supported(head, tlot) || count == 0 || (Uint64)count * 8 + 8 > afs->size) {
+    memcpy(&count, head + 4, 4);
+    if (memcmp(head, "AFS\0", 4) != 0 || count == 0 || (Uint64)count * 8 + 8 > afs->size) {
         throw Stop{"An archive on the European disc image (DATA/PZS3EU1.AFS) is damaged."};
     }
     std::vector<Uint8> buf(1 << 20);
@@ -1196,8 +1196,8 @@ void step_eu(const std::string &root, const std::string &path) {
         check_cancel();
     }
     iso.read(selector->offset, head, 8);
-    count = afs_entry_count(head);
-    if (!afs_header_supported(head, tlot) || count < 2 || selector->size < 24) {
+    memcpy(&count, head + 4, 4);
+    if (memcmp(head, "AFS\0", 4) != 0 || count < 2 || selector->size < 24) {
         throw Stop{"The language selector archive on the European disc image (DATA/PZS3EU0.AFS) is damaged."};
     }
     Uint32 selectorEntry[2];
