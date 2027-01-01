@@ -620,11 +620,26 @@ int main(int, char **) {
     const std::string installName = activity_extra("dragonlr.iso.install");
     const char *internal = SDL_GetAndroidInternalStoragePath();
     std::string dataBase = internal != NULL ? std::string(internal) + "/" : root;
-    if (!Native_Installed(dataBase, installName) && Native_Installed(root, installName)) {
+    const bool installedInternal = Native_Installed(dataBase, installName);
+    const bool installedShared = Native_Installed(root, installName);
+    fprintf(stderr, "bt3: launch args installName='%s' selectedIso='%s'\\n",
+            installName.c_str(), selectedIso.empty() ? "(none)" : selectedIso.c_str());
+    fprintf(stderr, "bt3: storage paths internal='%s' shared='%s'\\n",
+            internal != NULL ? internal : "(null)", root.c_str());
+    fprintf(stderr, "bt3: install markers internal=%d shared=%d\\n",
+            installedInternal ? 1 : 0, installedShared ? 1 : 0);
+    if (!installedInternal && installedShared) {
         dataBase = root; // unpacked into the shared storage by an earlier version
+        fprintf(stderr, "bt3: selecting legacy shared-storage game data\\n");
     }
-    if (!Native_Installed(dataBase, installName) && !Android_InstallGameData(dataBase, selectedIso, installName)) {
-        return 0;
+    if (!Native_Installed(dataBase, installName)) {
+        fprintf(stderr, "bt3: game data is not installed at '%s'; starting in-port installer\\n",
+                dataBase.c_str());
+        if (!Android_InstallGameData(dataBase, selectedIso, installName)) {
+            fprintf(stderr, "bt3: game-data installation did not complete; aborting game startup\\n");
+            return fail("Los datos del juego no están instalados o la instalación no terminó. Revisa el registro de diagnóstico.");
+        }
+        fprintf(stderr, "bt3: in-port installer returned success\\n");
     }
     setenv("HOME", root.c_str(), 1);
     setenv("TMPDIR", root.c_str(), 1);
@@ -633,6 +648,11 @@ int main(int, char **) {
     setenv("BT3_PROGRAM", (root + "bt3").c_str(), 1);
     const std::string dataRoot = dataBase + "gamedata/" + (installName.empty() ? "" : installName + "/");
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
+    struct stat gameDataInfo;
+    const std::string markerPath = dataRoot + ".installed";
+    fprintf(stderr, "bt3: installed marker '%s' exists=%d\\n",
+            markerPath.c_str(), stat(markerPath.c_str(), &gameDataInfo) == 0 ? 1 : 0);
+    fprintf(stderr, "bt3: startup checkpoint: paths configured; loading game library next\\n");
     setenv("BT3_DATA", dataRoot.c_str(), 1);
     setenv("BT3_GS", "gpu", 1);
     // Keep every user-added resource in the same shared folders shown by the Launcher.
@@ -663,6 +683,7 @@ int main(int, char **) {
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
     std::string why;
+    fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\\n");
     void *game = Android_LoadGame(why);
     if (game == NULL) {
         return fail(why.c_str());
