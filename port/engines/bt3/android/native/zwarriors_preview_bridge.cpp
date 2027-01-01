@@ -13,24 +13,76 @@
 #include "plat_zw_recipe.h"
 #include "plat_zw_provider.h"
 #include "plat_zw_runtime.h"
+#include "studio_preview_bridge.h"
 
 /* libmain is a launcher-side process and does not link the game's ADXF runtime.
    Its stock-resource bridge reads the engine's already-extracted pzs3usN files. */
+static int preview_ensure_directory(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) == 0)
+        return S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode);
+    if (errno != ENOENT || mkdir(path, 0700) != 0) return 0;
+    return lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode);
+}
+
+static int preview_write_cache(const char *path, const uint8_t *bytes, size_t size) {
+    int fd;
+    size_t offset = 0u;
+    struct stat st;
+    if (lstat(path, &st) == 0)
+        return S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode) &&
+               (uint64_t)st.st_size == size;
+    if (errno != ENOENT) return 0;
+    fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0) return 0;
+    while (offset < size) {
+        ssize_t written = write(fd, bytes + offset, size - offset);
+        if (written <= 0) { close(fd); unlink(path); return 0; }
+        offset += (size_t)written;
+    }
+    if (fsync(fd) != 0 || close(fd) != 0) { unlink(path); return 0; }
+    return 1;
+}
+
 static int preview_stock_path(int partition, int file_index, char *out, size_t cap) {
     const char *root = getenv("BT3_DATA");
+    const char *mods = getenv("BT3_MODS");
     struct stat st;
     int n;
     if (root == NULL || root[0] == '\0' || partition < 1 || partition > 2 ||
         file_index < 0 || out == NULL || cap == 0u) return 0;
     n = snprintf(out, cap, "%s/pzs3us%d/%05d.bin", root, partition, file_index);
-    if (n < 0 || (size_t)n >= cap || lstat(out, &st) != 0 ||
-        !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode)) {
-        n = snprintf(out, cap, "%s/disc/DATA/pzs3us%d/%05d.bin",
-                     root, partition, file_index);
-        if (n < 0 || (size_t)n >= cap || lstat(out, &st) != 0 ||
-            !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
+    if (n >= 0 && (size_t)n < cap && lstat(out, &st) == 0 &&
+        S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode)) return 1;
+    n = snprintf(out, cap, "%s/disc/DATA/pzs3us%d/%05d.bin",
+                 root, partition, file_index);
+    if (n >= 0 && (size_t)n < cap && lstat(out, &st) == 0 &&
+        S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode)) return 1;
+
+    /* If the installer kept the original AFS instead of extracted loose files,
+       extract only the requested stock entry into a private, bounded cache. */
+    if (mods != NULL && mods[0] != '\0') {
+        char cache_root[1024], cache_part[1200], afs_name[32];
+        uint8_t *bytes = NULL;
+        uint32_t size = 0u;
+        n = snprintf(cache_root, sizeof(cache_root), "%s/.zwafs-cache", mods);
+        if (n < 0 || (size_t)n >= sizeof(cache_root) ||
+            !preview_ensure_directory(cache_root)) return 0;
+        n = snprintf(cache_part, sizeof(cache_part), "%s/pzs3us%d", cache_root, partition);
+        if (n < 0 || (size_t)n >= sizeof(cache_part) ||
+            !preview_ensure_directory(cache_part)) return 0;
+        n = snprintf(out, cap, "%s/%05d.bin", cache_part, file_index);
+        if (n < 0 || (size_t)n >= cap) return 0;
+        if (lstat(out, &st) == 0)
+            return S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode);
+        snprintf(afs_name, sizeof(afs_name), "PZS3US%d.AFS", partition);
+        if (!StudioPreview_ExtractAfsEntry(root, afs_name, file_index,
+                                           &bytes, &size)) return 0;
+        int ok = size > 0u && preview_write_cache(out, bytes, size);
+        free(bytes);
+        return ok;
     }
-    return 1;
+    return 0;
 }
 
 extern "C" int Port_FilePath(int ptid, int flid, const char *fname,
