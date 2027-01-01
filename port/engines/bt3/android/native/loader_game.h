@@ -3,6 +3,6 @@
 
 #include <string>
 
-void *Android_LoadGame(std::string &why);
+void *Android_LoadGame(std::string &why, bool diagnostics = false);
 
 #endif
