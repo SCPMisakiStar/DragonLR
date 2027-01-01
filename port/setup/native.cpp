@@ -232,6 +232,29 @@ public:
         if ((Uint64)count * 8 + 8 > archive.size) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
+        // TLOT-only VOL investigation: capture raw header/table words without relaxing
+        // any validation or changing the interpretation used by the extractor.
+        if (volLayout) {
+            Uint8 raw[72] = {};
+            const size_t rawBytes = archive.size < sizeof(raw) ? (size_t)archive.size : sizeof(raw);
+            iso.read(archive.offset, raw, rawBytes);
+            char dump[3 * sizeof(raw) + 1] = {};
+            size_t used = 0;
+            for (size_t i = 0; i < rawBytes && used + 4 < sizeof(dump); ++i) {
+                used += (size_t)snprintf(dump + used, sizeof(dump) - used, "%02X%s",
+                                         raw[i], (i + 1 == rawBytes) ? "" : " ");
+            }
+            say("[diag] TLOT VOL raw header/table bytes " + archive.path + ": " + dump);
+            const Uint32 sampleCount = count < 8 ? count : 8;
+            for (Uint32 i = 0; i < sampleCount; ++i) {
+                Uint32 a = 0, b = 0;
+                memcpy(&a, raw + 8 + (size_t)i * 8, sizeof(a));
+                memcpy(&b, raw + 12 + (size_t)i * 8, sizeof(b));
+                say("[diag] TLOT VOL raw entry " + archive.path + " index=" + std::to_string(i) +
+                    " word0=" + std::to_string(a) + " word1=" + std::to_string(b) +
+                    " swappedOffset=" + std::to_string(b) + " swappedSize=" + std::to_string(a));
+            }
+        }
     }
 
     void read(Uint32 index, Uint32 &offset, Uint32 &size) {
