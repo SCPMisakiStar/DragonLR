@@ -2,6 +2,8 @@
 #include "sys/common.h"
 #include "sys/file.h"
 #include "sys/heap.h"
+#include "sys/snd.h"
+#include <stdio.h>
 
 /* libc */
 extern void *memset(void *dst, s32 value, u32 size);
@@ -29,6 +31,7 @@ void Common_LoadBoot(void) {
 void Common_Reload(void) {
     CommonRes *res = gCommonRes;
     void *bank;
+    s32 bankSize = File_GetSize(COMMON_FILE_SND_BANK);
 
     File_CancelRequests();
     res->data[0] = File_RequestSized(2, res->data[0], res->size[0]);
@@ -38,7 +41,24 @@ void Common_Reload(void) {
     while (!File_UpdateRequests()) {
     }
     File_CancelRequests();
-    Snd_LoadBank(1, bank, 1);
+    if (bank != NULL && bankSize >= (s32)sizeof(SndBankFile)) {
+        const SndBankFile *header = (const SndBankFile *)bank;
+        if (header->bodyOfs >= sizeof(SndBankFile) &&
+            header->bodyOfs <= header->hdOfs &&
+            header->hdOfs <= header->seqOfs &&
+            header->seqOfs <= header->endOfs &&
+            header->endOfs <= (u32)bankSize) {
+            Snd_LoadBank(1, bank, 1);
+        } else {
+            fprintf(stderr,
+                    "[snddiag] common bank file=%d bytes=%d invalid offsets body=%u hd=%u seq=%u end=%u\\n",
+                    COMMON_FILE_SND_BANK, bankSize, header->bodyOfs, header->hdOfs,
+                    header->seqOfs, header->endOfs);
+        }
+    } else {
+        fprintf(stderr, "[snddiag] common bank file=%d invalid buffer bytes=%d\\n",
+                COMMON_FILE_SND_BANK, bankSize);
+    }
     Heap_Free(bank);
 }
 
