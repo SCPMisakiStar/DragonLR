@@ -359,6 +359,9 @@ int main(void) {
         strcpy(path, "preserve");
         CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 10u, path, sizeof(path)));
         CHECK(strcmp(path, "preserve") == 0);
+        CHECK(!PortZwProvider_StockFileFromArchive(&archive,
+              (int)PORT_ZW_PROVIDER_ROSTER_COUNT, 0u, path, sizeof(path)));
+        CHECK(strcmp(path, "preserve") == 0);
         gStockStatus = 0;
         CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
         CHECK(strcmp(path, "preserve") == 0);
