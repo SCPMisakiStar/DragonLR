@@ -1321,6 +1321,7 @@ int main(void) {
         CHECK(merged_chain == NULL && merged_chain_size == 0u);
     }
     CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
+    CHECK(chain_info.node_a[0] == 0x47u);
     CHECK(chain_info.active_a == 1u && chain_info.active_b == 1u);
     CHECK(chain_info.node_a[0] == 0x47u && chain_info.node_b[0] == 0x48u);
     chain_table[1] = 0xa2u; /* node IDs outside the 162-node model domain are invalid */
