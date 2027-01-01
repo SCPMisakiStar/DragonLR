@@ -440,8 +440,10 @@ static int provider_fs_list_folder(void *context, uint32_t wanted,
         if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || name[0] == '.') continue;
         n = strlen(name);
         if (n == 0u || n >= PORT_ZW_PROVIDER_FOLDER_CAPACITY) continue;
-        if (snprintf(full, sizeof(full), "%s/%s", fs->root, name) >= (int)sizeof(full))
-            goto done;
+        {
+            int path_len = snprintf(full, sizeof(full), "%s/%s", fs->root, name);
+            if (path_len < 0 || (size_t)path_len >= sizeof(full)) goto done;
+        }
         if (lstat(full, &st) != 0) goto done;
         if (S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode)) continue;
         if (found++ != (int)wanted) continue;
@@ -470,8 +472,10 @@ static int provider_fs_read_metadata(void *context, const char *folder,
         !provider_fs_join(fs, folder, directory, sizeof(directory))) return -1;
     if (lstat(directory, &st) != 0 || S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode))
         return -1;
-    if (snprintf(path, sizeof(path), "%s/mod.txt", directory) >= (int)sizeof(path))
-        return -1;
+    {
+        int path_len = snprintf(path, sizeof(path), "%s/mod.txt", directory);
+        if (path_len < 0 || (size_t)path_len >= sizeof(path)) return -1;
+    }
     if (lstat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
     if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
         (uint64_t)st.st_size > capacity || (uint64_t)st.st_size > PORT_ZW_PROVIDER_METADATA_CAPACITY)
