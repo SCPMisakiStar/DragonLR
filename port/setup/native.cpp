@@ -868,7 +868,7 @@ void step_disc(Iso &iso, const std::string &path, bool flexible, bool tlot) {
         " disc structure; checksum differences were tolerated");
 }
 
-void step_data(Iso &iso, const std::string &root, const std::string &installName, bool repair) {
+void step_data(Iso &iso, const std::string &root, const std::string &installName, bool repair, bool tlot) {
     step("Game data");
     say("[diag] Entered Game data stage.");
     say("[diag] Preparing installation paths.");
@@ -1258,7 +1258,7 @@ void work(std::string root, std::string path, std::string eu, std::string instal
             say(std::string("[diag] ISO identification mode: ") + mode);
             step_disc(iso, path, flexible, tlot);
             check_cancel();
-            step_data(iso, root, installName, repair);
+            step_data(iso, root, installName, repair, tlot);
             check_cancel();
         }
         if (!eu.empty()) {
