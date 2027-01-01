@@ -873,6 +873,8 @@ int PortZwProvider_InitFilesystemProvider(
     if (n >= sizeof(context->mods_root)) return 0;
     memcpy(context->mods_root, mods_root, n + 1u);
     context->stock_archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
+    context->stock_archive.face_file = PORT_ZW_PROVIDER_FACE_FILE;
+    context->stock_archive.data_file = PORT_ZW_PROVIDER_DATA_FILE;
     context->stock_archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
     context->registry_ready = 1;
     memset(out_provider, 0, sizeof(*out_provider));
@@ -944,9 +946,21 @@ int PortZwProvider_StockFileFromArchive(void *context, int fighter_id,
     size_t length;
     if (archive == NULL || path == NULL || path_capacity == 0u ||
         path_capacity > 0x7fffffffu || fighter_id < 0 ||
-        (uint32_t)fighter_id >= archive->fighter_count || kind > 9u ||
-        archive->model_file == 0u) return 0;
-    file_id = (uint64_t)archive->model_file + (uint64_t)(uint32_t)fighter_id * 10u + kind;
+        (uint32_t)fighter_id >= archive->fighter_count) return 0;
+    if (kind <= 9u) {
+        if (archive->model_file == 0u) return 0;
+        file_id = (uint64_t)archive->model_file +
+            (uint64_t)(uint32_t)fighter_id * 10u + kind;
+    } else if (kind == 10u) {
+        if (archive->face_file == 0u) return 0;
+        file_id = (uint64_t)archive->face_file + (uint32_t)fighter_id;
+    } else if (kind == 11u || kind == 12u) {
+        if (archive->data_file == 0u) return 0;
+        file_id = (uint64_t)archive->data_file +
+            (uint64_t)(uint32_t)fighter_id * 2u + (kind - 11u);
+    } else {
+        return 0;
+    }
     if (file_id == 0u || file_id > 0x7fffffffULL) return 0;
     if (file_id < FILE_PT2_FIRST_ID) {
         ptid = 1;
