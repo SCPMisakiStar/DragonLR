@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/zw-tests.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT HUP INT TERM
 CC="${CC:-cc}"
-CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
+CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/include -I$ROOT/port/include"
 "$CC" $CFLAGS \
     "$ROOT/port/src/plat_pak_inspector.c" \
     "$ROOT/port/src/plat_zw_pak.c" \
