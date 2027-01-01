@@ -26,7 +26,8 @@ int main(void) {
     static const PortZwRecipeModelBinding catalogue[] = {
         {"Goku", 2u, &body_model},
         {"Vegeta", 0u, &hair_model},
-        {"Raditz", 1u, &overlay_model}
+        {"Raditz", 1u, &overlay_model},
+        {"Goku", 0u, &body_model}
     };
     const PortZwModelInfo *resolved_body = NULL;
     uint32_t resolved_costume = 0u;
@@ -116,6 +117,24 @@ int main(void) {
     CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &overlay_model);
     CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
     CHECK(donors[PORT_ZW_SLOT_HEAD].layer_selected == 0);
+    {
+        PortZwComposeExtraLayer extra[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
+        CHECK(PortZwRecipe_Set(&reparsed, "extra1", "hair:Raditz, costume 1"));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra2", "tail:Goku"));
+        CHECK(PortZwRecipe_BuildExtraLayers(&reparsed, catalogue,
+                                            sizeof(catalogue) / sizeof(catalogue[0]), extra));
+        CHECK(extra[0].selected == 1 && extra[0].model == &overlay_model);
+        CHECK(extra[0].slot == PORT_ZW_SLOT_HAIR && extra[0].tail == 0);
+        CHECK(extra[1].selected == 1 && extra[1].model == &body_model);
+        CHECK(extra[1].slot == PORT_ZW_SLOT_EXTRAS && extra[1].tail == 1);
+        CHECK(extra[2].selected == 0 && extra[3].selected == 0);
+        memset(extra, 0x5a, sizeof(extra));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra3", "unknown:Goku"));
+        CHECK(!PortZwRecipe_BuildExtraLayers(&reparsed, catalogue,
+                                             sizeof(catalogue) / sizeof(catalogue[0]), extra));
+        CHECK(((const unsigned char *)extra)[0] == 0x5a);
+        CHECK(PortZwRecipe_Remove(&reparsed, "extra3"));
+    }
     CHECK(PortZwRecipe_Set(&reparsed, "body", "Missing fighter"));
     CHECK(!PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                     sizeof(catalogue) / sizeof(catalogue[0]),
