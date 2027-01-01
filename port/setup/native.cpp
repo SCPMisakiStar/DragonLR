@@ -405,6 +405,16 @@ bool checked_mul(Uint64 a, Uint64 b, Uint64 &result) {
     return true;
 }
 
+bool add_repair_backup_space(const std::string &path, Uint64 &backupBytes, Uint64 &largest) {
+    struct stat info;
+    if (stat(path.c_str(), &info) != 0) return errno == ENOENT;
+    if (!S_ISREG(info.st_mode)) return false;
+    const Uint64 size = (Uint64)info.st_size;
+    if (!checked_add(backupBytes, size)) return false;
+    if (size > largest) largest = size;
+    return true;
+}
+
 void verify_android_outputs(const std::string &data, Iso &iso,
                             const std::vector<const IsoFile *> &take, bool repair) {
     Uint64 verified = 0;
@@ -465,8 +475,8 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
                 if (!checked_add(bytes, f->size) || !checked_add(files, 1)) {
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
                 }
-                if (repair && regular_file_exists(out) && !checked_add(backupBytes, f->size)) {
-                    throw Stop{"Repair backup size exceeds Android's supported storage accounting range."};
+                if (repair && !add_repair_backup_space(out, backupBytes, largest)) {
+                    throw Stop{"Repair backup size could not be safely accounted for."};
                 }
                 if (f->size > largest) largest = f->size;
             }
@@ -495,8 +505,8 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
                 if (!checked_add(bytes, size) || !checked_add(files, 1)) {
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
                 }
-                if (repair && regular_file_exists(output) && !checked_add(backupBytes, size)) {
-                    throw Stop{"Repair backup size exceeds Android's supported storage accounting range."};
+                if (repair && !add_repair_backup_space(output, backupBytes, largest)) {
+                    throw Stop{"Repair backup size could not be safely accounted for."};
                 }
                 if (size > largest) largest = size;
             }
