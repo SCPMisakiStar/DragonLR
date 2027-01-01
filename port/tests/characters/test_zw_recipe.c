@@ -156,6 +156,10 @@ static int resolve_model(const char *donor, const PortZwModelInfo **model, void 
         *model = &gModels[1];
         return 1;
     }
+    if (strcmp(donor, "Goku, costume 3") == 0) {
+        *model = &gModels[1];
+        return 1;
+    }
     return 0;
 }
 
