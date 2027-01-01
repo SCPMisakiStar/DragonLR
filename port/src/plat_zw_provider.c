@@ -217,3 +217,36 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
     }
     return 0;
 }
+
+
+int PortZwProvider_MapArchiveIndex(uint32_t archive_index, uint32_t model_file,
+                                   uint32_t face_file, uint32_t data_file,
+                                   uint32_t fighter_count, int *fighter_id,
+                                   uint32_t *kind) {
+    uint32_t file_id, offset, fighter, resource_kind;
+    if (fighter_id == NULL || kind == NULL || fighter_count == 0u ||
+        archive_index == 0xffffffffu) return 0;
+    file_id = archive_index + 1u;
+    if (file_id <= archive_index) return 0;
+    if (file_id >= model_file &&
+        file_id - model_file < fighter_count * 10u) {
+        offset = file_id - model_file;
+        fighter = offset / 10u;
+        resource_kind = offset % 10u;
+    } else if (file_id >= face_file &&
+               file_id - face_file < fighter_count) {
+        fighter = file_id - face_file;
+        resource_kind = 10u;
+    } else if (file_id >= data_file &&
+               file_id - data_file < fighter_count * 2u) {
+        offset = file_id - data_file;
+        fighter = offset / 2u;
+        resource_kind = 11u + (offset % 2u);
+    } else {
+        return 0;
+    }
+    if (fighter > 0x7fffffffU) return 0;
+    *fighter_id = (int)fighter;
+    *kind = resource_kind;
+    return 1;
+}
