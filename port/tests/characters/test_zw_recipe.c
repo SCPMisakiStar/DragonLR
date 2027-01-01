@@ -369,6 +369,77 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
     return n > 0 && (size_t)n < capacity;
 }
 
+static int write_test_model_pak(const char *path) {
+    unsigned char bytes[1024];
+    FILE *fp;
+    memset(bytes, 0, sizeof(bytes));
+    test_write_le32(bytes, 200u);
+    test_write_le32(bytes + 4u, 900u);
+    fp = fopen(path, "wb");
+    if (fp == NULL) return 0;
+    if (fwrite(bytes, 1u, sizeof(bytes), fp) != sizeof(bytes)) {
+        fclose(fp);
+        return 0;
+    }
+    return fclose(fp) == 0;
+}
+
+static int test_filesystem_provider(void) {
+    char root[] = "/tmp/zw-provider-XXXXXX";
+    char goku_dir[512], batch_dir[512], file_path[1024], metadata_path[1024];
+    char resolved_path[512];
+    PortZwProviderFilesystemModContext context;
+    PortZwProvider provider;
+    PortZwRecipeDonorIdentity donor;
+    PortZwProviderModInfo info;
+    int fighter_id = -1;
+    int ok = 0;
+    if (mkdtemp(root) == NULL) return 0;
+    snprintf(goku_dir, sizeof(goku_dir), "%s/GokuMod", root);
+    snprintf(batch_dir, sizeof(batch_dir), "%s/BatchMod", root);
+    if (mkdir(goku_dir, 0700) != 0 || mkdir(batch_dir, 0700) != 0) goto done;
+    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", goku_dir);
+    if (!write_test_model_pak(file_path)) goto done;
+    snprintf(metadata_path, sizeof(metadata_path), "%s/mod.txt", goku_dir);
+    {
+        FILE *fp = fopen(metadata_path, "wb");
+        if (fp == NULL) goto done;
+        if (fputs("mode=new\ntemplate=0\n", fp) < 0 || fclose(fp) != 0) goto done;
+    }
+    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", batch_dir);
+    if (!write_test_model_pak(file_path)) goto done;
+    snprintf(file_path, sizeof(file_path), "%s/Vegeta_0_1p.pak", batch_dir);
+    if (!write_test_model_pak(file_path)) goto done;
+    if (!PortZwProvider_InitFilesystemProvider(&context, root, &provider)) goto done;
+    CHECK(provider.context == &context);
+    CHECK(provider.resolve_roster != NULL && provider.inspect_mod != NULL &&
+          provider.mod_file != NULL && provider.stock_file != NULL);
+    CHECK(provider.resolve_roster(provider.context, "Goku (Early)", &fighter_id) == 1);
+    CHECK(fighter_id == 0);
+    CHECK(PortZwProvider_FilesystemInspectMod(&context, "GokuMod", NULL, &info));
+    CHECK(info.is_new == 1 && info.template_fighter == 0 && info.chara == 0);
+    CHECK(!PortZwProvider_FilesystemInspectMod(&context, "GokuMod", "GokuMod", &info));
+    CHECK(PortZwRecipe_ParseDonorIdentity("mod/GokuMod", &donor));
+    CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 0u,
+                                         resolved_path, sizeof(resolved_path)));
+    CHECK(strstr(resolved_path, "GokuMod/Goku_0_1p.pak") != NULL);
+    CHECK(!PortZwProvider_FilesystemInspectMod(&context, "BatchMod", NULL, &info));
+    ok = 1;
+done:
+    unlink(metadata_path);
+    unlink(file_path);
+    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", goku_dir);
+    unlink(file_path);
+    rmdir(goku_dir);
+    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", batch_dir);
+    unlink(file_path);
+    snprintf(file_path, sizeof(file_path), "%s/Vegeta_0_1p.pak", batch_dir);
+    unlink(file_path);
+    rmdir(batch_dir);
+    rmdir(root);
+    return ok;
+}
+
 int main(void) {
     {
         PortZwProviderStockArchive archive;
@@ -437,6 +508,7 @@ int main(void) {
     }
     CHECK(test_filesystem_scan());
     CHECK(test_filesystem_registry());
+    CHECK(test_filesystem_provider());
     CHECK(test_provider_pak_classification());
     {
         int fighter_id = -99;
