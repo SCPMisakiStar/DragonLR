@@ -24,7 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.json.JSONObject;
 
-/** Small recipe authoring screen. It does not generate or enable a playable fighter. */
+/** Recipe editor backed by the native package builder and isolated GLES3 model preview. */
 final class ZWarriorsRecipeEditor {
     private static final String[] SLOT_KEYS = {
             "hair", "head", "face", "chest", "waist", "upperarms",
