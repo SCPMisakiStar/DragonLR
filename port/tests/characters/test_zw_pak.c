@@ -117,6 +117,8 @@ int main(void) {
     unsigned char base_effects[0x1000];
     unsigned char skill_effects[0x1000];
     unsigned char tech_effects[0x1000];
+    unsigned char tech_fx_override[0x1000];
+    unsigned char tech_fx_override_blob[7] = {4u, 3u, 2u, 1u, 8u, 7u, 6u};
     unsigned char base_camera_pack[0x1000], donor_camera_pack[0x1000];
     unsigned char base_common_pack[0x2000], donor_common_pack[0x2000];
     unsigned char camera_base_effects[0x4000], camera_donor_effects[0x4000];
@@ -439,20 +441,26 @@ int main(void) {
     free(composed_effects);
     composed_effects = NULL;
     composed_effects_size = 0u;
-    effects_spec.technique_fx_paks[0] = skill_effects;
-    effects_spec.technique_fx_sizes[0] = skill_effects_size;
-    effects_spec.technique_fx_from[0] = 1u;
-    CHECK(PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
-                                        &composed_effects, &composed_effects_size,
-                                        &companion_info));
-    CHECK(PortPak_InspectMemory(skill_effects, skill_effects_size, &composed_anim_info));
-    CHECK(PortPak_GetEntry(skill_effects, skill_effects_size, &composed_anim_info,
-                           1u, &source_anim_entry));
+    {
+        size_t override_size = make_pak_with_entry_at(tech_fx_override, sizeof(tech_fx_override),
+                                                      5u, 3u, tech_fx_override_blob,
+                                                      sizeof(tech_fx_override_blob));
+        CHECK(override_size != 0u);
+        effects_spec.technique_fx_paks[0] = tech_fx_override;
+        effects_spec.technique_fx_sizes[0] = override_size;
+        effects_spec.technique_fx_from[0] = 1u;
+        CHECK(PortZwEffects_BuildWarriorPak(base_effects, base_effects_size, &effects_spec,
+                                            &composed_effects, &composed_effects_size,
+                                            &companion_info));
+        CHECK(PortPak_InspectMemory(tech_fx_override, override_size, &composed_anim_info));
+        CHECK(PortPak_GetEntry(tech_fx_override, override_size, &composed_anim_info,
+                               3u, &source_anim_entry));
+    }
     CHECK(PortPak_InspectMemory(composed_effects, composed_effects_size, &composed_anim_info));
     CHECK(PortPak_GetEntry(composed_effects, composed_effects_size, &composed_anim_info,
                            2u, &output_anim_entry));
     CHECK(source_anim_entry.size == output_anim_entry.size);
-    CHECK(memcmp(skill_effects + source_anim_entry.offset,
+    CHECK(memcmp(tech_fx_override + source_anim_entry.offset,
                  (const unsigned char *)composed_effects + output_anim_entry.offset,
                  source_anim_entry.size) == 0);
     effects_spec.technique_fx_paks[0] = NULL;
