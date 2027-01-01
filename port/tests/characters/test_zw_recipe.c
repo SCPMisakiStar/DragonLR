@@ -117,6 +117,28 @@ int main(void) {
     CHECK(donors[PORT_ZW_SLOT_HAIR].layer_model == &overlay_model);
     CHECK(donors[PORT_ZW_SLOT_HEAD].selected == 0);
     CHECK(donors[PORT_ZW_SLOT_HEAD].layer_selected == 0);
+    /* Legacy torso/arms/legs keys expand to their original multi-slot groups. */
+    CHECK(PortZwRecipe_Set(&reparsed, "torso", "Vegeta"));
+    CHECK(PortZwRecipe_Set(&reparsed, "arms", "Raditz, costume 1"));
+    CHECK(PortZwRecipe_Set(&reparsed, "+legs", "none"));
+    CHECK(PortZwRecipe_Set(&reparsed, "hands", "none"));
+    CHECK(PortZwRecipe_BuildDonors(&reparsed, catalogue,
+                                   sizeof(catalogue) / sizeof(catalogue[0]),
+                                   &resolved_body, &resolved_costume, donors));
+    CHECK(donors[PORT_ZW_SLOT_CHEST].selected == 1 &&
+          donors[PORT_ZW_SLOT_CHEST].model == &hair_model);
+    CHECK(donors[PORT_ZW_SLOT_WAIST].selected == 1 &&
+          donors[PORT_ZW_SLOT_WAIST].model == &hair_model);
+    CHECK(donors[PORT_ZW_SLOT_UPPER_ARMS].selected == 1 &&
+          donors[PORT_ZW_SLOT_UPPER_ARMS].model == &overlay_model);
+    CHECK(donors[PORT_ZW_SLOT_FOREARMS].selected == 1 &&
+          donors[PORT_ZW_SLOT_FOREARMS].model == &overlay_model);
+    CHECK(donors[PORT_ZW_SLOT_HANDS].empty == 1 &&
+          donors[PORT_ZW_SLOT_HANDS].selected == 0);
+    CHECK(donors[PORT_ZW_SLOT_HIPS].layer_empty == 1 &&
+          donors[PORT_ZW_SLOT_HIPS].layer_selected == 0);
+    CHECK(donors[PORT_ZW_SLOT_SHINS].layer_empty == 1 &&
+          donors[PORT_ZW_SLOT_FEET].layer_empty == 1);
     {
         PortZwComposeExtraLayer extra[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
         CHECK(PortZwRecipe_Set(&reparsed, "extra1", "hair:Raditz, costume 1"));
