@@ -208,8 +208,9 @@ final class ZWarriorsRecipeEditor {
                     .setPositiveButton("Aceptar", null).show();
             return;
         }
-        String packageId = packageSlug + "-" +
-                Long.toString(System.currentTimeMillis(), 36);
+        // Stable package IDs let the native installer atomically replace this recipe's
+        // previous generated fighter instead of accumulating timestamped duplicates.
+        String packageId = "zw-" + packageSlug;
         ProgressDialog progress = new ProgressDialog(activity);
         progress.setMessage("Generando y validando el personaje...");
         progress.setCancelable(false);
