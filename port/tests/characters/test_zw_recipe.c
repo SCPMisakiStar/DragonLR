@@ -54,6 +54,35 @@ static uint32_t gModFileKind;
 static uint32_t gModCalls[4];
 static uint32_t gModCallCount;
 
+typedef struct ProviderFolderFixture {
+    const char *names[4];
+    const char *metadata[4];
+} ProviderFolderFixture;
+
+static int provider_list_folder(void *context, uint32_t index, char *folder, size_t capacity) {
+    ProviderFolderFixture *fixture = (ProviderFolderFixture *)context;
+    int n;
+    if (index >= 4u || fixture->names[index] == NULL) return 0;
+    n = snprintf(folder, capacity, "%s", fixture->names[index]);
+    return n > 0 && (size_t)n < capacity ? 1 : -1;
+}
+
+static int provider_read_metadata(void *context, const char *folder,
+                                  void *buffer, size_t capacity, size_t *size) {
+    ProviderFolderFixture *fixture = (ProviderFolderFixture *)context;
+    uint32_t i;
+    for (i = 0u; i < 4u && fixture->names[i] != NULL; ++i) {
+        if (strcmp(fixture->names[i], folder) == 0) {
+            if (fixture->metadata[i] == NULL) return 0;
+            *size = strlen(fixture->metadata[i]);
+            if (*size > capacity) return -1;
+            memcpy(buffer, fixture->metadata[i], *size);
+            return 1;
+        }
+    }
+    return -1;
+}
+
 static int provider_roster(void *context, const char *name, int *fighter_id) {
     (void)context;
     if (strcmp(name, "Goku") != 0 || fighter_id == NULL) return 0;
@@ -313,6 +342,27 @@ int main(void) {
                                                     sizeof(metadata) - 1u, &parsed));
             CHECK(!PortZwProvider_ParseModMetadata("Test Fighter", "mode=unknown\n",
                                                     sizeof("mode=unknown\n") - 1u, &parsed));
+        }
+
+        {
+            ProviderFolderFixture fixture = {
+                {"Test Fighter", "Replacement", NULL, NULL},
+                {"mode=new\\ntemplate=12\\n", "mode=replace\\ntarget=7\\n", NULL, NULL}
+            };
+            PortZwProviderFolderOps ops;
+            PortZwProviderRegistry registry;
+            ops.context = &fixture;
+            ops.list_folder = provider_list_folder;
+            ops.read_metadata = provider_read_metadata;
+            CHECK(PortZwProvider_BuildRegistry(&ops, &registry));
+            CHECK(registry.count == 2u);
+            CHECK(PortZwProvider_FindMod(&registry, "Test Fighter") != NULL);
+            CHECK(PortZwProvider_FindMod(&registry, "Test Fighter")->template_fighter == 12);
+            CHECK(PortZwProvider_FindMod(&registry, "Replacement")->target == 7);
+            CHECK(PortZwProvider_FindMod(&registry, "replacement") == NULL);
+            fixture.names[2] = "../escape";
+            fixture.names[3] = NULL;
+            CHECK(!PortZwProvider_BuildRegistry(&ops, &registry));
         }
 
         CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
