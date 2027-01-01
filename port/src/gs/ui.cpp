@@ -88,6 +88,7 @@ bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
 void ModernHud_Draw(void);
 extern "C" void ModernHud_PauseMenuPresented(void);
+extern "C" void ModernHud_PauseMenuNotPresented(void);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
 static Uint64 sCapUntil;                       // ... until then: a controller has no button that is not a binding, so the wait ends by itself
@@ -2420,6 +2421,10 @@ static bool frame_build(void) {
     }
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
     if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !bars && !banner && !saving && !mods && !skills && !modernHud)) {
+        /* A previous frame may have drawn the pause menu before the UI renderer
+           was stopped or became inactive. Do not let that stale acknowledgement
+           suppress the game's native fallback menu. */
+        ModernHud_PauseMenuNotPresented();
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
