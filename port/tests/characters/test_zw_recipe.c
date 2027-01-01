@@ -83,7 +83,8 @@ static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
         return 1;
     }
     if (donor->kind == PORT_ZW_RECIPE_DONOR_ROSTER &&
-        strcmp(donor->name, "Goku") == 0 && donor->costume == 3u) {
+        strcmp(donor->name, "Goku") == 0 &&
+        (donor->costume == 0u || donor->costume == 3u)) {
         *model = &gModels[1];
         return 1;
     }
