@@ -843,7 +843,7 @@ static int runtime_package_manifest(const PortZwRuntimeResourceSet *resources,
         "{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"%s\","
         "\"name\":\"%s\",\"version\":\"1\",\"base_character_id\":%d,"
         "\"assets\":[\"portrait.cdbt\",\"model.pak\",\"animation_a.pak\","
-        "\"animation_b.pak\",\"stance.pak\",\"voice_model.pak\",\"style_model.pak\"],"
+        "\"animation_b.pak\",\"stance.pak\",\"voice_model.pak\",\"style_model.pak\",\"side_data_p1.bin\",\"side_data_p2.bin\"],"
         "\"resources\":{\"portrait\":\"portrait.cdbt\",\"model\":\"model.pak\","
         "\"animation_a\":\"animation_a.pak\",\"animation_b\":\"animation_b.pak\","
         "\"voice\":\"\",\"side_data\":\"\"}}",
