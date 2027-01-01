@@ -317,7 +317,7 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
 }
 
 
-int PortZwProvider_MapArchiveIndex(uint32_t archive_index, uint32_t model_file,
+int PortZwProvider_MapArchiveIndexWithLayout(uint32_t archive_index, uint32_t model_file,
                                    uint32_t face_file, uint32_t data_file,
                                    uint32_t fighter_count, int *fighter_id,
                                    uint32_t *kind) {
