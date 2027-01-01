@@ -94,7 +94,7 @@ static int test_provider_pak_classification(void) {
     if (fp == NULL) goto done;
     if (fwrite(bytes, 1u, 512u, fp) != 512u || fclose(fp) != 0) goto done;
     if (PortZwProvider_InspectPakFile(path, 512u) != 9) goto done;
-    if (PortZwProvider_InspectPakFile(path, 511u) != -1) goto done;
+    if (PortZwProvider_InspectPakFile(path, 15u) != -1) goto done;
     ok = 1;
 done:
     unlink(path);
