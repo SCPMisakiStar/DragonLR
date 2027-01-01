@@ -1503,6 +1503,7 @@ int main(void) {
         memset(&body_model, 0, sizeof(body_model));
         body_model.record_count = 2u;
         body_model.records[0].node = 0u; /* native pose extraction requires the root bone */
+        CHECK(body_model.records[0].node == PORT_ZW_MODEL_ROOT_NODE);
         body_model.records[0].parent = -1;
         body_model.records[1].node = 16u;
         body_model.records[1].parent = 0;
