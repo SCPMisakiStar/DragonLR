@@ -364,11 +364,11 @@ void install_tbo_button_art(const std::string &root) {
         const std::string from = std::string("engine_tbo/ui/") + name + ".webp";
         const std::string to = directory + name + ".png";
         const int64_t expected = asset_size(from.c_str());
-        if (expected < 0) { fprintf(stderr, "bt3: missing WebP button asset: %s\n", name); continue; }
-        if (!decode_webp_asset_to_png(from.c_str(), to)) { fprintf(stderr, "bt3: WebP button decode failed: %s\n", name); continue; }
+        if (expected < 0) { fprintf(stderr, "bt3: missing WebP button asset: %s\\n", name); continue; }
+        if (!decode_webp_asset_to_png(from.c_str(), to)) { fprintf(stderr, "bt3: WebP button decode failed: %s\\n", name); continue; }
         struct stat st;
-        if (stat(to.c_str(), &st) != 0 || st.st_size <= 0) { fprintf(stderr, "bt3: invalid decoded button PNG: %s\n", name); continue; }
-        fprintf(stderr, "bt3: installed button %s (%lld APK bytes)\n", name, (long long)expected);
+        if (stat(to.c_str(), &st) != 0 || st.st_size <= 0) { fprintf(stderr, "bt3: invalid decoded button PNG: %s\\n", name); continue; }
+        fprintf(stderr, "bt3: installed button %s (%lld APK bytes)\\n", name, (long long)expected);
     }
 }
 // Install the bundled English catalogs into the shared app folder. Existing files are user data:
