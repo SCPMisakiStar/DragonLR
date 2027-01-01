@@ -7,9 +7,9 @@ static int provider_valid_folder(const char *folder);
 static int provider_parse_integer(const char *value, int *out) {
     char *end;
     long parsed;
-    if (value == NULL || value[0] == '\\0') return 0;
+    if (value == NULL || value[0] == '\0') return 0;
     parsed = strtol(value, &end, 10);
-    if (end == value || *end != '\\0' || parsed < -1L || parsed > 2147483647L) return 0;
+    if (end == value || *end != '\0' || parsed < -1L || parsed > 2147483647L) return 0;
     *out = (int)parsed;
     return 1;
 }
@@ -20,7 +20,7 @@ int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t
     PortZwProviderModInfo parsed;
     size_t pos = 0u;
     if (!provider_valid_folder(folder) || text == NULL || out == NULL ||
-        size > 65536u || (size != 0u && memchr(text, '\\0', size) != NULL)) return 0;
+        size > 65536u || (size != 0u && memchr(text, '\0', size) != NULL)) return 0;
     memset(&parsed, 0, sizeof(parsed));
     parsed.target = -1;
     parsed.template_fighter = -1;
@@ -30,25 +30,25 @@ int PortZwProvider_ParseModMetadata(const char *folder, const void *text, size_t
     while (pos < size) {
         char line[256];
         size_t len = 0u, start, eq;
-        while (pos < size && bytes[pos] != '\\n' && bytes[pos] != '\\r') {
+        while (pos < size && bytes[pos] != '\n' && bytes[pos] != '\r') {
             if (len + 1u >= sizeof(line)) return 0;
             line[len++] = bytes[pos++];
         }
-        while (pos < size && (bytes[pos] == '\\n' || bytes[pos] == '\\r')) ++pos;
-        line[len] = '\\0';
+        while (pos < size && (bytes[pos] == '\n' || bytes[pos] == '\r')) ++pos;
+        line[len] = '\0';
         start = 0u;
-        while (start < len && (line[start] == ' ' || line[start] == '\\t')) ++start;
+        while (start < len && (line[start] == ' ' || line[start] == '\t')) ++start;
         if (start == len || line[start] == '#') continue;
         eq = start;
         while (eq < len && line[eq] != '=') ++eq;
         if (eq == len) continue;
-        line[eq] = '\\0';
+        line[eq] = '\0';
         {
             size_t key_end = eq, value_start = eq + 1u, value_end = len;
             int number;
-            while (key_end > start && (line[key_end - 1u] == ' ' || line[key_end - 1u] == '\\t')) line[--key_end] = '\\0';
-            while (value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\\t')) ++value_start;
-            while (value_end > value_start && (line[value_end - 1u] == ' ' || line[value_end - 1u] == '\\t')) line[--value_end] = '\\0';
+            while (key_end > start && (line[key_end - 1u] == ' ' || line[key_end - 1u] == '\t')) line[--key_end] = '\0';
+            while (value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\t')) ++value_start;
+            while (value_end > value_start && (line[value_end - 1u] == ' ' || line[value_end - 1u] == '\t')) line[--value_end] = '\0';
             if (strcmp(line + start, "mode") == 0) {
                 if (strcmp(line + value_start, "new") == 0) parsed.is_new = 1;
                 else if (strcmp(line + value_start, "replace") == 0) parsed.is_new = 0;
