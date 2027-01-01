@@ -110,6 +110,36 @@ int fail(const char *text) {
 }
 
 
+bool activity_extra_boolean(const char *name) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return false;
+    jclass activityClass = env->GetObjectClass(activity);
+    if (activityClass == NULL || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+        env->DeleteLocalRef(activity);
+        return false;
+    }
+    jmethodID getIntent = env->GetMethodID(activityClass, "getIntent", "()Landroid/content/Intent;");
+    jobject intent = getIntent != NULL && !env->ExceptionCheck() ? env->CallObjectMethod(activity, getIntent) : NULL;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); intent = NULL; }
+    jboolean result = JNI_FALSE;
+    if (intent != NULL) {
+        jclass intentClass = env->GetObjectClass(intent);
+        jmethodID getter = intentClass != NULL ? env->GetMethodID(intentClass, "getBooleanExtra", "(Ljava/lang/String;Z)Z") : NULL;
+        jstring key = env->NewStringUTF(name);
+        if (getter != NULL && key != NULL && !env->ExceptionCheck()) result = env->CallBooleanMethod(intent, getter, key, JNI_FALSE);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); result = JNI_FALSE; }
+        if (key != NULL) env->DeleteLocalRef(key);
+        if (intentClass != NULL) env->DeleteLocalRef(intentClass);
+        env->DeleteLocalRef(intent);
+    }
+    env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+    return result == JNI_TRUE;
+}
+
 std::string activity_extra(const char *name) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject activity = (jobject)SDL_GetAndroidActivity();
@@ -682,24 +712,33 @@ int main(int, char **) {
     fprintf(stderr, "bt3: shared songs in %s\n", songsDir.c_str());
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
+    const bool tlotDiagnostics = activity_extra_boolean("dragonlr.tlot.enabled");
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: ON; entering Android_LoadGame\n");
     std::string why;
     fprintf(stderr, "bt3: startup checkpoint: calling Android_LoadGame\n");
     void *game = Android_LoadGame(why);
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: Android_LoadGame returned handle=%p\n", game);
     if (game == NULL) {
+        if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: library load failed: %s\n", why.c_str());
         return fail(why.c_str());
     }
-    if (!Android_GameApiResolve(game)) {
-        return fail("La biblioteca del juego no tiene su punto de entrada.");
-    }
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: resolving Port_AndroidMain and native API\n");
+    const bool gameApiResolved = Android_GameApiResolve(game);
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: API resolution=%s\n", gameApiResolved ? "success" : "failed");
+    if (!gameApiResolved) return fail("La biblioteca del juego no tiene su punto de entrada.");
     PortDeviceInfo deviceInfo;
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: querying Android device info\n");
     if (Android_DeviceInfoQuery(&deviceInfo)) {
         Android_GameApiSetDeviceInfo(&deviceInfo);
-    }
+        if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: device info applied\n");
+    } else if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: device info query unavailable\n");
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
     Android_InputSetGameRunning(true);
     fprintf(stderr, "bt3: entrando en Port_AndroidMain\n");
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: entering Port_AndroidMain\n");
     int result = Android_GameApiRun(1, argv);
+    if (tlotDiagnostics) fprintf(stderr, "TLOT startup diagnostics: Port_AndroidMain returned=%d\n", result);
     Android_InputSetGameRunning(false);
     Android_GameApiReset();
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
