@@ -1194,9 +1194,11 @@ int main(void) {
         /* The native node table and unsigned chain link must preserve the top Z Warriors ID (0xA1). */
         pak_bytes[model_part.offset + 0x190u + 0x0au] = 0xa1u;
         chain_table[0] = 0xa1u;
+        pak_bytes[chain_part.offset] = 0xa1u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x47u;
         chain_table[0] = 0x47u;
+        pak_bytes[chain_part.offset] = 0x47u;
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x47u; /* duplicate chain-node IDs are invalid */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x48u;
@@ -1205,11 +1207,15 @@ int main(void) {
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x1d0u + 0x0au] = 0x48u;
         chain_table[1] = 0x47u; /* duplicate type-A node slot */
+        pak_bytes[chain_part.offset + 1u] = 0x47u;
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         chain_table[1] = 0xffu;
+        pak_bytes[chain_part.offset + 1u] = 0xffu;
         chain_table[0x2f0u] = 0x47u; /* a node cannot be configured as both A and B */
+        pak_bytes[chain_part.offset + 0x2f0u] = 0x47u;
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         chain_table[0x2f0u] = 0x48u;
+        pak_bytes[chain_part.offset + 0x2f0u] = 0x48u;
 
         /* BObjChainB_Build stores the hierarchy in ids[32], with the root at index 1. */
         memset(deep_mesh, 0, sizeof(deep_mesh));
