@@ -305,13 +305,14 @@ int main(void) {
                                              path, sizeof(path)));
         CHECK(strcmp(path, "mods/custom.pak") == 0);
 
+        CHECK(PortZwRecipe_ParseDonorIdentity("mod/Test Fighter", &donor));
         gModFileStatus = 0;
         gModFileKind = 6u;
         gModCallCount = 0u;
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                              path, sizeof(path)));
-        CHECK(strcmp(path, "stock/12/5.bin") == 0);
-        CHECK(gLastStockFighter == 12 && gLastStockKind == 5u);
+        CHECK(strcmp(path, "stock/12/6.bin") == 0);
+        CHECK(gLastStockFighter == 12 && gLastStockKind == 6u);
 
         /* Damaged kind 6 tries 6, then undamaged kind 2, then base kind 0. */
         gModFileStatus = 1;
