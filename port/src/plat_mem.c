@@ -292,6 +292,11 @@ void Port_LowFree(void *addr);
    (the 32-bit program, whose blocks are the C library's and cannot be told from the heap's by address). */
 unsigned Port_GameBigAlloc(int size) {
 #if PORT_LOW_REGION
+    /* Diagnostic only: preserve the signed request before converting it to size_t. */
+    if (size <= 0 || size > 0x4000000) {
+        fprintf(stderr, "[memdiag] Port_GameBigAlloc signed_size=%d caller=%p\\n",
+                size, (void *)__builtin_return_address(0));
+    }
     return Port_Addr(Port_LowAlloc((size_t)size));
 #else
     (void)size;
@@ -454,6 +459,12 @@ void *Port_LowAlloc(size_t size) {
     uint64_t *p = NULL;
     int i;
 
+    /* A negative signed request converted to size_t is recognizable here; record its caller
+       before the allocator's normal bounds checks terminate the process. */
+    if (size > (size_t)0x7FFFFFFFu) {
+        fprintf(stderr, "[memdiag] Port_LowAlloc oversized_request=%zu caller=%p\\n",
+                size, (void *)__builtin_return_address(0));
+    }
     /* Keep the alignment arithmetic from wrapping into a much smaller allocation. */
     if (size > SIZE_MAX - 271u) {
         fprintf(stderr, "bt3: low allocation size %zu overflows alignment\n", size);
