@@ -144,6 +144,20 @@ done:
     return ok;
 }
 
+static int gStockPartition = -1;
+static int gStockFileId = -1;
+static int gStockStatus = 1;
+int Port_FilePath(int partition_id, int file_id, const char *filename,
+                  char *out, int out_capacity) {
+    int n;
+    (void)filename;
+    gStockPartition = partition_id;
+    gStockFileId = file_id;
+    if (gStockStatus != 1 || out == NULL || out_capacity <= 0) return 0;
+    n = snprintf(out, (size_t)out_capacity, "/disc/pzs3us1/%05d.bin", file_id);
+    return n > 0 && n < out_capacity ? 1 : 0;
+}
+
 static PortZwModelInfo gModels[2];
 
 static int resolve_model(const char *donor, const PortZwModelInfo **model, void *context) {
@@ -330,6 +344,26 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 }
 
 int main(void) {
+    {
+        PortZwProviderStockArchive archive;
+        char path[512] = "preserve";
+        memset(&archive, 0, sizeof(archive));
+        archive.partition_id = 3;
+        archive.model_file = PORT_ZW_PROVIDER_MODEL_FILE;
+        archive.fighter_count = PORT_ZW_PROVIDER_ROSTER_COUNT;
+        gStockStatus = 1;
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
+        CHECK(gStockPartition == 3);
+        CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_MODEL_FILE + 7u * 10u + 8u - 1u));
+        CHECK(strstr(path, "pzs3us1") != NULL);
+        strcpy(path, "preserve");
+        CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 10u, path, sizeof(path)));
+        CHECK(strcmp(path, "preserve") == 0);
+        gStockStatus = 0;
+        CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 8u, path, sizeof(path)));
+        CHECK(strcmp(path, "preserve") == 0);
+        gStockStatus = 1;
+    }
     {
         int fighter_id = -99;
         CHECK(PortZwProvider_ResolveRosterFilename(NULL, "Goku_0_1p.pak", -1, &fighter_id) == 1);
