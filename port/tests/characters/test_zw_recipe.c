@@ -105,7 +105,7 @@ int main(void) {
     CHECK(strcmp(PortZwRecipe_Get(&reparsed, "new_option"), "1,2,3") == 0);
     CHECK(PortZwRecipe_Get(&reparsed, "name") == NULL);
     CHECK(PortZwRecipe_Set(&reparsed, "body", "Goku, costume 2"));
-    CHECK(PortZwRecipe_Set(&reparsed, "hair", "Vegeta"));
+    CHECK(PortZwRecipe_Set(&reparsed, "hair", "vegeta"));
     CHECK(PortZwRecipe_Set(&reparsed, "+hair", "Raditz, costume 1"));
     CHECK(PortZwRecipe_BuildDonors(&reparsed, catalogue,
                                    sizeof(catalogue) / sizeof(catalogue[0]),
