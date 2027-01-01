@@ -148,14 +148,20 @@ int main(void) {
         resources.stance_animation_pak = malloc(8u);
         resources.voice_model_pak = malloc(8u);
         resources.style_model_pak = malloc(8u);
+        resources.portrait_cdbt = malloc(8u);
+        resources.side_data[0] = malloc(8u);
+        resources.side_data[1] = malloc(8u);
         CHECK(resources.model_pak != NULL && resources.moves_animation_pak != NULL &&
               resources.effects_pak != NULL && resources.stance_animation_pak != NULL &&
-              resources.voice_model_pak != NULL && resources.style_model_pak != NULL);
+              resources.voice_model_pak != NULL && resources.style_model_pak != NULL &&
+              resources.portrait_cdbt != NULL && resources.side_data[0] != NULL &&
+              resources.side_data[1] != NULL);
         PortZwRuntime_FreeResourceSet(&resources);
         CHECK(resources.model_pak == NULL && resources.moves_animation_pak == NULL &&
               resources.effects_pak == NULL && resources.stance_animation_pak == NULL &&
               resources.voice_model_pak == NULL && resources.style_model_pak == NULL &&
-              resources.model_size == 0u);
+              resources.portrait_cdbt == NULL && resources.side_data[0] == NULL &&
+              resources.side_data[1] == NULL && resources.model_size == 0u);
     }
     puts("Z Warriors runtime composition transaction tests passed.");
     return 0;
