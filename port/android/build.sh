@@ -62,7 +62,7 @@ if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/bu
 python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
-"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iinclude -Iport/include \
+"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -D_XOPEN_SOURCE=700 -Iinclude -Iport/include \
     port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
 
 # The launcher owns the recipe-to-package builder and the isolated GLES3 showroom.
