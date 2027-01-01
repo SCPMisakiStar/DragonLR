@@ -510,6 +510,7 @@ int main(void) {
     CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
                            nested_common_entry.size, &composed_anim_info, 1u, &nested_camera_entry));
     CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(nested_camera_entry.size != 0u);
     memset(&effects_spec, 0, sizeof(effects_spec));
     effects_spec.technique_paks[0] = camera_donor_effects;
     effects_spec.technique_sizes[0] = camera_donor_effects_size;
