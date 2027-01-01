@@ -3,21 +3,15 @@
 # (bt3/signing.keystore, bt3/signing.password), so that each APK installs over the one before.
 name: Android APK (BT3)
 on:
+  # APK builds and private releases are always explicit. A normal source push,
+  # including Z Warriors work, must never start a release build.
   workflow_dispatch:
-  push:
-    branches: [integration/android-reconstruction, Fusion, Alxcs]
-    paths-ignore:
-      - "port/tests/characters/**"
-      # The Z Warriors compatibility core is still staged/experimental. Keep
-      # ordinary parser, scanner, and recipe work on the host-test workflow;
-      # an Android APK remains a deliberate/manual release action.
-      - "port/src/plat_zw_*.c"
-      - "port/src/plat_characters.c"
-      - "port/include/plat_characters.h"
-      - "port/include/plat_zw_*.h"
-      - "port/src/plat_zw_roster_prefix.inc"
-      - "docs/port/z_warriors_native_model_compatibility.md"
-      - ".github/workflows/z-warriors-host-tests.yml"
+    inputs:
+      confirm_apk_build:
+        description: "Confirm that an Android APK should be built and published"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +21,7 @@ env:
 
 jobs:
   apk:
-    if: github.repository == 'SCPMisakiStar/DragonLR'
+    if: github.repository == 'SCPMisakiStar/DragonLR' && inputs.confirm_apk_build == true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
