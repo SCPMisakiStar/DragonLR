@@ -70,4 +70,11 @@ int PortZwRuntime_BuildResourceSetFromAndroid(
     PortZwTextureRemap *texture_remap,
     PortZwRuntimeResourceSet *out_resources);
 
+/* Atomically installs a validated custom-character package under BT3_CHARACTERS
+   (or BT3_MODS/characters), refreshes the character registry, and returns its
+   runtime ID. Voice and per-side data intentionally fall back to base_character_id. */
+int PortZwRuntime_InstallRecipePackageFromAndroid(
+    const PortZwRecipe *recipe, const char *package_id, const char *display_name,
+    const char *currently_building_folder, uint32_t *out_runtime_id);
+
 #endif
