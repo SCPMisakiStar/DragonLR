@@ -23,8 +23,8 @@ typedef char ProviderRosterCountMustMatch[
 int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
                                          int archive_index, int *fighter_id) {
     char lower[256];
-    size_t i, n;
-    int resolved_id = -1;
+    size_t i, n, best_length = 0u;
+    int resolved_id = -1, best_id = -1;
     (void)context;
     if (filename == NULL || fighter_id == NULL) return -1;
     n = strlen(filename);
@@ -44,26 +44,30 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
         *fighter_id = resolved_id;
         return 1;
     }
+    /* Match the original chara_of(): choose the longest roster prefix, not
+       whichever shorter alias happens to appear first in the table. */
     for (i = 0u; i < PORT_ZW_PROVIDER_ROSTER_COUNT; ++i) {
         const char *prefix = sProviderRosterPrefix[i];
         size_t prefix_len = strlen(prefix);
         size_t j;
         char lowered_prefix[64];
-        if (prefix_len == 0u || prefix_len >= sizeof(lowered_prefix)) continue;
+        if (prefix_len == 0u || prefix_len >= sizeof(lowered_prefix) ||
+            prefix_len > n || prefix_len <= best_length) continue;
         for (j = 0u; j < prefix_len; ++j) {
             unsigned char ch = (unsigned char)prefix[j];
             lowered_prefix[j] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
         }
         lowered_prefix[prefix_len] = '\0';
-        if (prefix_len > n || strncmp(lower, lowered_prefix, prefix_len) != 0)
-            continue;
-        if (lower[prefix_len] != '_' && lower[prefix_len] != '.') continue;
-        *fighter_id = (int)i;
-        return 1;
+        if (strncmp(lower, lowered_prefix, prefix_len) == 0 &&
+            (lower[prefix_len] == '_' || lower[prefix_len] == '.')) {
+            best_id = (int)i;
+            best_length = prefix_len;
+        }
     }
-    return 0;
+    if (best_id < 0) return 0;
+    *fighter_id = best_id;
+    return 1;
 }
-
 
 
 static int provider_parse_integer(const char *value, int *out) {
