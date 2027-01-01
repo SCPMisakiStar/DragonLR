@@ -5482,9 +5482,17 @@ public class LauncherActivity extends Activity {
                 failure = error.getMessage() == null ? "error de lectura" : error.getMessage();
                 DiagnosticsManager.record("Error durante la reparación ISO: " + failure);
             } finally {
-                if (copiedIso != null && copiedIso.exists() && !copiedIso.delete()) {
-                    DiagnosticsManager.record("No se pudo eliminar la copia temporal de la ISO de reparación: "
-                            + copiedIso.getName());
+                if (copiedIso != null && copiedIso.exists()) {
+                    if (result != null && result.sourceReleased) {
+                        if (!copiedIso.delete()) {
+                            DiagnosticsManager.record("No se pudo eliminar la copia temporal de la ISO de reparación: "
+                                    + copiedIso.getName());
+                        }
+                    } else {
+                        // The native worker may still be reading this file; keep it for safety.
+                        DiagnosticsManager.record("Se conserva la ISO temporal porque no se pudo confirmar que el proceso nativo la liberó: "
+                                + copiedIso.getName());
+                    }
                 }
                 IsoExtractionService.endRequest();
             }
