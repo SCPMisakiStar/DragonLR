@@ -368,19 +368,19 @@ int main(void) {
         {
             int fighter = -1;
             uint32_t kind = 99u;
-            CHECK(PortZwProvider_MapArchiveIndex(0x590u - 1u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x590u - 1u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 0u);
-            CHECK(PortZwProvider_MapArchiveIndex(0x590u + 7u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x590u + 7u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 7u);
-            CHECK(PortZwProvider_MapArchiveIndex(0x2f9u - 1u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x2f9u - 1u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 10u);
-            CHECK(PortZwProvider_MapArchiveIndex(8u, 0x590u,
+            CHECK(PortZwProvider_MapArchiveIndexWithLayout(8u, 0x590u,
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 11u);
