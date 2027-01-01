@@ -4,7 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "plat_zw_compose.h"
-#include "plat_zw_compose.h"
+
+/* Resolve warrior.txt extra1..extra4 entries into four extended-layer sources. */
+int PortZwRecipe_BuildExtraLayers(const PortZwRecipe *recipe, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
 
 #ifdef __cplusplus
 extern "C" {
