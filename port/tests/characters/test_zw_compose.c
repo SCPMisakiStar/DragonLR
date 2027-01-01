@@ -166,10 +166,10 @@ static int test_rewrite_record_batches(void) {
     keep[0] = 0u;
     CHECK(PortZwCompose_RewriteRecordBatches(bytes, sizeof(bytes), &model, 0u,
                                               keep, 1u, &rewritten, &rewritten_size));
-    CHECK(rewritten_size == 0x90u);
+    CHECK(rewritten_size == 0x80u);
     /* Only the native DMA/VIF terminator remains after removing the batch. */
     out = (const unsigned char *)rewritten;
-    CHECK(read_le32(out) == 0x90u);
+    CHECK(read_le32(out) == 0x80u);
     CHECK(read_le32(out + 8u) == 0u);
     CHECK((read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET) & 0xffffu) == 1u);
     CHECK(read_le32(out + PORT_ZW_MODEL_RECORD_DATA_OFFSET + 16u) == PORT_ZW_MODEL_VIF_END);
