@@ -398,7 +398,6 @@ void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources) {
     free(resources->stance_animation_pak);
     free(resources->voice_model_pak);
     free(resources->style_model_pak);
-    free(resources->portrait_cdbt);
     free(resources->side_data[0]);
     free(resources->side_data[1]);
     memset(resources, 0, sizeof(*resources));
@@ -601,18 +600,6 @@ int PortZwRuntime_BuildResourceSetFromProvider(
             currently_building_folder, &built.base_character_id) ||
         !PortZwRuntime_BuildRecipeModel(recipe, runtime_provider_load_model,
             &loader, &remap, &built.model_pak, &built.model_size)) goto done;
-    if (!runtime_provider_load_kind(&loader, &body_identity, 10u,
-            &bytes, &size) || size == 0u || size > 0x16800u ||
-        runtime_read_le32((const unsigned char *)bytes) < 0x100u ||
-        runtime_read_le32((const unsigned char *)bytes) > 0x20800u ||
-        runtime_read_le32((const unsigned char *)bytes + 4u) == 0u ||
-        (uint64_t)runtime_read_le32((const unsigned char *)bytes + 4u) + 8u > size)
-        goto done;
-    built.portrait_cdbt = malloc(size);
-    if (built.portrait_cdbt == NULL) goto done;
-    memcpy(built.portrait_cdbt, bytes, size);
-    built.portrait_size = size;
-
     /* The moves bank is the base for all animation categories; the effects bank is
        the base for skills, techniques and camera data. */
     if (!runtime_load_recipe_donor(&loader, core.moves, 8u, 0u, 0u, 0,
