@@ -74,7 +74,24 @@ int main(void) {
         CHECK(PortZwRecipe_Remove(&recipe, "body"));
         CHECK(!PortZwRecipe_ValidateCore(&recipe, &missing));
         CHECK(missing != NULL && strcmp(missing, "body") == 0);
-        CHECK(PortZwRecipe_Set(&recipe, "body", "Goku"));
+    
+    {
+        PortZwRecipeDonorIdentity identity;
+        CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &identity));
+        CHECK(identity.kind == PORT_ZW_RECIPE_DONOR_ROSTER);
+        CHECK(strcmp(identity.name, "Goku") == 0 && identity.costume == 3u);
+        CHECK(PortZwRecipe_ParseDonorIdentity("mod/My Custom Fighter, costume 2", &identity));
+        CHECK(identity.kind == PORT_ZW_RECIPE_DONOR_MOD_FOLDER);
+        CHECK(strcmp(identity.name, "My Custom Fighter") == 0 && identity.costume == 2u);
+        CHECK(PortZwRecipe_ParseDonorIdentity("MOD/CasePreserved", &identity));
+        CHECK(identity.kind == PORT_ZW_RECIPE_DONOR_MOD_FOLDER);
+        CHECK(strcmp(identity.name, "CasePreserved") == 0 && identity.costume == 0u);
+        CHECK(!PortZwRecipe_ParseDonorIdentity("mod/../escape", &identity));
+        CHECK(!PortZwRecipe_ParseDonorIdentity("mod/a\\\\b", &identity));
+        CHECK(!PortZwRecipe_ParseDonorIdentity("mod/", &identity));
+    }
+
+    CHECK(PortZwRecipe_Set(&recipe, "body", "Goku"));
         CHECK(PortZwRecipe_Set(&recipe, "hair", "Trunks:2"));
         CHECK(PortZwRecipe_Set(&recipe, "+hair", "Future Trunks"));
         CHECK(strcmp(PortZwRecipe_GetPartDonor(&recipe, 0u, 0), "Trunks:2") == 0);
