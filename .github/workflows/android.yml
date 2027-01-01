@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
   push:
     branches: [integration/android-reconstruction, Fusion, Alxcs]
+    paths-ignore:
+      - "port/tests/characters/**"
 
 permissions:
   contents: read
