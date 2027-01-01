@@ -505,7 +505,7 @@ public class LauncherActivity extends Activity {
             {"Todavía no hay ISO en la biblioteca.","There are no ISOs in the library yet."},
             {"REPARAR ARCHIVOS","REPAIR FILES"},
             {"Reparar instalación","Repair installation"},
-            {"Selecciona una ISO original USA de Budokai Tenkaichi 3. Se compararán los archivos byte por byte. Los archivos diferentes pueden ser mods o cambios intencionales; antes de sustituirlos se guardará una copia recuperable en la carpeta .repair-backup de la instalación. Los archivos idénticos se conservarán. ¿Continuar?","Select an original USA Budokai Tenkaichi 3 ISO. Files will be compared byte by byte. Different files may be mods or intentional changes; before replacing them, a recoverable copy will be saved in the installation's .repair-backup folder. Identical files will be kept. Continue?"},
+            {"Selecciona una ISO original USA de Budokai Tenkaichi 3. Cierra el juego antes de reparar. Se compararán los archivos byte por byte. Los archivos diferentes pueden ser mods o cambios intencionales; antes de sustituirlos se guardará una copia recuperable en la carpeta .repair-backup de la instalación. Los archivos idénticos se conservarán. ¿Continuar?","Select an original USA Budokai Tenkaichi 3 ISO. Close the game before repairing. Files will be compared byte by byte. Different files may be mods or intentional changes; before replacing them, a recoverable copy will be saved in the installation's .repair-backup folder. Identical files will be kept. Continue?"},
             {"La instalación seleccionada no está disponible para reparar.","The selected installation is not available for repair."},
             {"La instalación seleccionada ya no está disponible.","The selected installation is no longer available."},
             {"Ya hay una operación ISO en curso.","An ISO operation is already in progress."},
@@ -5398,7 +5398,7 @@ public class LauncherActivity extends Activity {
         if (uri == null || folder == null || !folder.matches("iso [0-9]+")) return;
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Reparar instalación"))
-                .setMessage(launcherText("Selecciona una ISO original USA de Budokai Tenkaichi 3. Se compararán los archivos byte por byte. Los archivos diferentes pueden ser mods o cambios intencionales; antes de sustituirlos se guardará una copia recuperable en la carpeta .repair-backup de la instalación. Los archivos idénticos se conservarán. ¿Continuar?"))
+                .setMessage(launcherText("Selecciona una ISO original USA de Budokai Tenkaichi 3. Cierra el juego antes de reparar. Se compararán los archivos byte por byte. Los archivos diferentes pueden ser mods o cambios intencionales; antes de sustituirlos se guardará una copia recuperable en la carpeta .repair-backup de la instalación. Los archivos idénticos se conservarán. ¿Continuar?"))
                 .setPositiveButton(launcherText("CONTINUAR"), (dialog, which) -> startIsoRepair(uri, folder))
                 .setNegativeButton(launcherText("CANCELAR"), null)
                 .show();
