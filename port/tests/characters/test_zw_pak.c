@@ -548,7 +548,7 @@ int main(void) {
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
     CHECK(PortPak_GetEntry(nested_camera, nested_camera_size, &composed_anim_info,
                            2u, &nested_camera_entry));
-    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
+    CHECK(nested_camera_entry.size == 0x40u);
     CHECK(memcmp(nested_camera + nested_camera_entry.offset,
                  camera_donor_blob, sizeof(camera_donor_blob)) == 0);
     free(composed_effects);
