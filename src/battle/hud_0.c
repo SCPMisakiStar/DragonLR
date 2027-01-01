@@ -582,7 +582,9 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     }
     BtlMenu_SetTop(menu);
 #ifdef PORT
-    if (which == 0 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern()) {
+    /* Every Remaster battle mode uses the same pause renderer. PauseMenu_GetMenu()
+       supplies that mode's native tree (including replay trees and the dedicated training tree). */
+    if (which == 0 && Port_GameplayModern()) {
         sModernPauseMenuTree = menu;
     } else if (which == 0) {
         sModernPauseMenuTree = NULL;
@@ -592,7 +594,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     } else {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
     }
-    if (which == 0 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern()) {
+    if (which == 0 && Port_GameplayModern()) {
         PauseMenu_PublishModernPause(menu, pad);
     } else {
         sModernPauseCustomVisible = 0;
@@ -684,7 +686,6 @@ void PauseMenu_Draw(void) {
         BtlMenuWork *work = BtlMenu_GetWork();
         BtlMenu *pauseMenu = sModernPauseMenuTree;
         if (work != NULL && pauseMenu != NULL && work->top == pauseMenu &&
-            Battle_GetMode() == 0 && !BattleReplay_IsActive() &&
             Port_GameplayModern() && sModernPauseCustomVisible && ModernHud_PauseMenuDrawn()) {
             PauseMenu_Diag("draw", 0, -1, pauseMenu, 1);
             return;
