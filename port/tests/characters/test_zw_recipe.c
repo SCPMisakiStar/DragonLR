@@ -57,6 +57,7 @@ int main(void) {
             CHECK(PortZwRecipe_ResolveCore(&recipe, &core, &missing));
             CHECK(strcmp(core.body, "Goku") == 0);
             CHECK(core.body[0] != 0);
+            /* Resolved names live in the output structure, not temporary parser buffers. */
             CHECK(strcmp(core.moves, "Goku") == 0); /* moves defaults to body */
             CHECK(core.effects == core.moves && core.voice == core.moves);
             CHECK(strcmp(core.moves, "Goku") == 0);
