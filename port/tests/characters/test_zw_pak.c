@@ -1034,6 +1034,90 @@ int main(void) {
     CHECK(PortZwPak_BuildModel(parts, &pak, &pak_size));
     CHECK(pak != NULL && pak_size > 0);
     CHECK(PortZwPak_InspectModel(pak, pak_size, &info));
+    {
+        PortZwModelPart body_parts[PORT_ZW_MODEL_PART_COUNT];
+        PortZwModelPart moves_parts[PORT_ZW_MODEL_PART_COUNT];
+        PortZwModelPart voice_parts[PORT_ZW_MODEL_PART_COUNT];
+        PortZwModelPart style_parts[PORT_ZW_MODEL_PART_COUNT];
+        unsigned char body0[3] = {0x11u, 0x12u, 0x13u};
+        unsigned char moves0[3] = {0x21u, 0x22u, 0x23u};
+        unsigned char voice0[3] = {0x31u, 0x32u, 0x33u};
+        unsigned char style0[3] = {0x41u, 0x42u, 0x43u};
+        unsigned char body17[0x80], moves17[0x80], voice17[0x80], style17[0x80];
+        unsigned char body52[0x80], moves52[0x80], voice52[0x80], style52[0x80];
+        unsigned char body_super[sizeof(lab_super)], moves_super[sizeof(lab_super)];
+        unsigned char voice_super[sizeof(lab_super)], style_super[sizeof(lab_super)];
+        void *body_pak = NULL, *moves_pak = NULL, *voice_pak = NULL, *style_pak = NULL;
+        void *warrior_pak = NULL;
+        size_t body_size = 0u, moves_size = 0u, voice_size = 0u, style_size = 0u;
+        size_t warrior_size = 0u;
+        PortZwPakInfo warrior_info;
+        PortPakEntryInfo entry0, entry17, entry22, entry23, entry52;
+        memset(body_parts, 0, sizeof(body_parts));
+        memcpy(body_parts, parts, sizeof(parts));
+        memcpy(moves_parts, parts, sizeof(parts));
+        memcpy(voice_parts, parts, sizeof(parts));
+        memcpy(style_parts, parts, sizeof(parts));
+        memset(body17, 0x11, sizeof(body17));
+        memset(moves17, 0x22, sizeof(moves17));
+        memset(voice17, 0x33, sizeof(voice17));
+        memset(style17, 0x44, sizeof(style17));
+        memset(body52, 0x51, sizeof(body52));
+        memset(moves52, 0x52, sizeof(moves52));
+        memset(voice52, 0x53, sizeof(voice52));
+        memset(style52, 0x54, sizeof(style52));
+        memset(body_super, 0x61, sizeof(body_super));
+        memset(moves_super, 0x62, sizeof(moves_super));
+        memset(voice_super, 0x63, sizeof(voice_super));
+        memset(style_super, 0x64, sizeof(style_super));
+        for (i = 0u; i < 8u; ++i) body17[4u + i] = (unsigned char)(0xa0u + i);
+        for (i = 0u; i < 0x30u; ++i) style17[0x28u + i] = (unsigned char)(0xd0u + (i & 0x0fu));
+        body_super[sizeof(body_super) - 1u] = 0xa1u;
+        moves_super[sizeof(moves_super) - 1u] = 0xb2u;
+        voice_super[sizeof(voice_super) - 1u] = 0xc3u;
+        style_super[sizeof(style_super) - 1u] = 0xd4u;
+        body_parts[0].bytes = body0; body_parts[0].size = sizeof(body0);
+        moves_parts[0].bytes = moves0; moves_parts[0].size = sizeof(moves0);
+        voice_parts[0].bytes = voice0; voice_parts[0].size = sizeof(voice0);
+        style_parts[0].bytes = style0; style_parts[0].size = sizeof(style0);
+        body_parts[17].bytes = body17; body_parts[17].size = sizeof(body17);
+        moves_parts[17].bytes = moves17; moves_parts[17].size = sizeof(moves17);
+        voice_parts[17].bytes = voice17; voice_parts[17].size = sizeof(voice17);
+        style_parts[17].bytes = style17; style_parts[17].size = sizeof(style17);
+        body_parts[52].bytes = body52; body_parts[52].size = sizeof(body52);
+        moves_parts[52].bytes = moves52; moves_parts[52].size = sizeof(moves52);
+        voice_parts[52].bytes = voice52; voice_parts[52].size = sizeof(voice52);
+        style_parts[52].bytes = style52; style_parts[52].size = sizeof(style52);
+        body_parts[23].bytes = body_super; body_parts[23].size = sizeof(body_super);
+        moves_parts[23].bytes = moves_super; moves_parts[23].size = sizeof(moves_super);
+        voice_parts[23].bytes = voice_super; voice_parts[23].size = sizeof(voice_super);
+        style_parts[23].bytes = style_super; style_parts[23].size = sizeof(style_super);
+        CHECK(PortZwPak_BuildModel(body_parts, &body_pak, &body_size));
+        CHECK(PortZwPak_BuildModel(moves_parts, &moves_pak, &moves_size));
+        CHECK(PortZwPak_BuildModel(voice_parts, &voice_pak, &voice_size));
+        CHECK(PortZwPak_BuildModel(style_parts, &style_pak, &style_size));
+        CHECK(PortZwPak_BuildWarriorBaseModel(body_pak, body_size,
+              moves_pak, moves_size, voice_pak, voice_size,
+              style_pak, style_size, &warrior_pak, &warrior_size));
+        CHECK(PortZwPak_InspectModel(warrior_pak, warrior_size, &warrior_info));
+        CHECK(PortPak_GetEntry(warrior_pak, warrior_size, &warrior_info.pak, 0u, &entry0));
+        CHECK(PortPak_GetEntry(warrior_pak, warrior_size, &warrior_info.pak, 17u, &entry17));
+        CHECK(PortPak_GetEntry(warrior_pak, warrior_size, &warrior_info.pak, 22u, &entry22));
+        CHECK(PortPak_GetEntry(warrior_pak, warrior_size, &warrior_info.pak, 23u, &entry23));
+        CHECK(PortPak_GetEntry(warrior_pak, warrior_size, &warrior_info.pak, 52u, &entry52));
+        CHECK(memcmp((unsigned char *)warrior_pak + entry0.offset, body0, sizeof(body0)) == 0);
+        CHECK(memcmp((unsigned char *)warrior_pak + entry17.offset + 4u, body17 + 4u, 8u) == 0);
+        CHECK(((unsigned char *)warrior_pak)[entry17.offset + 0x10u] == moves17[0x10u]);
+        CHECK(memcmp((unsigned char *)warrior_pak + entry17.offset + 0x28u,
+                     style17 + 0x28u, 0x30u) == 0);
+        CHECK(memcmp((unsigned char *)warrior_pak + entry22.offset,
+                     chain_table, sizeof(chain_table)) == 0);
+        CHECK(((unsigned char *)warrior_pak)[entry23.offset + sizeof(moves_super) - 1u] ==
+              moves_super[sizeof(moves_super) - 1u]);
+        CHECK(memcmp((unsigned char *)warrior_pak + entry52.offset, voice52,
+                     sizeof(voice52)) == 0);
+        free(body_pak); free(moves_pak); free(voice_pak); free(style_pak); free(warrior_pak);
+    }
     CHECK(info.pak.entry_count == PORT_ZW_MODEL_PART_COUNT);
     CHECK(info.has_warrior_metadata);
     CHECK(info.metadata_range_count == 1u);
