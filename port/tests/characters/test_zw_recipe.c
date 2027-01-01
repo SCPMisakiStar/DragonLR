@@ -371,6 +371,20 @@ int main(void) {
         int fighter_id = -99;
         CHECK(PortZwProvider_ResolveRosterFilename(NULL, "Goku_0_1p.pak", -1, &fighter_id) == 1);
         CHECK(fighter_id == 0);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterName(NULL, "Goku (Early)", &fighter_id) == 1);
+        CHECK(fighter_id == 0);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterName(NULL, "goku_0", &fighter_id) == 1);
+        CHECK(fighter_id == 0);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterName(NULL, "0", &fighter_id) == 1);
+        CHECK(fighter_id == 0);
+        fighter_id = -99;
+        CHECK(PortZwProvider_ResolveRosterName(NULL, "161", &fighter_id) == 0);
+        CHECK(fighter_id == -99);
+        CHECK(PortZwProvider_ResolveRosterName(NULL, "Unknown Fighter", &fighter_id) == 0);
+        CHECK(fighter_id == -99);
     }
     CHECK(test_filesystem_scan());
     CHECK(test_filesystem_registry());
