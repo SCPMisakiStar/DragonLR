@@ -63,6 +63,7 @@ extern s32 BattleReplay_IsLoaded(void);
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
 extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
+static s32 sModernPauseCustomVisible;
 
 /* Publish the result menu using its native tree and cursor. */
 static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
@@ -109,15 +110,23 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     s32 i;
 
     if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+        sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
     }
     while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
         menu = menu->items[menu->open].sub;
         if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
+            sModernPauseCustomVisible = 0;
             ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
             return;
         }
+    }
+    /* Skill and controls pages have their own native layouts, not a flat capsule list. */
+    if (BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu)) {
+        sModernPauseCustomVisible = 0;
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        return;
     }
     for (i = 0; i < menu->count; i++) {
         BtlMenuItem *item = &menu->items[i];
@@ -136,9 +145,11 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         visibleCount++;
     }
     if (visibleCount == 0) {
+        sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
         return;
     }
+    sModernPauseCustomVisible = 1;
     ModernHud_SetPauseMenu(1, visibleCount, visibleCursor, labels, flags);
 }
 #endif
@@ -443,6 +454,7 @@ BtlMenu *PauseMenu_PortConfirmBox(void) {
 /* Battle start: allocates the menu work. */
 void PauseMenu_Init(void) {
 #ifdef PORT
+    sModernPauseCustomVisible = 0;
     ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
     {
         /* The pause menu of the story mode (battle mode 1: Continue, Skill List, quit) gets the restart entry that
@@ -473,6 +485,7 @@ void PauseMenu_Term(void) {
 #ifdef PORT
     gPortBtlMenuLive = 0;
     gPortMenuTouch = 0;
+    sModernPauseCustomVisible = 0;
     ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
     BtlMenu_Term();
@@ -499,6 +512,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     if (BtlMenu_Update(which, NULL, menu, pad)) {
 #ifdef PORT
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
+        sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
         Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
@@ -516,6 +530,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     if (which == 0 && Port_GameplayModern()) {
         PauseMenu_PublishModernPause(menu, pad);
     } else {
+        sModernPauseCustomVisible = 0;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
     }
 #endif
@@ -598,7 +613,7 @@ void PauseMenu_Draw(void) {
     }
 #ifdef PORT
     /* In Remaster the native tree still owns input and callbacks; ImGui draws its capsule presentation. */
-    if (gPauseMenuWhich == 0 && Port_GameplayModern()) {
+    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible) {
         return;
     }
 #endif
