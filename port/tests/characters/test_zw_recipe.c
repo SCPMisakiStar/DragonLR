@@ -386,7 +386,8 @@ static int write_test_model_pak(const char *path) {
 
 static int test_filesystem_provider(void) {
     char root[] = "/tmp/zw-provider-XXXXXX";
-    char goku_dir[512], batch_dir[512], file_path[1024], metadata_path[1024];
+    char goku_dir[512] = {0}, batch_dir[512] = {0};
+    char file_path[1024] = {0}, metadata_path[1024] = {0};
     char resolved_path[512];
     PortZwProviderFilesystemModContext context;
     PortZwProvider provider;
@@ -411,31 +412,37 @@ static int test_filesystem_provider(void) {
     snprintf(file_path, sizeof(file_path), "%s/Vegeta_0_1p.pak", batch_dir);
     if (!write_test_model_pak(file_path)) goto done;
     if (!PortZwProvider_InitFilesystemProvider(&context, root, &provider)) goto done;
-    CHECK(provider.context == &context);
-    CHECK(provider.resolve_roster != NULL && provider.inspect_mod != NULL &&
-          provider.mod_file != NULL && provider.stock_file != NULL);
-    CHECK(provider.resolve_roster(provider.context, "Goku (Early)", &fighter_id) == 1);
-    CHECK(fighter_id == 0);
-    CHECK(PortZwProvider_FilesystemInspectMod(&context, "GokuMod", NULL, &info));
-    CHECK(info.is_new == 1 && info.template_fighter == 0 && info.chara == 0);
-    CHECK(!PortZwProvider_FilesystemInspectMod(&context, "GokuMod", "GokuMod", &info));
-    CHECK(PortZwRecipe_ParseDonorIdentity("mod/GokuMod", &donor));
-    CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 0u,
-                                         resolved_path, sizeof(resolved_path)));
-    CHECK(strstr(resolved_path, "GokuMod/Goku_0_1p.pak") != NULL);
-    CHECK(!PortZwProvider_FilesystemInspectMod(&context, "BatchMod", NULL, &info));
+    if (provider.context != &context || provider.resolve_roster == NULL ||
+        provider.inspect_mod == NULL || provider.mod_file == NULL ||
+        provider.stock_file == NULL) goto done;
+    if (provider.resolve_roster(provider.context, "Goku (Early)", &fighter_id) != 1 ||
+        fighter_id != 0) goto done;
+    if (!PortZwProvider_FilesystemInspectMod(&context, "GokuMod", NULL, &info) ||
+        info.is_new != 1 || info.template_fighter != 0 || info.chara != 0) goto done;
+    if (PortZwProvider_FilesystemInspectMod(&context, "GokuMod", "GokuMod", &info))
+        goto done;
+    if (!PortZwRecipe_ParseDonorIdentity("mod/GokuMod", &donor) ||
+        !PortZwProvider_ResolveResource(&provider, &donor, NULL, 0u,
+                                        resolved_path, sizeof(resolved_path)) ||
+        strstr(resolved_path, "GokuMod/Goku_0_1p.pak") == NULL) goto done;
+    if (PortZwProvider_FilesystemInspectMod(&context, "BatchMod", NULL, &info))
+        goto done;
     ok = 1;
 done:
-    unlink(metadata_path);
-    unlink(file_path);
-    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", goku_dir);
-    unlink(file_path);
-    rmdir(goku_dir);
-    snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", batch_dir);
-    unlink(file_path);
-    snprintf(file_path, sizeof(file_path), "%s/Vegeta_0_1p.pak", batch_dir);
-    unlink(file_path);
-    rmdir(batch_dir);
+    if (metadata_path[0] != '\0') unlink(metadata_path);
+    if (file_path[0] != '\0') unlink(file_path);
+    if (goku_dir[0] != '\0') {
+        snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", goku_dir);
+        unlink(file_path);
+        rmdir(goku_dir);
+    }
+    if (batch_dir[0] != '\0') {
+        snprintf(file_path, sizeof(file_path), "%s/Goku_0_1p.pak", batch_dir);
+        unlink(file_path);
+        snprintf(file_path, sizeof(file_path), "%s/Vegeta_0_1p.pak", batch_dir);
+        unlink(file_path);
+        rmdir(batch_dir);
+    }
     rmdir(root);
     return ok;
 }
