@@ -33,6 +33,8 @@ typedef struct PortCharacterAssetInfo {
 
 /* Metadata registry and validated package resource descriptors. Installed packages are exposed in the port's character-select overlay; battle entry remains gated until runtime validation is complete. */
 void PortCharacters_Init(void);
+/* Rescan installed packages after a native creator has atomically installed one. */
+void PortCharacters_Refresh(void);
 int PortCharacters_Count(void);
 /* Read-only package asset enumeration. The count is the startup registry snapshot;
    GetAsset revalidates the manifest and file before returning metadata. */
