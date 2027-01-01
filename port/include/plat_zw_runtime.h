@@ -54,8 +54,6 @@ typedef struct PortZwRuntimeResourceSet {
     size_t voice_model_size;
     void *style_model_pak;
     size_t style_model_size;
-    void *portrait_cdbt;
-    size_t portrait_size;
     void *side_data[2];
     size_t side_data_sizes[2];
 } PortZwRuntimeResourceSet;
