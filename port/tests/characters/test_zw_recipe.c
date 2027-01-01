@@ -121,6 +121,7 @@ int main(void) {
             CHECK(strcmp(core.moves, "Goku") == 0); /* moves defaults to body */
             CHECK(core.effects == core.moves && core.voice == core.moves);
             CHECK(core.stance == core.body);
+            CHECK(core.body[0] != 0 && core.moves[0] != 0);
             CHECK(strcmp(core.moves, "Goku") == 0);
             CHECK(core.effects == core.moves);
             CHECK(core.voice == core.moves);
