@@ -592,6 +592,7 @@ extern s32 BtlPause_GetPad(void);
 extern s32 PauseMenu_Update(s32 a, s32 b);     /* pause / result menu update */
 #ifdef PORT
 extern int Port_NetActive(void); /* port/src/gs/net.c: 1 in an online match */
+extern int Port_GameplayModern(void); /* Remaster gameplay setting */
 extern int Port_NetMe(void);     /* which player this copy plays (0 or 1) */
 extern s32 gPortSeSilent;        /* src/sys/snd.c */
 extern void PauseMenu_Reset(void);
@@ -1354,7 +1355,13 @@ s32 BtlSeqFight_PreUpdate(BtlSeqWaitCtx *ctx) {
 
 /* State 3 update: opens / runs the pause menu, then checks for the end of the battle (-> 4, or 6 without a finish scene). */
 s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
-    if (Battle_GetMode() != 8) {
+    /* Training mode 8 has no stock pause menu. Allow its pause path only for the
+       Remaster, which supplies a dedicated safe menu tree; preserve stock behavior otherwise. */
+    if (Battle_GetMode() != 8
+#ifdef PORT
+        || Port_GameplayModern()
+#endif
+    ) {
         if (ctx->poll != NULL && !(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) && ctx->poll()) {
             if (Battle_GetMode() == 7) {
                 BattleResult_Set(BTL_RESULT_ABORT, 0);
