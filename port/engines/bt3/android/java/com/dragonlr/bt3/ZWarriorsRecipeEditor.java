@@ -99,6 +99,7 @@ final class ZWarriorsRecipeEditor {
         fields.put("voice", addField(activity, content, "VOICE", "Vacío = usar moves", values.get("voice")));
         fields.put("stance", addField(activity, content, "STANCE", "Vacío = usar body", values.get("stance")));
         fields.put("style", addField(activity, content, "STYLE · IDENTIDAD OPCIONAL", "Opcional", values.get("style")));
+        addNote(activity, content, "VOICE y STYLE se validan y se guardan como fuentes del paquete. La transferencia de audio y de estadísticas/atributos al personaje todavía está pendiente.");
 
         addNote(activity, content, "ANIMACIONES Y TÉCNICAS");
         addNote(activity, content, "Vacío = heredar del banco base. En donantes de técnica puedes añadir :1, :2 o :3 para elegir la ranura de origen. Los movimientos melee/rush siempre vienen de MOVES.");
