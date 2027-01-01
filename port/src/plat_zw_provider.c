@@ -363,7 +363,7 @@ static int provider_scan_directory(ProviderScanState *state,
                 !provider_scan_directory(state, path, depth + 1u)) return 0;
             continue;
         }
-        if (size_bytes < 16u || size_bytes > 268435456ULL) continue;
+        if (size_bytes < 16u || size_bytes > 0x900000u) continue;
         {
             int archive_index = provider_scan_archive_index(name);
             int content_kind = state->ops->inspect_content(
@@ -594,11 +594,39 @@ static int provider_fs_portrait_kind(const char *path, uint64_t size_bytes) {
            (uint64_t)payload + 8u <= size_bytes ? 10 : -1;
 }
 
+static int provider_fs_ignored_resource_name(const char *filename) {
+    static const char *const suffixes[] = {
+        ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".txt", ".md", ".ini",
+        ".zip", ".7z", ".rar", ".exe", ".dll", ".db", ".json", ".xml",
+        ".mp4", ".wav", ".mp3", ".ogg", ".adx", ".afs"
+    };
+    char lower[256];
+    size_t i, n;
+    if (filename == NULL) return 1;
+    n = strlen(filename);
+    if (n == 0u || n >= sizeof(lower)) return 1;
+    for (i = 0u; i < n; ++i) {
+        unsigned char ch = (unsigned char)filename[i];
+        lower[i] = (char)(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
+    }
+    lower[n] = '\\0';
+    if (strstr(lower, "voice") != NULL ||
+        strcmp(lower, "portrait_custom.bin") == 0 ||
+        strcmp(lower, "hud_photo.raw") == 0) return 1;
+    for (i = 0u; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
+        size_t suffix_len = strlen(suffixes[i]);
+        if (n >= suffix_len && strcmp(lower + n - suffix_len, suffixes[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
 static int provider_fs_inspect_content(void *context, const char *relative_path,
                                        const char *filename, uint64_t size_bytes) {
     PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
     char full_path[PORT_ZW_PROVIDER_PATH_CAPACITY];
-    if (!provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
+    if (provider_fs_ignored_resource_name(filename) ||
+        !provider_fs_join(fs, relative_path, full_path, sizeof(full_path))) return -1;
     /* Legacy portraits are proprietary CDBT payloads, not PNG/JPEG images.
        Their extension is only a hint: the original header/size checks decide. */
     if (strcasecmp(filename + (strlen(filename) >= 5u ? strlen(filename) - 5u : 0u), ".cdbt") == 0 ||
