@@ -60,7 +60,7 @@ static int provider_scan_list(void *context, const char *directory, uint32_t ind
     static const ProviderScanEntry root[] = {
         {"Goku_1p.pak",0,0,100u}, {"sub",1,0,0u},
         {"linked",1,1,0u}, {"Goku_2p.pak",0,0,100u},
-        {"Face(760).unk",0,0,100u}
+        {"Face(760).unk",0,0,100u}, {"face_img.unk",0,0,100u}
     };
     static const ProviderScanEntry sub[] = {
         {"Goku_anm.pak",0,0,200u}, {"Vegeta_1p.pak",0,0,100u}
@@ -452,7 +452,7 @@ int main(void) {
             memset(&scan_result, 0, sizeof(scan_result));
             CHECK(PortZwProvider_ScanMod(&scan_ops, &scan_result));
             CHECK(scan_result.fighter_count == 2u);
-            CHECK(scan_result.entries_seen == 7u);
+            CHECK(scan_result.entries_seen == 8u);
             CHECK(scan_result.fighters[0].fighter_id == 7);
             CHECK(strcmp(scan_result.fighters[0].files[0], "Goku_1p.pak") == 0);
             CHECK(strcmp(scan_result.fighters[0].files[1], "Goku_2p.pak") == 0);
@@ -461,6 +461,7 @@ int main(void) {
             CHECK(strcmp(scan_result.fighters[1].files[0], "sub/Vegeta_1p.pak") == 0);
             /* Archive-indexed face files are inference-only, never imported as model resources. */
             CHECK(scan_result.fighters[0].files[10][0] == 0);
+            /* An image-looking extension is not accepted until the adapter validates its payload. */
             strcpy(scan_result.fighters[0].files[0], "preserve");
             scan_ops.list_entry = NULL;
             CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
