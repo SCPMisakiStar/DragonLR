@@ -83,6 +83,7 @@ int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out) {
         entry->key[key_end - key_start] = '\0';
         memcpy(entry->value, bytes + value_start, value_end - value_start);
         entry->value[value_end - value_start] = '\0';
+        if (!recipe_key_valid(entry->key) || !recipe_value_valid(entry->value)) return 0;
         at = end < size ? end + 1u : end;
     }
 
