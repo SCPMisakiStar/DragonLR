@@ -112,9 +112,13 @@ int main(void) {
                                            &remap, &output, &output_size));
     {
         uint32_t runtime_id = 0xabcdef01u;
+        int moves_id = 0x12345678;
         CHECK(!PortZwRuntime_InstallRecipePackageFromAndroid(&recipe,
               "../invalid-package", "Invalid", NULL, &runtime_id));
         CHECK(runtime_id == 0xabcdef01u);
+        CHECK(!PortZwRuntime_InstallRecipePackageFromAndroidEx(&recipe,
+              "../invalid-package", "Invalid", NULL, &runtime_id, &moves_id));
+        CHECK(runtime_id == 0xabcdef01u && moves_id == 0x12345678);
     }
     {
         PortZwProvider provider;
