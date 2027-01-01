@@ -58,6 +58,50 @@ done:
     return ok;
 }
 
+static void test_write_le32(unsigned char *bytes, uint32_t value) {
+    bytes[0] = (unsigned char)value;
+    bytes[1] = (unsigned char)(value >> 8);
+    bytes[2] = (unsigned char)(value >> 16);
+    bytes[3] = (unsigned char)(value >> 24);
+}
+
+static int test_provider_pak_classification(void) {
+    char root[] = "/tmp/zw-pak-XXXXXX";
+    char path[512];
+    unsigned char bytes[4096];
+    FILE *fp;
+    int ok = 0;
+    if (mkdtemp(root) == NULL) return 0;
+    snprintf(path, sizeof(path), "%s/resource.pak", root);
+    memset(bytes, 0, sizeof(bytes));
+    test_write_le32(bytes, 200u);
+    test_write_le32(bytes + 4u, 900u);
+    fp = fopen(path, "wb");
+    if (fp == NULL) goto done;
+    if (fwrite(bytes, 1u, 1024u, fp) != 1024u || fclose(fp) != 0) goto done;
+    if (PortZwProvider_InspectPakFile(path, 1024u) != 0) goto done;
+
+    test_write_le32(bytes, 320u);
+    test_write_le32(bytes + 4u, 1400u);
+    fp = fopen(path, "wb");
+    if (fp == NULL) goto done;
+    if (fwrite(bytes, 1u, 2048u, fp) != 2048u || fclose(fp) != 0) goto done;
+    if (PortZwProvider_InspectPakFile(path, 2048u) != 8) goto done;
+
+    test_write_le32(bytes, 32u);
+    test_write_le32(bytes + 4u, 256u);
+    fp = fopen(path, "wb");
+    if (fp == NULL) goto done;
+    if (fwrite(bytes, 1u, 512u, fp) != 512u || fclose(fp) != 0) goto done;
+    if (PortZwProvider_InspectPakFile(path, 512u) != 9) goto done;
+    if (PortZwProvider_InspectPakFile(path, 511u) != -1) goto done;
+    ok = 1;
+done:
+    unlink(path);
+    rmdir(root);
+    return ok;
+}
+
 static int test_filesystem_registry(void) {
     char root[] = "/tmp/zw-registry-XXXXXX";
     char folder_a[512], folder_b[512], link_path[512], metadata_path[512];
@@ -274,6 +318,7 @@ static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
 int main(void) {
     CHECK(test_filesystem_scan());
     CHECK(test_filesystem_registry());
+    CHECK(test_provider_pak_classification());
     {
         int fighter_id = -99;
         CHECK(PortZwProvider_ResolveRosterFilename(NULL, "goku_0_1p.pak", -1,
