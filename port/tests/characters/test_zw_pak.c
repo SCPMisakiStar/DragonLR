@@ -1335,6 +1335,7 @@ int main(void) {
     CHECK(PortZwChain_Inspect(chain_table, sizeof(chain_table), &chain_info));
     CHECK(PortZwPak_InspectMeshPart(pak, pak_size, &model_info));
     CHECK(model_info.record_count == 3u);
+    CHECK(model_info.records[0].node == PORT_ZW_MODEL_ROOT_NODE);
     CHECK(model_info.seams.offset == 0x210u);
     CHECK(model_info.seams.vertex_count == 3u && model_info.seams.triangle_count == 1u);
     CHECK(model_info.records[2].parent == 0);
