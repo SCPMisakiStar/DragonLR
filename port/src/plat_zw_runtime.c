@@ -883,9 +883,10 @@ static int runtime_package_is_generated(const char *directory,
 }
 
 
-int PortZwRuntime_InstallRecipePackageFromAndroid(
+static int runtime_install_recipe_package_from_android(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
-    const char *currently_building_folder, uint32_t *out_runtime_id) {
+    const char *currently_building_folder, uint32_t *out_runtime_id,
+    int refresh_registry) {
     PortZwProviderFilesystemModContext provider_context;
     PortZwProvider provider;
     PortZwRuntimeResourceSet resources;
@@ -903,7 +904,7 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     int n, installed = 0, target_exists = 0, backup_active = 0;
     if (recipe == NULL || !runtime_valid_package_id(package_id) ||
         display_name == NULL || display_name[0] == '\0' ||
-        strlen(display_name) >= 256u || out_runtime_id == NULL) return 0;
+        strlen(display_name) >= 256u || (refresh_registry && out_runtime_id == NULL)) return 0;
     memset(&resources, 0, sizeof(resources));
     memset(&remap, 0, sizeof(remap));
     if (!PortZwProvider_InitFilesystemProviderFromEnv(&provider_context, &provider) ||
@@ -937,11 +938,13 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
     } else if (errno != ENOENT) {
         goto done;
     }
-    PortCharacters_Refresh();
-    for (i = 0u; i < PortCharacters_Count(); ++i) {
-        const PortCharacterInfo *info = PortCharacters_Get(i);
-        if (info != NULL && strcmp(info->package_id, package_id) == 0 &&
-            !target_exists) goto done;
+    if (refresh_registry) {
+        PortCharacters_Refresh();
+        for (i = 0u; i < PortCharacters_Count(); ++i) {
+            const PortCharacterInfo *info = PortCharacters_Get(i);
+            if (info != NULL && strcmp(info->package_id, package_id) == 0 &&
+                !target_exists) goto done;
+        }
     }
     n = snprintf(temp_template, sizeof(temp_template), "%s/.zwtmpXXXXXX", characters_root);
     if (n < 0 || (size_t)n >= sizeof(temp_template) ||
@@ -987,27 +990,29 @@ int PortZwRuntime_InstallRecipePackageFromAndroid(
         goto cleanup_temp;
     }
     installed = 1;
-    PortCharacters_Refresh();
-    for (i = 0u; i < PortCharacters_Count(); ++i) {
-        const PortCharacterInfo *info = PortCharacters_Get(i);
-        if (info != NULL && strcmp(info->package_id, package_id) == 0) {
-            runtime_id = info->runtime_id;
-            break;
-        }
-    }
-    if (runtime_id == 0u) {
-        runtime_remove_package_directory(target_dir);
-        if (backup_active && rename(backup_dir, target_dir) == 0)
-            backup_active = 0;
+    if (refresh_registry) {
         PortCharacters_Refresh();
-        installed = 0;
-        goto done;
+        for (i = 0u; i < PortCharacters_Count(); ++i) {
+            const PortCharacterInfo *info = PortCharacters_Get(i);
+            if (info != NULL && strcmp(info->package_id, package_id) == 0) {
+                runtime_id = info->runtime_id;
+                break;
+            }
+        }
+        if (runtime_id == 0u) {
+            runtime_remove_package_directory(target_dir);
+            if (backup_active && rename(backup_dir, target_dir) == 0)
+                backup_active = 0;
+            PortCharacters_Refresh();
+            installed = 0;
+            goto done;
+        }
+        *out_runtime_id = runtime_id;
     }
     if (backup_active) {
         runtime_remove_package_directory(backup_dir);
         backup_active = 0;
     }
-    *out_runtime_id = runtime_id;
     installed = 1;
     goto done;
 cleanup_temp:
@@ -1015,4 +1020,11 @@ cleanup_temp:
 done:
     PortZwRuntime_FreeResourceSet(&resources);
     return installed;
+}
+
+int PortZwRuntime_InstallRecipePackageFromAndroid(
+    const PortZwRecipe *recipe, const char *package_id, const char *display_name,
+    const char *currently_building_folder, uint32_t *out_runtime_id) {
+    return runtime_install_recipe_package_from_android(recipe, package_id,
+        display_name, currently_building_folder, out_runtime_id, 1);
 }
