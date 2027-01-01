@@ -2578,6 +2578,9 @@ int Ui_RetryInit(void) {
 /* Called by the graphics backend before its device/context and shared window are destroyed.
    It also handles Ui_Init failing after only one ImGui backend was initialized. */
 void Ui_Quit(void) {
+    /* The renderer is about to disappear; its last submitted frame must no longer
+       authorize hiding the game's native pause menu. */
+    ModernHud_PauseMenuNotPresented();
     if (sRendererReady) {
         if (sGL) ImGui_ImplOpenGL3_Shutdown();
         else ImGui_ImplSDLGPU3_Shutdown();
