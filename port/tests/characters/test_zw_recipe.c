@@ -47,6 +47,53 @@ static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
     return 0;
 }
 
+
+typedef struct ProviderScanEntry {
+    const char *name;
+    int directory;
+    int symlink;
+    uint64_t size;
+} ProviderScanEntry;
+typedef struct ProviderScanFixture { int sub; } ProviderScanFixture;
+static int provider_scan_list(void *context, const char *directory, uint32_t index,
+                              char *name, size_t capacity, int *is_directory,
+                              int *is_symlink, uint64_t *size_bytes) {
+    static const ProviderScanEntry root[] = {
+        {"Goku_1p.pak",0,0,100u}, {"sub",1,0,0u},
+        {"linked",1,1,0u}, {"Goku_2p.pak",0,0,100u}
+    };
+    static const ProviderScanEntry sub[] = {
+        {"Goku_anm.pak",0,0,200u}, {"Vegeta_1p.pak",0,0,100u}
+    };
+    const ProviderScanEntry *entry;
+    (void)context;
+    if (strcmp(directory, "sub") == 0) {
+        if (index >= sizeof(sub)/sizeof(sub[0])) return 0;
+        entry = &sub[index];
+    } else if (directory[0] == '\\0') {
+        if (index >= sizeof(root)/sizeof(root[0])) return 0;
+        entry = &root[index];
+    } else return -1;
+    if (strlen(entry->name) >= capacity) return -1;
+    strcpy(name, entry->name);
+    *is_directory=entry->directory; *is_symlink=entry->symlink;
+    *size_bytes=entry->size;
+    return 1;
+}
+static int provider_scan_inspect(void *context, const char *path,
+                                 const char *filename, uint64_t size_bytes) {
+    (void)context; (void)path; (void)size_bytes;
+    return strstr(filename, "anm") != NULL ? 8 : 0;
+}
+static int provider_scan_fighter_id(void *context, const char *filename,
+                                    int archive_index, int *fighter_id) {
+    (void)context; (void)archive_index;
+    if (strstr(filename, "Goku") != NULL) *fighter_id=7;
+    else if (strstr(filename, "Vegeta") != NULL) *fighter_id=8;
+    else return 0;
+    return 1;
+}
+
 static int gModFileStatus;
 static int gLastStockFighter;
 static uint32_t gLastStockKind;
@@ -366,7 +413,7 @@ int main(void) {
         }
 
         {
-            int fighter = -1;
+            int fighter = -1, legacy_kind = -1;
             uint32_t kind = 99u;
             CHECK(PortZwProvider_MapArchiveIndexWithLayout(0x590u - 1u, 0x590u,
                                                   0x2f9u, 8u, 161u,
@@ -384,9 +431,37 @@ int main(void) {
                                                   0x2f9u, 8u, 161u,
                                                   &fighter, &kind));
             CHECK(fighter == 0 && kind == 11u);
-            CHECK(!PortZwProvider_MapArchiveIndex(0, -1, &fighter, (int *)&kind));
+            CHECK(!PortZwProvider_MapArchiveIndex(-1, -1, &fighter, &legacy_kind));
         }
 
+
+
+        {
+            PortZwProviderScanOps scan_ops;
+            PortZwProviderScanResult scan_result;
+            memset(&scan_ops, 0, sizeof(scan_ops));
+            scan_ops.list_entry = provider_scan_list;
+            scan_ops.inspect_content = provider_scan_inspect;
+            scan_ops.resolve_fighter = provider_scan_fighter_id;
+            scan_ops.model_file = 0x590u;
+            scan_ops.face_file = 0x2f9u;
+            scan_ops.data_file = 8u;
+            scan_ops.fighter_count = 161u;
+            memset(&scan_result, 0, sizeof(scan_result));
+            CHECK(PortZwProvider_ScanMod(&scan_ops, &scan_result));
+            CHECK(scan_result.fighter_count == 2u);
+            CHECK(scan_result.entries_seen == 6u);
+            CHECK(scan_result.fighters[0].fighter_id == 7);
+            CHECK(strcmp(scan_result.fighters[0].files[0], "Goku_1p.pak") == 0);
+            CHECK(strcmp(scan_result.fighters[0].files[1], "") == 0);
+            CHECK(strcmp(scan_result.fighters[0].files[8], "sub/Goku_anm.pak") == 0);
+            CHECK(scan_result.fighters[1].fighter_id == 8);
+            CHECK(strcmp(scan_result.fighters[1].files[0], "sub/Vegeta_1p.pak") == 0);
+            strcpy(scan_result.fighters[0].files[0], "preserve");
+            scan_ops.list_entry = NULL;
+            CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
+            CHECK(strcmp(scan_result.fighters[0].files[0], "preserve") == 0);
+        }
 
         {
             int classified = -1;
