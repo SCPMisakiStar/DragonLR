@@ -453,8 +453,8 @@ void verify_android_outputs(const std::string &data, Iso &iso,
         Uint8 head[8];
         Uint32 count;
         iso.read(f->offset, head, sizeof(head));
-        memcpy(&count, head + 4, 4);
-        if (memcmp(head, "AFS\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
+        count = afs_entry_count(head);
+        if (!afs_header_supported(head, tlot) || (Uint64)count * 8 + 8 > f->size) {
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
         const std::string stem = lower(u.substr(5, u.size() - 9));
@@ -982,8 +982,8 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         }
 #endif
         iso.read(f->offset, head, 8);
-        memcpy(&count, head + 4, 4);
-        if (memcmp(head, "AFS\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
+        count = afs_entry_count(head);
+        if (!afs_header_supported(head, tlot) || (Uint64)count * 8 + 8 > f->size) {
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
         say(std::string("[diag] AFS archive ") + f->path + " has " + std::to_string(count) + " entries; reading entries on demand.");
@@ -1166,8 +1166,8 @@ void step_eu(const std::string &root, const std::string &path) {
     Uint8 head[8];
     Uint32 count;
     iso.read(afs->offset, head, 8);
-    memcpy(&count, head + 4, 4);
-    if (memcmp(head, "AFS\0", 4) != 0 || count == 0 || (Uint64)count * 8 + 8 > afs->size) {
+    count = afs_entry_count(head);
+    if (!afs_header_supported(head, tlot) || count == 0 || (Uint64)count * 8 + 8 > afs->size) {
         throw Stop{"An archive on the European disc image (DATA/PZS3EU1.AFS) is damaged."};
     }
     std::vector<Uint8> buf(1 << 20);
@@ -1196,8 +1196,8 @@ void step_eu(const std::string &root, const std::string &path) {
         check_cancel();
     }
     iso.read(selector->offset, head, 8);
-    memcpy(&count, head + 4, 4);
-    if (memcmp(head, "AFS\0", 4) != 0 || count < 2 || selector->size < 24) {
+    count = afs_entry_count(head);
+    if (!afs_header_supported(head, tlot) || count < 2 || selector->size < 24) {
         throw Stop{"The language selector archive on the European disc image (DATA/PZS3EU0.AFS) is damaged."};
     }
     Uint32 selectorEntry[2];
