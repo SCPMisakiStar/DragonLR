@@ -766,6 +766,7 @@ int main(void) {
             expected_threshold = entry->geometry_origin ==
                 PORT_ZW_COMPOSE_LAYER_ORIGIN_BASE + PORT_ZW_SLOT_HAIR ? 0.25f : 0.0f;
             CHECK(filters[i].face_threshold == expected_threshold);
+            CHECK(filters[i].face_threshold >= 0.0f);
         }
     }
 
