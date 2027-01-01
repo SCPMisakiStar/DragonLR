@@ -1066,10 +1066,10 @@ int main(void) {
         memset(moves52, 0x52, sizeof(moves52));
         memset(voice52, 0x53, sizeof(voice52));
         memset(style52, 0x54, sizeof(style52));
-        memset(body_super, 0x61, sizeof(body_super));
-        memset(moves_super, 0x62, sizeof(moves_super));
-        memset(voice_super, 0x63, sizeof(voice_super));
-        memset(style_super, 0x64, sizeof(style_super));
+        memcpy(body_super, lab_super, sizeof(body_super));
+        memcpy(moves_super, lab_super, sizeof(moves_super));
+        memcpy(voice_super, lab_super, sizeof(voice_super));
+        memcpy(style_super, lab_super, sizeof(style_super));
         for (i = 0u; i < 8u; ++i) body17[4u + i] = (unsigned char)(0xa0u + i);
         for (i = 0u; i < 0x30u; ++i) style17[0x28u + i] = (unsigned char)(0xd0u + (i & 0x0fu));
         body_super[sizeof(body_super) - 1u] = 0xa1u;
