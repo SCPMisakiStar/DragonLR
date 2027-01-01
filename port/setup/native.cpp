@@ -203,17 +203,32 @@ struct Iso {
         if (io != NULL) SDL_CloseIO(io);
     }
 };
+// TLOT may recognize a VOL\0-tagged archive only when its dynamically-sized
+// (count, offset/size) table is internally consistent. Strict mode remains AFS-only.
+bool afs_header_supported(const Uint8 head[8], bool tlot) {
+    return memcmp(head, "AFS\0", 4) == 0 ||
+           (tlot && memcmp(head, "VOL\0", 4) == 0);
+}
+
+Uint32 afs_entry_count(const Uint8 head[8]) {
+    Uint32 count = 0;
+    memcpy(&count, head + 4, sizeof(count)); // PS2/Android AFS fields are little-endian.
+    return count;
+}
+
 class AfsTableReader {
     Iso &iso;
     const IsoFile &archive;
     Uint32 count;
+    bool volLayout;
     Uint32 values[8192];
     Uint32 first = 0, loaded = 0;
     bool ready = false;
 
 public:
-    AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries)
-        : iso(source), archive(file), count(entries) {
+    AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries, bool tlot = false)
+        : iso(source), archive(file), count(entries),
+          volLayout(tlot && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\\0", 4) == 0; }()) {
         if ((Uint64)count * 8 + 8 > archive.size) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
@@ -233,7 +248,9 @@ public:
         const Uint32 slot = (index - first) * 2;
         offset = values[slot];
         size = values[slot + 1];
-        if ((Uint64)offset + size > archive.size) {
+        const Uint64 tableEnd = (Uint64)count * 8 + 8;
+        if ((Uint64)offset + size > archive.size ||
+            (volLayout && size != 0 && offset < tableEnd)) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
     }
@@ -417,7 +434,7 @@ bool add_repair_backup_space(const std::string &path, Uint64 &backupBytes, Uint6
 }
 
 void verify_android_outputs(const std::string &data, Iso &iso,
-                            const std::vector<const IsoFile *> &take, bool repair) {
+                            const std::vector<const IsoFile *> &take, bool repair, bool tlot) {
     Uint64 verified = 0;
     for (const IsoFile *f : take) {
         std::string u = upper(f->path);
@@ -442,7 +459,7 @@ void verify_android_outputs(const std::string &data, Iso &iso,
         }
         const std::string stem = lower(u.substr(5, u.size() - 9));
         const std::string dir = data + stem + "/";
-        AfsTableReader table(iso, *f, count);
+        AfsTableReader table(iso, *f, count, tlot);
         for (Uint32 i = 0; i < count; ++i) {
             Uint32 offset, size;
             table.read(i, offset, size);
@@ -462,7 +479,7 @@ void verify_android_outputs(const std::string &data, Iso &iso,
 }
 
 void check_android_space(const std::string &root, const std::string &data, Iso &iso,
-                         const std::vector<const IsoFile *> &take, bool repair) {
+                         const std::vector<const IsoFile *> &take, bool repair, bool tlot) {
     Uint64 bytes = 0, backupBytes = 0, files = 0, largest = 0;
     for (const IsoFile *f : take) {
         say(std::string("[diag] Processing ISO file: ") + f->path);
@@ -487,7 +504,7 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         Uint8 head[8];
         Uint32 count;
         iso.read(f->offset, head, sizeof(head));
-        memcpy(&count, head + 4, 4);
+        count = afs_entry_count(head);
         char afsHeaderInfo[256];
         snprintf(afsHeaderInfo, sizeof(afsHeaderInfo),
                  "[diag] AFS header %s: magic=%02X %02X %02X %02X countLE=%u archiveBytes=%llu tableBytes=%llu",
@@ -495,15 +512,16 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
                  (unsigned long long)f->size,
                  (unsigned long long)((Uint64)count * 8 + 8));
         say(afsHeaderInfo);
-        if (memcmp(head, "AFS", 3) != 0 || head[3] != 0 || (Uint64)count * 8 + 8 > f->size) {
-            const char *reason = (memcmp(head, "AFS", 3) != 0 || head[3] != 0)
-                ? "invalid AFS magic" : "entry table exceeds archive size";
+        if (!afs_header_supported(head, tlot) || (Uint64)count * 8 + 8 > f->size) {
+            const char *reason = !afs_header_supported(head, tlot)
+                ? "unsupported archive magic (TLOT accepts VOL\\0 only when enabled)"
+                : "entry table exceeds archive size";
             say(std::string("[diag] AFS preflight rejected ") + f->path + ": " + reason);
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
         say(std::string("[diag] Preflight scanning AFS entries with bounded reads: ") + f->path + " entries=" + std::to_string(count));
         std::string stem = lower(u.substr(5, u.size() - 9)), dir = data + stem + "/";
-        AfsTableReader table(iso, *f, count);
+        AfsTableReader table(iso, *f, count, tlot);
         for (Uint32 i = 0; i < count; i++) {
             Uint32 offset, size;
             table.read(i, offset, size);
@@ -900,7 +918,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say(std::string("[diag] Extraction selection complete: ") + std::to_string(take.size()) + " files; total bytes=" + std::to_string(total));
 #ifdef BT3_ANDROID
     say("[diag] Checking free storage and AFS tables.");
-    check_android_space(root, data, iso, take, repair);
+    check_android_space(root, data, iso, take, repair, tlot);
     say("[diag] Storage preflight completed.");
 #endif
 #ifdef BT3_ANDROID
@@ -973,7 +991,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
 #ifdef BT3_ANDROID
         perf_reset();
 #endif
-        AfsTableReader table(iso, *f, count);
+        AfsTableReader table(iso, *f, count, tlot);
         for (Uint32 i = 0; i < count; i++) {
 #ifdef BT3_ANDROID
             if (i != 0 && (i % 500) == 0) perf_report(f->path, i, count, dir);
@@ -1008,7 +1026,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say("[diag] Verifying extracted files.");
     const Uint64 verifying = SDL_GetTicksNS();
     sVerifiedOutputCount = 0;
-    verify_android_outputs(data, iso, take, repair);
+    verify_android_outputs(data, iso, take, repair, tlot);
     const Uint64 finished = SDL_GetTicksNS();
     char summary[160];
     snprintf(summary, sizeof(summary), "[perf] total: %llu files verified in %.1f s; extraction and verification %.1f s",
