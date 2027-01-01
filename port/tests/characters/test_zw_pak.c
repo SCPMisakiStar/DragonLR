@@ -1183,6 +1183,7 @@ int main(void) {
         put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 0x47u); /* seam cannot use chain nodes */
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0x220u + 0x1cu, 0u);
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le64(pak_bytes + model_part.offset + 0x380u, ((uint64_t)1u << 37) | 0x9999u);
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le64(pak_bytes + model_part.offset + 0x380u, ((uint64_t)1u << 37) | 0x1234u);
