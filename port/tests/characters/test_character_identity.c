@@ -44,10 +44,10 @@ int main(void) {
     CHECK(fp != NULL);
     fputs("{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"test.fighter\","
           "\"name\":\"Test Fighter\",\"version\":\"1\",\"base_character_id\":7,"
-          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\",\"voice.bin\",\"side.bin\"],"
+          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\"],"
           "\"resources\":{\"portrait\":\"portrait.bpe\",\"model\":\"model.bin\","
           "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
-          "\"voice\":\"voice.bin\",\"side_data\":\"side.bin\"}}", fp);
+          "\"voice\":\"\",\"side_data\":\"\"}}", fp);
     CHECK(fclose(fp) == 0);
     CHECK(setenv("BT3_CHARACTERS", root, 1) == 0);
 
