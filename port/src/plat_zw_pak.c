@@ -256,9 +256,8 @@ int PortZwModel_ReadBatchVertices(const void *data, size_t size,
         size > UINT32_MAX) return 0;
     batch = &info->batches[batch_index];
     if (batch->vertex_count > capacity || batch->vertex_offset > size) return 0;
-    if ((size_t)batch->vertex_count > ((size_t)-1) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
+    if (batch->vertex_count > (size - batch->vertex_offset) / PORT_ZW_MODEL_VERTEX_STRIDE) return 0;
     required = (size_t)batch->vertex_count * PORT_ZW_MODEL_VERTEX_STRIDE;
-    if (required > size - batch->vertex_offset) return 0;
     for (i = 0; i < batch->vertex_count; ++i) {
         float values[PORT_ZW_MODEL_VERTEX_WORDS];
         for (field = 0; field < PORT_ZW_MODEL_VERTEX_WORDS; ++field) {
