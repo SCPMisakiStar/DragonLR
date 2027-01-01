@@ -1,5 +1,7 @@
 #include "common.h"
 #include "battle/col_c.h"
+#include "sys/common.h"
+#include <stdio.h>
 
 /*
  * Inline icon tags of the text printer: 0x23C310..0x23D1E8. A 16-bit string may contain
@@ -8,11 +10,7 @@
  * changes the text colour.
  */
 
-typedef struct FontIconCommonRes {
-    /* 0x00 */ u32 *boot; /* CommonRes.boot: word 8 is the byte offset of the icon file */
-} FontIconCommonRes;
-
-extern FontIconCommonRes *gCommonRes;
+extern CommonRes *gCommonRes;
 
 extern void Res_RelocateOffsets(void *out, void *res, void *base);
 extern void TexFile_UploadAll(FontIconRes *res, s32 tbp, s32 cbp); /* uploads every texture of a file */
@@ -30,6 +28,53 @@ extern FontIconDef D_002C6838[];
 s32 FontIcon_IsOnScreen(s32 x0, s32 y0, s32 x1, s32 y1);
 FontIconEntry *FontIcon_Find(u16 *str, s32 padType);
 s32 FontTag_Match(u16 *str, u16 *name, s32 len);
+void FontTag_Pad(FontTagDef *def, u64 **pkt, FontCmd *cmd, FontCmd *saved, s32 *x, s32 *y, u16 **str,
+                 s32 vramBase, s32 draw);
+void FontTag_PadSequence(FontTagDef *def, u64 **pkt, FontCmd *cmd, FontCmd *saved, s32 *x, s32 *y,
+                         u16 **str, s32 vramBase, s32 draw);
+
+/* Validate the 32-bit offset table and every texture payload before relocation. */
+static s32 FontIcon_ValidateRes(const u8 *base, u32 size, u32 *countOut) {
+    const u32 *header;
+    u32 count, entOfs, tableOfs, i;
+    if (base == NULL || size < 0x14) {
+        return 0;
+    }
+    header = (const u32 *)base;
+    count = header[0];
+    entOfs = header[1];
+    if (count == 0 || entOfs < 5 || entOfs > size / 4) {
+        return 0;
+    }
+    tableOfs = entOfs * 4;
+    if (count > (size - tableOfs) / 0x40) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        const u32 *entry = (const u32 *)(base + tableOfs + i * 0x40);
+        u32 offsets[2] = { entry[0], entry[1] };
+        s32 sizes[2] = { (s32)entry[2], (s32)entry[3] };
+        u32 j;
+        for (j = 0; j < 2; j++) {
+            u32 dataOfs;
+            if (sizes[j] < 0) {
+                return 0;
+            }
+            if (offsets[j] == 0) {
+                continue;
+            }
+            if (offsets[j] > size / 4) {
+                return 0;
+            }
+            dataOfs = offsets[j] * 4;
+            if (dataOfs > size || (u32)sizes[j] > size - dataOfs) {
+                return 0;
+            }
+        }
+    }
+    *countOut = count;
+    return 1;
+}
 void FontTag_Handle(u64 **pkt, FontCmd *cmd, FontCmd *saved, s32 *x, s32 *y, u16 **str, s32 vramBase,
                     s32 draw);
 
@@ -48,7 +93,9 @@ void FontIcon_Stub23C320(void) {
 
 /* Uploads the icon textures behind the fonts' VRAM blocks. */
 void FontIcon_Upload(s32 vramBase) {
-    TexFile_UploadAll(gFontIconRes, vramBase + 0x40, vramBase);
+    if (gFontIconRes != NULL) {
+        TexFile_UploadAll(gFontIconRes, vramBase + 0x40, vramBase);
+    }
 }
 
 /* 1 when a box in GS coordinates lies inside the drawing area. */
@@ -199,7 +246,11 @@ s32 FontIcon_GetFrame(FontIconEntry *entry, FontIconDef *icon, s32 length, s32 s
 
 /* The icon whose name starts a string, the longest name winning; NULL if none. */
 FontIconEntry *FontIcon_Find(u16 *str, s32 padType) {
-    FontIconEntry *entry = gFontIconTables[padType];
+    FontIconEntry *entry;
+    if (gFontIconRes == NULL || (u32)padType >= FONT_ICON_PAD_TYPES) {
+        return NULL;
+    }
+    entry = gFontIconTables[padType];
     FontIconEntry *best = NULL;
     FontIconName *name;
 
@@ -293,7 +344,16 @@ void FontTag_Handle(u64 **pkt, FontCmd *cmd, FontCmd *saved, s32 *x, s32 *y, u16
                 FontTag_ToAscii(p, name, def->len);
                 break;
             }
-            def->handler(def, pkt, cmd, saved, x, y, str, vramBase, draw);
+            if (gFontIconRes == NULL &&
+                (def->handler == FontTag_Pad || def->handler == FontTag_PadSequence)) {
+                u16 *end = p + def->len + 2;
+                while (*end != 0 && *end != '>') {
+                    end++;
+                }
+                *str = end;
+            } else {
+                def->handler(def, pkt, cmd, saved, x, y, str, vramBase, draw);
+            }
             ch = **str;
                 if (ch != '>') {
                 FontTag_ToAscii(p, name, def->len);
@@ -466,12 +526,40 @@ void FontTag_Ub0(FontTagDef *def, u64 **pkt, FontCmd *cmd, FontCmd *saved, s32 *
 
 /* Boot-time init: binds the icon file and hooks the printer's callbacks. */
 void FontIcon_Init(void) {
-    u32 *boot = gCommonRes->boot;
+    u32 *boot = gCommonRes != NULL ? (u32 *)gCommonRes->boot : NULL;
+    s32 bootSizeSigned = Common_GetBootSize();
+    u32 bootSize = bootSizeSigned > 0 ? (u32)bootSizeSigned : 0;
+    u32 bootOfs;
+    u32 iconCount = 0;
+    u32 iconSize;
+    FontIconRes *iconRes;
 
-    gFontIconRes = (FontIconRes *)(boot + (boot[8] >> 2));
+    gFontIconRes = NULL;
+    gFontIconUploaded = 0;
+    if (boot == NULL || bootSize < 9 * sizeof(u32)) {
+        fprintf(stderr, "[fonticon] disabled: invalid boot buffer size=%u\n", bootSize);
+        Font_SetTagCallback(FontTag_Handle, &gFontIconPadType);
+        return;
+    }
+    bootOfs = boot[8];
+    if ((bootOfs & 3) != 0 || bootOfs < 9 * sizeof(u32) ||
+        bootOfs > bootSize || bootSize - bootOfs < 0x14) {
+        fprintf(stderr, "[fonticon] disabled: invalid icon offset=%u bootBytes=%u\n", bootOfs, bootSize);
+        Font_SetTagCallback(FontTag_Handle, &gFontIconPadType);
+        return;
+    }
+    iconRes = (FontIconRes *)((u8 *)boot + bootOfs);
+    iconSize = bootSize - bootOfs;
+    if (!FontIcon_ValidateRes((const u8 *)iconRes, iconSize, &iconCount)) {
+        fprintf(stderr, "[fonticon] disabled: invalid icon resource offset=%u bytes=%u\n", bootOfs, iconSize);
+        Font_SetTagCallback(FontTag_Handle, &gFontIconPadType);
+        return;
+    }
+    gFontIconRes = iconRes;
     Res_RelocateOffsets(&gFontIconRes, gFontIconRes, gFontIconRes);
     Font_SetBeginCallback(FontIcon_Begin);
     Font_SetTagCallback(FontTag_Handle, &gFontIconPadType);
+    fprintf(stderr, "[fonticon] enabled: offset=%u bytes=%u textures=%u\n", bootOfs, iconSize, iconCount);
 }
 
 /* Selects the controller type whose icon table is used. */
@@ -511,6 +599,9 @@ s32 FontIcon_GetPadTagSize(u16 *str) {
     u16 arg[32];
     u16 *p;
 
+    if (gFontIconRes == NULL) {
+        return 0;
+    }
     p = str + 5;
     FontTag_CopyArg(&p, arg, 0x1F, '>');
     return FontIcon_GetMaxSize(arg, gFontIconPadType);
