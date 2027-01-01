@@ -39,15 +39,17 @@ int main(void) {
     CHECK(make_file(pkg, "model.bin"));
     CHECK(make_file(pkg, "anim_a.bin"));
     CHECK(make_file(pkg, "anim_b.bin"));
+    CHECK(make_file(pkg, "voice.bin"));
+    CHECK(make_file(pkg, "side.bin"));
     snprintf(manifest, sizeof(manifest), "%s/character.json", pkg);
     fp = fopen(manifest, "wb");
     CHECK(fp != NULL);
     fputs("{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"test.fighter\","
           "\"name\":\"Test Fighter\",\"version\":\"1\",\"base_character_id\":7,"
-          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\"],"
+          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\",\"voice.bin\",\"side.bin\"],"
           "\"resources\":{\"portrait\":\"portrait.bpe\",\"model\":\"model.bin\","
           "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
-          "\"voice\":\"\",\"side_data\":\"\"}}", fp);
+          "\"voice\":\"voice.bin\",\"side_data\":\"side.bin\"}}", fp);
     CHECK(fclose(fp) == 0);
     CHECK(setenv("BT3_CHARACTERS", root, 1) == 0);
 
@@ -84,7 +86,7 @@ int main(void) {
 
     unlink(second_manifest);
     {
-        const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin"};
+        const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
         unsigned i;
         char path[512];
         for (i = 0; i < sizeof(files)/sizeof(files[0]); i++) {
