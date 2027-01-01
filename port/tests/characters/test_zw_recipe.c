@@ -34,6 +34,16 @@ static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
         *model = &gModels[1];
         return 1;
     }
+    if (donor->kind == PORT_ZW_RECIPE_DONOR_ROSTER &&
+        strcmp(donor->name, "Trunks") == 0 && donor->costume == 2u) {
+        *model = &gModels[0];
+        return 1;
+    }
+    if (donor->kind == PORT_ZW_RECIPE_DONOR_ROSTER &&
+        strcmp(donor->name, "Future Trunks") == 0 && donor->costume == 0u) {
+        *model = &gModels[1];
+        return 1;
+    }
     return 0;
 }
 
