@@ -1051,8 +1051,9 @@ int PortZwPak_ValidateNativeModel(const void *data, size_t size,
         !PortZwPak_InspectChainPart(data, size, chains) ||
         !PortZwPak_ValidateNativeTextureBinding(data, size)) return 0;
 
-    /* BtlObjPose_CalcMatrices always resolves node 0 for the fighter root matrix. */
-    if (!model_has_node(model, PORT_ZW_MODEL_ROOT_NODE)) return 0;
+    /* The native pose walk starts at the first skeleton record and later resolves node 0 unconditionally. */
+    if (model->record_count == 0u ||
+        model->records[0].node != PORT_ZW_MODEL_ROOT_NODE) return 0;
 
     /* Native BObjChainB_Build uses a 32-entry hierarchy stack and writes the root at
        index 1, so the largest safe zero-based record depth is 30. It also creates one
