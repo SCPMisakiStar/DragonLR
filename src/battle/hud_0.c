@@ -63,6 +63,7 @@ extern s32 BattleReplay_IsLoaded(void);
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
 extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
+extern s32 ModernHud_PauseMenuDrawn(void);
 static s32 sModernPauseCustomVisible;
 
 /* Publish the result menu using its native tree and cursor. */
@@ -613,8 +614,10 @@ void PauseMenu_Draw(void) {
         BtlMenu_SetActive();
     }
 #ifdef PORT
-    /* In Remaster the native tree still owns input and callbacks; ImGui draws its capsule presentation. */
-    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible) {
+    /* Keep the native menu as a fallback until the ImGui replacement has actually been
+       presented. Its update / open / close lifecycle remains the game's original one. */
+    if (gPauseMenuWhich == 0 && Port_GameplayModern() && sModernPauseCustomVisible &&
+        ModernHud_PauseMenuDrawn()) {
         return;
     }
 #endif
