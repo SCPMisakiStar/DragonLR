@@ -956,6 +956,7 @@ int main(void) {
     CHECK(!PortZwTexture_FindPicture(&texture_info, 0x00021234u, &resolved_entry));
     put_le32(texture_table, PORT_ZW_TEXTURE_MAX_ENTRIES + 1u);
     CHECK(!PortZwTexture_Inspect(texture_table, sizeof(texture_table), &texture_info));
+    put_le32(texture_table, 2u); /* restore the valid fixture before embedding it in the model PAK */
 
     make_mesh_header(mesh, sizeof(mesh), 0x90u);
     mesh[0x4eu] = 0u; /* first texture in the model's material range */
