@@ -165,6 +165,8 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
 
 typedef struct PortZwProviderStockArchive {
     uint32_t model_file;
+    uint32_t face_file;
+    uint32_t data_file;
     uint32_t fighter_count;
 } PortZwProviderStockArchive;
 
