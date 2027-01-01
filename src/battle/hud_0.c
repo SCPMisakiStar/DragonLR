@@ -443,6 +443,7 @@ BtlMenu *PauseMenu_PortConfirmBox(void) {
 /* Battle start: allocates the menu work. */
 void PauseMenu_Init(void) {
 #ifdef PORT
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
     {
         /* The pause menu of the story mode (battle mode 1: Continue, Skill List, quit) gets the restart entry that
            the pause menu of mode 6 has (id 0xC, with its yes / no box: PauseMenu_Update ends the battle with the
