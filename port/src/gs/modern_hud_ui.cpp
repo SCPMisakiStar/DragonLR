@@ -1267,6 +1267,70 @@ static bool result_draw(void) {
     dl->PopClipRect();
     return true;
 }
+ 
+/* Draws the universal pause menu with the same capsule language as the Duel result menu.
+   Its contents and selection come from the native BtlMenu tree; no actions are handled here. */
+static void pause_menu_draw(void) {
+    PauseMenuSnapshot snapshot;
+    {
+        std::lock_guard<std::mutex> lock(sPauseMenuMutex);
+        snapshot = sPauseMenu;
+    }
+    if (!snapshot.visible || !Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
+
+    const float u = (float)gUiPresentH / 448.0f;
+    const float left = (float)gUiPresentX;
+    const float top = (float)gUiPresentY + 72.0f * u;
+    const float rowHeight = 28.0f * u;
+    const float fontSize = 21.0f * u;
+    ImFont *font = game_font();
+    if (font == NULL) font = ImGui::GetFont();
+    if (font == NULL) return;
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+
+    float widestLabel = 0.0f;
+    for (int i = 0; i < snapshot.count; ++i) {
+        const char *label = duel_result_visible_label(font, snapshot.labels[i]);
+        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label).x;
+        if (measured > widestLabel) widestLabel = measured;
+    }
+    const float capsuleWidth = fminf((float)gUiPresentW - 48.0f * u,
+                                     fmaxf(142.0f * u, widestLabel + 42.0f * u));
+
+    dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
+                     ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
+    for (int i = 0; i < snapshot.count; ++i) {
+        const char *label = duel_result_visible_label(font, snapshot.labels[i]);
+        const float y = top + (float)i * rowHeight;
+        const ImVec2 a(left, y), b(left + capsuleWidth, y + rowHeight);
+        const bool selected = i == snapshot.cursor;
+        const bool disabled = (snapshot.flags[i] & 1u) != 0;
+        const bool hasValue = (snapshot.flags[i] & 2u) != 0;
+        const bool value = (snapshot.flags[i] & 4u) != 0;
+        const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(0, 0, 0, 128);
+        const ImU32 textColor = disabled ? IM_COL32(145, 145, 145, 255) :
+                                selected ? IM_COL32(244, 255, 63, 255) : IM_COL32(255, 255, 255, 255);
+        dl->AddRectFilled(a, b, disabled ? IM_COL32(0, 0, 0, 96) : fill, 11.0f * u,
+                          ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
+
+        const ImVec2 measuredSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
+        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - measuredSize.y) * 0.5f);
+        const ImU32 outlineColor = IM_COL32(0, 0, 0, 255);
+        const float outline = 1.0f * u;
+        dl->AddText(font, fontSize, ImVec2(textAt.x - outline, textAt.y), outlineColor, label);
+        dl->AddText(font, fontSize, ImVec2(textAt.x + outline, textAt.y), outlineColor, label);
+        dl->AddText(font, fontSize, ImVec2(textAt.x, textAt.y - outline), outlineColor, label);
+        dl->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + outline), outlineColor, label);
+        dl->AddText(font, fontSize, textAt, textColor, label);
+
+        if (hasValue) {
+            const ImVec2 center(left + capsuleWidth - 17.0f * u, y + rowHeight * 0.5f);
+            const float radius = 4.0f * u;
+            dl->AddCircleFilled(center, radius, value ? IM_COL32(244, 255, 63, 255) : IM_COL32(130, 130, 130, 220));
+        }
+    }
+    dl->PopClipRect();
+}
 
 void ModernHud_Draw(void) {
     load();
