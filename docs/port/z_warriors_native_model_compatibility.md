@@ -598,3 +598,10 @@ The provider now exposes `PortZwProvider_MapArchiveIndex()` as a pure mapping he
 This separates archive-number interpretation from directory traversal and content inspection. The remaining scanner must still verify that the resource content agrees with the archive slot (model PAK for kinds 0..7, animation PAK for kind 8, effects PAK for kind 9), reject unrelated face/voice/scene indices, and avoid assigning a file to a fighter based only on its filename. The original content classifier relies on PAK table-of-contents counts (model 200..319 entries, animation 320..1023, effects 1..32) and portrait validation; this repository's native PAK validation should be reused or adapted before accepting a scanned resource.
 
 The archive mapping helper has focused test cases for model, damaged-model, face, gauge-data, and unrelated indices. The complete host test runner remains unexecuted, so these additions are not reported as passing tests.
+
+
+### Resource filename/content classification
+
+The portable provider now exposes `PortZwProvider_ClassifyResource()`, matching the legacy Mod Manager's filename rules for costume PAKs, damaged-costume PAKs, animation/effect PAKs, face-image CDBT/UNK files, and unknown model PAKs. The caller supplies the result of content inspection rather than allowing a filename alone to prove that a file is a valid model. For an otherwise unlabelled model, the helper selects the first unoccupied clean-costume slot; if all four are occupied, it rejects the candidate. Voice-named PAKs are not classified as model resources.
+
+This is deliberately only the classification primitive. The bounded recursive directory walk, archive-index mapping, fighter-ID inference, and PAK content inspection still need to be connected by the Android storage adapter before arbitrary Mod Manager folders can be consumed.
