@@ -205,15 +205,34 @@ int PortZwProvider_MapArchiveIndex(int archive_index, int content_kind,
 }
 
 
-/* Mirrors Dragon Rage's content-based PAK classification. Portraits are intentionally
-   left to a dedicated image validator; filename extensions alone are not proof of content. */
+static uint32_t provider_read_le32(const unsigned char *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* Mirrors Dragon Rage's pak_count()/kind_by_content() checks. This classifies a
+   candidate only; native model loading still performs stricter PAK/model validation. */
 int PortZwProvider_InspectPakFile(const char *path, uint64_t size_bytes) {
-    PortPakInfo info;
-    if (path == NULL || size_bytes < 16u || size_bytes > 268435456ULL ||
-        !PortPak_InspectFile(path, &info) || info.file_size != size_bytes) return -1;
-    if (info.entry_count >= 200u && info.entry_count < 320u) return 0;
-    if (info.entry_count >= 320u && info.entry_count < 1024u) return 8;
-    if (info.entry_count >= 1u && info.entry_count <= 32u) return 9;
+    FILE *fp;
+    unsigned char header[8];
+    uint32_t count, first_offset;
+    int valid;
+    if (path == NULL || size_bytes < 16u || size_bytes > 0x1200000u) return -1;
+    fp = fopen(path, "rb");
+    if (fp == NULL) return -1;
+    valid = fread(header, 1u, sizeof(header), fp) == sizeof(header);
+    fclose(fp);
+    if (!valid) return -1;
+    count = provider_read_le32(header);
+    first_offset = provider_read_le32(header + 4u);
+    if (count < 1u || count >= 4096u ||
+        (uint64_t)8u + (uint64_t)count * 4u > size_bytes ||
+        first_offset < 4u * (count + 1u) ||
+        first_offset > 4u * (count + 2u) + 0x800u ||
+        first_offset >= size_bytes) return -1;
+    if (count >= 200u && count < 320u) return 0;
+    if (count >= 320u && count < 1024u) return 8;
+    if (count <= 32u) return 9;
     return -1;
 }
 
