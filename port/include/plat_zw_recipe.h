@@ -1,0 +1,44 @@
+#ifndef PLAT_ZW_RECIPE_H
+#define PLAT_ZW_RECIPE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PORT_ZW_RECIPE_MAX_ENTRIES 256u
+#define PORT_ZW_RECIPE_KEY_CAPACITY 64u
+#define PORT_ZW_RECIPE_VALUE_CAPACITY 192u
+
+typedef struct PortZwRecipeEntry {
+    char key[PORT_ZW_RECIPE_KEY_CAPACITY];
+    char value[PORT_ZW_RECIPE_VALUE_CAPACITY];
+} PortZwRecipeEntry;
+
+typedef struct PortZwRecipe {
+    uint32_t entry_count;
+    PortZwRecipeEntry entries[PORT_ZW_RECIPE_MAX_ENTRIES];
+} PortZwRecipe;
+
+/* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
+int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out);
+
+/* Returns the last value for key, or NULL when it is not present. */
+const char *PortZwRecipe_Get(const PortZwRecipe *recipe, const char *key);
+
+/* Set or append a key. Existing duplicate keys are retained; the last value is updated. */
+int PortZwRecipe_Set(PortZwRecipe *recipe, const char *key, const char *value);
+
+/* Remove every occurrence of key. */
+int PortZwRecipe_Remove(PortZwRecipe *recipe, const char *key);
+
+/* Serialize in stable order. out_size excludes the trailing NUL. */
+int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, size_t *out_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
