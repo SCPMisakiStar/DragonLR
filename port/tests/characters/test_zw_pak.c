@@ -1114,6 +1114,14 @@ int main(void) {
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         pak_bytes[model_part.offset + 0x90u + 0x0au] = 0u;
         CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 1u;
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0u; /* root exists, but not as the first skeleton record */
+        pak_bytes[chain_part.offset] = 0xffu; /* disable chain A so this isolates root ordering */
+        CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
+        pak_bytes[model_part.offset + 0x90u + 0x0au] = 0u;
+        pak_bytes[model_part.offset + 0x190u + 0x0au] = 0x47u;
+        pak_bytes[chain_part.offset] = 0x47u;
+        CHECK(PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x9999u);
         CHECK(!PortZwPak_ValidateNativeModel(pak, pak_size, &model_info, &texture_info, &chain_info));
         put_le32(pak_bytes + model_part.offset + 0xf8u + 5u * 4u, 0x1234u);
