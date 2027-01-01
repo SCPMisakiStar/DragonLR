@@ -46,6 +46,27 @@ static int fixture_stock_file(void *context, int fighter_id, uint32_t kind,
     return n > 0 && (size_t)n < capacity ? 1 : 0;
 }
 
+static int expect_reject_mod_role(const char *text) {
+    PortZwRecipe recipe;
+    PortZwProvider provider;
+    PortZwRuntimeResourceSet resources;
+    PortZwTextureRemap remap;
+    memset(&recipe, 0, sizeof(recipe));
+    memset(&provider, 0, sizeof(provider));
+    memset(&resources, 0, sizeof(resources));
+    memset(&remap, 0, sizeof(remap));
+    resources.model_pak = (void *)(uintptr_t)0x3333u;
+    resources.model_size = 0x4444u;
+    provider.resolve_roster = fixture_resolve_roster;
+    provider.stock_file = fixture_stock_file;
+    CHECK(PortZwRecipe_Parse(text, strlen(text), &recipe));
+    CHECK(!PortZwRuntime_BuildResourceSetFromProvider(&recipe, &provider,
+          NULL, &remap, &resources));
+    CHECK(resources.model_pak == (void *)(uintptr_t)0x3333u);
+    CHECK(resources.model_size == 0x4444u);
+    return 0;
+}
+
 typedef struct LoaderFixture {
     int status;
     int calls;
@@ -104,6 +125,9 @@ int main(void) {
         CHECK(output == (void *)(uintptr_t)0x1234u && output_size == 0x5678u);
         CHECK(memcmp(&remap, &remap_before, sizeof(remap)) == 0);
     }
+    CHECK(expect_reject_mod_role("name=bad moves\\nbody=Goku\\nmoves=mod/Other\\n") == 0);
+    CHECK(expect_reject_mod_role("name=bad voice\\nbody=Goku\\nvoice=mod/Other\\n") == 0);
+    CHECK(expect_reject_mod_role("name=bad style\\nbody=Goku\\nstyle=mod/Other\\n") == 0);
     {
         PortZwRuntimeResourceSet resources;
         PortZwProvider provider;
