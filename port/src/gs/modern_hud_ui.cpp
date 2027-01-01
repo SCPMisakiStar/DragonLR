@@ -394,6 +394,7 @@ bool ModernHud_Active(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
     if (!Port_GameplayModern()) {
+        pause_menu_diag("active", 2, 0, 0);
         return false;
     }
     /* The pause menu is published by the native battle-menu update and does not depend on
