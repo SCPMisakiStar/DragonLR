@@ -3631,10 +3631,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "OFF: exige los SHA-1 exactos de la ISO original USA. ON: permite continuar con una ISO modificada si conserva una estructura PS2 válida. No omite las comprobaciones estructurales ni garantiza compatibilidad con todos los mods.");
             addTlotIdentificationSwitch(content);
             addSettingNote(content, "TLOT OFF: identificación estricta. TLOT ON: permite identificar la ISO The Legacy Of Tenkaichi con checksums modificados, manteniendo las comprobaciones estructurales de PS2.");
-            addTlotAlternateSwitch(content);
-            addSettingNote(content, "TLOT alterno OFF: no reconstruye offsets VOL implícitos. ON: prueba la reconstrucción secuencial de entradas VOL con offset cero. Requiere TLOT ON y mantiene las validaciones de límites.");
-            addTlotIgnoreZeroOffsetsSwitch(content);
-            addSettingNote(content, "Ignorar ceros OFF: conserva la interpretación original de las entradas VOL. ON: omite el contenido de entradas cuyo offset almacenado es 0, conservando sus índices. Requiere TLOT ON; es una prueba experimental.");
+
             TextView section = createPanelText("ISO IMPORTADAS", 14, HIGHLIGHT_COLOR);
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5435,15 +5432,10 @@ public class LauncherActivity extends Activity {
         content.addView(row, params);
     }
 
-    private boolean isTlotAlternateEnabled() {
-        return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
-                .getBoolean(KEY_TLOT_ALTERNATE, false);
-    }
+    // Experimental VOL modes are temporarily disabled; ignore stale saved preferences.
+    private boolean isTlotAlternateEnabled() { return false; }
 
-    private boolean isTlotIgnoreZeroOffsetsEnabled() {
-        return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
-                .getBoolean(KEY_TLOT_IGNORE_ZERO_OFFSETS, false);
-    }
+    private boolean isTlotIgnoreZeroOffsetsEnabled() { return false; }
 
     private boolean isTlotIsoIdentificationEnabled() {
         return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)

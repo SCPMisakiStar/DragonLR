@@ -416,7 +416,7 @@ public:
             say(detail);
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged: an entry exceeds the archive bounds."};
         }
-        if (volArchive && size != 0 && offset < tableEnd) {
+        if (volLayout && size != 0 && offset < tableEnd) {
             const std::string detail = "[diag] VOL/AFS table entry overlaps header/table: " + archive.path +
                 " index=" + std::to_string(index) + " offset=" + std::to_string(offset) +
                 " size=" + std::to_string(size) + " archiveBytes=" + std::to_string(archive.size) +
