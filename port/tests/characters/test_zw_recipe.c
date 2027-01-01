@@ -143,9 +143,9 @@ int main(void) {
           donors[PORT_ZW_SLOT_FEET].layer_empty == 1);
     {
         PortZwComposeExtraLayer extra[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
-        CHECK(PortZwRecipe_Set(&reparsed, "extra1", "hair:Raditz, costume 1"));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra1", " Hair :Raditz, costume 1"));
         CHECK(PortZwRecipe_Set(&reparsed, "extra2", "tail:Goku"));
-        CHECK(PortZwRecipe_Set(&reparsed, "extra4", "accessories, Vegeta"));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra4", " ACCESSORIES , Vegeta"));
         CHECK(PortZwRecipe_BuildExtraLayers(&reparsed, catalogue,
                                             sizeof(catalogue) / sizeof(catalogue[0]), extra));
         CHECK(extra[0].selected == 1 && extra[0].model == &overlay_model);
