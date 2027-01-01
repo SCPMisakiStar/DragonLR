@@ -2190,6 +2190,14 @@ int PortZwCompose_RewriteRecordBatches(
         {
             size_t tail_bytes = (size_t)(words - p) * 4u;
             const unsigned char *stream = bytes + cursor + 8u;
+            /* If every mesh batch was removed, keep the two embedded VIF words
+               in the DMA tag before appending the trailing VIF terminator. */
+            if (out_stream_bytes == 0u) {
+                if (out_stream_start > record->size || 8u > record->size - out_stream_start)
+                    goto fail;
+                memset(output + out_stream_start, 0, 8u);
+                out_stream_bytes = 8u;
+            }
             if (out_stream_bytes > record->size - out_stream_start ||
                 tail_bytes > record->size - out_stream_start - out_stream_bytes) goto fail;
             if (tail_bytes != 0u)
