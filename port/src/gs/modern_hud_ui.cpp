@@ -383,6 +383,7 @@ static bool sFrameSnapshotReady;
 namespace {
 static bool duel_result_menu_active(void);
 static bool pause_menu_active(void);
+static void pause_menu_diag(const char *stage, int reason, int visible, int count);
 }
 
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
@@ -893,7 +894,7 @@ static void pause_menu_diag(const char *stage, int reason, int visible, int coun
     if (getenv("BT3_PAUSE_VERBOSE") == NULL) return;
     if (sLastReason == reason) return;
     sLastReason = reason;
-    fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\\n", stage, reason, visible, count);
+    fprintf(stderr, "bt3: pause overlay %s reason=%d visible=%d count=%d\n", stage, reason, visible, count);
 }
 /* Set only after the replacement was added to a real ImGui frame; read by the game's draw thread. */
 static std::atomic<bool> sPauseMenuDrawn{false};
@@ -1045,8 +1046,6 @@ static void duel_result_menu_draw(void) {
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
     if (font == NULL) {
-        pause_menu_diag("draw", 5, 1, snapshot.count);
-        sPauseMenuDrawn.store(false, std::memory_order_release);
         return;
     }
     ImDrawList *dl = ImGui::GetForegroundDrawList();
@@ -1333,6 +1332,7 @@ static void pause_menu_draw(void) {
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
     if (font == NULL) {
+        pause_menu_diag("draw", 5, 1, snapshot.count);
         sPauseMenuDrawn.store(false, std::memory_order_release);
         return;
     }
