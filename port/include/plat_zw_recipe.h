@@ -50,7 +50,7 @@ int PortZwRecipe_Write(const PortZwRecipe *recipe, char *out, size_t capacity, s
    Output is transactional; unresolved or ambiguous names are rejected. */
 int PortZwRecipe_BuildDonors(
     const PortZwRecipe *recipe,
-    const struct PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
     const PortZwModelInfo **out_body, uint32_t *out_body_costume,
     PortZwComposeDonor *out_donors);
 
