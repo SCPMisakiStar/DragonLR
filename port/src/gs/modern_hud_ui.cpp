@@ -403,7 +403,7 @@ bool ModernHud_Active(void) {
     }
     sFrameSnapshotReady = true;
     /* The post-battle Duel menu is independent of the combat HUD visibility setting. */
-    if (duel_result_menu_active()) {
+    if (duel_result_menu_active() || pause_menu_active()) {
         return true;
     }
     if (hudVisibility == 0) {
@@ -870,6 +870,21 @@ struct DuelResultMenuSnapshot {
 static std::mutex sDuelResultMenuMutex;
 static DuelResultMenuSnapshot sDuelResultMenu = {};
 
+struct PauseMenuSnapshot {
+    int visible;
+    int count;
+    int cursor;
+    char labels[32][128];
+    uint32_t flags[32];
+};
+static std::mutex sPauseMenuMutex;
+static PauseMenuSnapshot sPauseMenu = {};
+
+static bool pause_menu_active(void) {
+    std::lock_guard<std::mutex> lock(sPauseMenuMutex);
+    return sPauseMenu.visible != 0 && sPauseMenu.count > 0;
+}
+
 static bool duel_result_menu_active(void) {
     /* The result menu is subordinate to the active Win/Lose composition. */
     if (sResultVisible.load(std::memory_order_relaxed) == 0) return false;
@@ -919,6 +934,23 @@ static void duel_result_utf8(char *out, size_t capacity, const unsigned short *i
     }
     out[used] = '\0';
 }
+}
+
+extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const uint32_t *labels,
+                                               const uint32_t *flags) {
+    std::lock_guard<std::mutex> lock(sPauseMenuMutex);
+    sPauseMenu.visible = visible != 0 && labels != NULL && flags != NULL && count > 0 && count <= 32;
+    sPauseMenu.count = sPauseMenu.visible ? count : 0;
+    sPauseMenu.cursor = cursor;
+    for (int i = 0; i < 32; ++i) {
+        sPauseMenu.labels[i][0] = '\\0';
+        sPauseMenu.flags[i] = 0;
+        if (sPauseMenu.visible && i < count) {
+            const unsigned short *text = (const unsigned short *)Port_Ptr(labels[i]);
+            duel_result_utf8(sPauseMenu.labels[i], sizeof(sPauseMenu.labels[i]), text);
+            sPauseMenu.flags[i] = flags[i];
+        }
+    }
 }
 
 extern "C" void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const uint32_t *labels) {
@@ -1242,6 +1274,8 @@ void ModernHud_Draw(void) {
     if (result_draw()) {
         duel_result_menu_draw();
     }
+    /* The universal pause menu is independent of HUD visibility and the Win/Lose composition. */
+    pause_menu_draw();
     const int hudVisibility = Hud_GetModernVisibility();
     // A script HUD replacing gauges, timer, combo or team UI takes priority over the native Modern HUD.
     // Do not use Mods_HudActive(): unrelated Lua overlays may draw without replacing the HUD.
