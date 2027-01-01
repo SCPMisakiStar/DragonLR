@@ -32,6 +32,15 @@ int main(void) {
     CHECK(strcmp(PortZwRecipe_Get(&recipe, "name"), "New name") == 0);
     CHECK(strcmp(PortZwRecipe_Get(&recipe, "body"), "Goku, costume 2") == 0);
     CHECK(strcmp(PortZwRecipe_Get(&recipe, "future_option"), "keep this value") == 0);
+    {
+        const char *missing = NULL;
+        CHECK(PortZwRecipe_ValidateCore(&recipe, &missing));
+        CHECK(missing == NULL);
+        CHECK(PortZwRecipe_Remove(&recipe, "body"));
+        CHECK(!PortZwRecipe_ValidateCore(&recipe, &missing));
+        CHECK(missing != NULL && strcmp(missing, "body") == 0);
+        CHECK(PortZwRecipe_Set(&recipe, "body", "Goku"));
+    }
     CHECK(PortZwRecipe_Set(&recipe, "body", "Vegeta, costume 1"));
     CHECK(PortZwRecipe_Set(&recipe, "new_option", "1,2,3"));
     CHECK(PortZwRecipe_Remove(&recipe, "name"));
