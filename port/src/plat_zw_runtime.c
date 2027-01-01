@@ -152,8 +152,12 @@ int PortZwRuntime_BuildRecipeModel(
     PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size) {
     PortZwRuntimeResolver resolver;
-    PortZwRecipeDonorIdentity body_identity;
-    PortZwRuntimeLoadedModel *body_loaded;
+    PortZwRecipeCore core;
+    PortZwRecipeDonorIdentity body_identity, moves_identity, voice_identity, style_identity;
+    PortZwRuntimeLoadedModel *body_loaded = NULL;
+    PortZwRuntimeLoadedModel *moves_loaded = NULL;
+    PortZwRuntimeLoadedModel *voice_loaded = NULL;
+    PortZwRuntimeLoadedModel *style_loaded = NULL;
     PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
     PortZwComposeExtraLayer extra_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
     PortZwComposeRecordPlan *plan = NULL;
@@ -161,7 +165,8 @@ int PortZwRuntime_BuildRecipeModel(
     PortZwTextureSource texture_sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
     PortZwChainSource chain_sources[PORT_ZW_TEXTURE_MAX_ORIGINS];
     PortZwTextureRemap remap;
-    const char *body_value;
+    void *warrior_base_pak = NULL;
+    size_t warrior_base_size = 0u;
     void *built = NULL;
     size_t built_size = 0u;
     uint32_t i;
@@ -175,10 +180,22 @@ int PortZwRuntime_BuildRecipeModel(
         PORT_ZW_RUNTIME_MAX_MODELS, sizeof(*resolver.models));
     plan = (PortZwComposeRecordPlan *)calloc(1u, sizeof(*plan));
     if (resolver.models == NULL || plan == NULL) goto done;
-    body_value = PortZwRecipe_Get(recipe, "body");
-    if (body_value == NULL ||
-        !PortZwRecipe_ParseDonorIdentity(body_value, &body_identity) ||
-        !runtime_load_identity(&resolver, &body_identity, &body_loaded)) goto done;
+    if (!PortZwRecipe_ResolveCore(recipe, &core, NULL) ||
+        !PortZwRecipe_ParseDonorIdentity(core.body, &body_identity) ||
+        !runtime_parse_roster_identity(core.moves, &moves_identity) ||
+        !runtime_parse_roster_identity(core.voice != NULL && core.voice[0] != '\0'
+                                       ? core.voice : core.moves, &voice_identity) ||
+        !runtime_parse_roster_identity(core.style != NULL && core.style[0] != '\0'
+                                       ? core.style : core.moves, &style_identity) ||
+        !runtime_load_identity(&resolver, &body_identity, &body_loaded) ||
+        !runtime_load_identity(&resolver, &moves_identity, &moves_loaded) ||
+        !runtime_load_identity(&resolver, &voice_identity, &voice_loaded) ||
+        !runtime_load_identity(&resolver, &style_identity, &style_loaded) ||
+        !PortZwPak_BuildWarriorBaseModel(body_loaded->pak_bytes, body_loaded->pak_size,
+                                         moves_loaded->pak_bytes, moves_loaded->pak_size,
+                                         voice_loaded->pak_bytes, voice_loaded->pak_size,
+                                         style_loaded->pak_bytes, style_loaded->pak_size,
+                                         &warrior_base_pak, &warrior_base_size)) goto done;
     if (!PortZwRecipe_ResolveDonorsTyped(recipe, runtime_resolve_model,
                                          &resolver, donors) ||
         !PortZwRecipe_BuildExtraLayersTyped(recipe, runtime_resolve_model,
@@ -210,7 +227,7 @@ int PortZwRuntime_BuildRecipeModel(
                                          extra_layers, plan)) goto done;
     if (texture_remap != NULL) remap = *texture_remap;
     else memset(&remap, 0, sizeof(remap));
-    if (!PortZwCompose_BuildNativeModel(body_loaded->pak_bytes, body_loaded->pak_size,
+    if (!PortZwCompose_BuildNativeModel(warrior_base_pak, warrior_base_size,
             model_sources, texture_sources, chain_sources,
             PORT_ZW_COMPOSE_ORIGIN_COUNT, PORT_ZW_COMPOSE_BODY_ORIGIN,
             plan, &remap, &built, &built_size)) goto done;
@@ -221,6 +238,7 @@ int PortZwRuntime_BuildRecipeModel(
     ok = 1;
 done:
     free(built);
+    free(warrior_base_pak);
     free(plan);
     free(resolver.models);
     return ok;
