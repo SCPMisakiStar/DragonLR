@@ -5,9 +5,6 @@
 #include <stdint.h>
 #include "plat_zw_compose.h"
 
-/* Resolve warrior.txt extra1..extra4 entries into four extended-layer sources. */
-int PortZwRecipe_BuildExtraLayers(const PortZwRecipe *recipe, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -32,6 +29,10 @@ typedef struct PortZwRecipeModelBinding {
     uint32_t costume;
     const PortZwModelInfo *model;
 } PortZwRecipeModelBinding;
+
+/* Resolve warrior.txt extra1..extra4 entries into four extended-layer sources. */
+int PortZwRecipe_BuildExtraLayers(const PortZwRecipe *recipe, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
+
 
 /* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
 int PortZwRecipe_Parse(const void *text, size_t size, PortZwRecipe *out);
