@@ -222,6 +222,7 @@ class AfsTableReader {
     Uint32 count;
     bool volArchive;
     bool volLayout;
+    bool volIgnoreZeroOffsets;
     Uint32 values[8192];
     Uint32 first = 0, loaded = 0;
     bool ready = false;
@@ -235,7 +236,9 @@ public:
         : iso(source), archive(file), count(entries),
           volArchive(tlot && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\0", 4) == 0; }()),
           volLayout(volArchive && getenv("BT3_TLOT_ALTERNATE") != NULL &&
-                    strcmp(getenv("BT3_TLOT_ALTERNATE"), "1") == 0) {
+                    strcmp(getenv("BT3_TLOT_ALTERNATE"), "1") == 0),
+          volIgnoreZeroOffsets(volArchive && getenv("BT3_TLOT_IGNORE_ZERO_OFFSETS") != NULL &&
+                    strcmp(getenv("BT3_TLOT_IGNORE_ZERO_OFFSETS"), "1") == 0) {
         if ((Uint64)count * 8 + 8 > archive.size) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
@@ -354,6 +357,13 @@ public:
         offset = values[slot];
         size = values[slot + 1];
         const Uint64 tableEnd = (Uint64)count * 8 + 8;
+        if (volIgnoreZeroOffsets && offset == 0) {
+            say("[diag] TLOT VOL zero-offset entry ignored by experimental switch: " + archive.path +
+                " index=" + std::to_string(index) + " storedSize=" + std::to_string(size));
+            offset = 0;
+            size = 0;
+            return;
+        }
         if (volLayout) {
             if (index != volNextIndex) {
                 throw Stop{"TLOT VOL entries must be resolved in sequential index order (" + archive.path + ")."};

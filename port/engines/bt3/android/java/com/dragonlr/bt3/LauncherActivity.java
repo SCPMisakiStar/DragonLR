@@ -3633,6 +3633,8 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "TLOT OFF: identificación estricta. TLOT ON: permite identificar la ISO The Legacy Of Tenkaichi con checksums modificados, manteniendo las comprobaciones estructurales de PS2.");
             addTlotAlternateSwitch(content);
             addSettingNote(content, "TLOT alterno OFF: no reconstruye offsets VOL implícitos. ON: prueba la reconstrucción secuencial de entradas VOL con offset cero. Requiere TLOT ON y mantiene las validaciones de límites.");
+            addTlotIgnoreZeroOffsetsSwitch(content);
+            addSettingNote(content, "Ignorar ceros OFF: conserva la interpretación original de las entradas VOL. ON: omite el contenido de entradas cuyo offset almacenado es 0, conservando sus índices. Requiere TLOT ON; es una prueba experimental.");
             TextView section = createPanelText("ISO IMPORTADAS", 14, HIGHLIGHT_COLOR);
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5342,7 +5344,7 @@ public class LauncherActivity extends Activity {
                         IsoExtractionService.endRequest();
                         return;
                     }
-                    current.beginIsoExtraction(copiedIso, originalName, current.isFlexibleIsoIdentificationEnabled(), current.isTlotIsoIdentificationEnabled(), current.isTlotAlternateEnabled());
+                    current.beginIsoExtraction(copiedIso, originalName, current.isFlexibleIsoIdentificationEnabled(), current.isTlotIsoIdentificationEnabled(), current.isTlotAlternateEnabled(), current.isTlotIgnoreZeroOffsetsEnabled());
                 });
             } catch (Throwable error) {
                 // Errors must release the request too, or imports stay blocked until the process dies.
@@ -5375,6 +5377,7 @@ public class LauncherActivity extends Activity {
     private static final String KEY_ISO_FLEXIBLE_IDENTIFICATION = "flexible_identification";
     private static final String KEY_TLOT_ISO_IDENTIFICATION = "tlot_identification";
     private static final String KEY_TLOT_ALTERNATE = "tlot_alternate";
+    private static final String KEY_TLOT_IGNORE_ZERO_OFFSETS = "tlot_ignore_zero_offsets";
 
     private boolean isFlexibleIsoIdentificationEnabled() {
         return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
@@ -5435,6 +5438,11 @@ public class LauncherActivity extends Activity {
     private boolean isTlotAlternateEnabled() {
         return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
                 .getBoolean(KEY_TLOT_ALTERNATE, false);
+    }
+
+    private boolean isTlotIgnoreZeroOffsetsEnabled() {
+        return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
+                .getBoolean(KEY_TLOT_IGNORE_ZERO_OFFSETS, false);
     }
 
     private boolean isTlotIsoIdentificationEnabled() {
@@ -5535,7 +5543,49 @@ public class LauncherActivity extends Activity {
         content.addView(row, params);
     }
 
-    private void beginIsoExtraction(File iso, String originalName, boolean flexible, boolean tlot, boolean tlotAlternate) {
+    private void addTlotIgnoreZeroOffsetsSwitch(LinearLayout content) {
+        final boolean initialEnabled = isTlotIgnoreZeroOffsetsEnabled();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(7), dp(12), dp(7));
+        row.setBackground(panelBackground(Color.argb(35, 255, 255, 255), 8));
+        row.setFocusable(true);
+        row.setClickable(true);
+        TextView label = createPanelText("Ignorar ceros", 14, NORMAL_COLOR);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        TextView state = createPanelText(initialEnabled ? "ON" : "OFF", 12,
+                initialEnabled ? HIGHLIGHT_COLOR : Color.LTGRAY);
+        state.setGravity(Gravity.CENTER);
+        state.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        state.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(state, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        Switch toggle = new Switch(this);
+        toggle.setTextOn(""); toggle.setTextOff(""); toggle.setShowText(false);
+        toggle.setChecked(initialEnabled);
+        toggle.setContentDescription(launcherText("Ignorar ceros"));
+        toggle.setThumbTintList(new ColorStateList(
+                new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+                new int[] { HIGHLIGHT_COLOR, Color.LTGRAY }));
+        toggle.setTrackTintList(new ColorStateList(
+                new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+                new int[] { Color.argb(190, 255, 183, 35), Color.argb(150, 220, 220, 220) }));
+        row.addView(toggle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_TLOT_IGNORE_ZERO_OFFSETS, checked).commit();
+            state.setText(checked ? "ON" : "OFF");
+            state.setTextColor(checked ? HIGHLIGHT_COLOR : Color.LTGRAY);
+        });
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(12);
+        content.addView(row, params);
+    }
+
+    private void beginIsoExtraction(File iso, String originalName, boolean flexible, boolean tlot, boolean tlotAlternate, boolean tlotIgnoreZeroOffsets) {
         if (isoExtracting) {
             iso.delete();
             IsoExtractionService.endRequest();
@@ -5554,7 +5604,7 @@ public class LauncherActivity extends Activity {
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
                 result = IsoExtractionService.extractNext(new InstallationManager(appContext),
                         new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
-                        nativeRoot, iso, installerLog.getAbsolutePath(), flexible, tlot, tlotAlternate, new IsoExtractionService.ProgressListener() {
+                        nativeRoot, iso, installerLog.getAbsolutePath(), flexible, tlot, tlotAlternate, tlotIgnoreZeroOffsets, new IsoExtractionService.ProgressListener() {
                             @Override public void onProgress(int percent) {
                                 LauncherActivity activity = activityRef.get();
                                 if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
