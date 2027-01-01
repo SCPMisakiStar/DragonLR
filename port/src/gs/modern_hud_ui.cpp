@@ -1277,13 +1277,14 @@ static void pause_menu_draw(void) {
         std::lock_guard<std::mutex> lock(sPauseMenuMutex);
         snapshot = sPauseMenu;
     }
-    if (!snapshot.visible || !Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
+    if (!snapshot.visible || !Port_GameplayModern() || Ui_IsOpen() || gUiPresentW <= 0 || gUiPresentH <= 0) return;
 
     const float u = (float)gUiPresentH / 448.0f;
     const float left = (float)gUiPresentX;
-    const float top = (float)gUiPresentY + 72.0f * u;
-    const float rowHeight = 28.0f * u;
-    const float fontSize = 21.0f * u;
+    const float rowHeight = fminf(28.0f * u, ((float)gUiPresentH - 96.0f * u) / (float)snapshot.count);
+    const float fontSize = 21.0f * u * fminf(1.0f, rowHeight / (28.0f * u));
+    const float bottom = (float)(gUiPresentY + gUiPresentH) - 68.0f * u;
+    const float base = bottom - (float)snapshot.count * rowHeight;
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
     if (font == NULL) return;
@@ -1302,7 +1303,7 @@ static void pause_menu_draw(void) {
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
     for (int i = 0; i < snapshot.count; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
-        const float y = top + (float)i * rowHeight;
+        const float y = base + (float)i * rowHeight;
         const ImVec2 a(left, y), b(left + capsuleWidth, y + rowHeight);
         const bool selected = i == snapshot.cursor;
         const bool disabled = (snapshot.flags[i] & 1u) != 0;
