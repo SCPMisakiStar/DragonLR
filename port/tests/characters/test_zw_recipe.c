@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "plat_zw_recipe.h"
+#include "plat_zw_provider.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -34,6 +35,48 @@ static int resolve_typed_model(const PortZwRecipeDonorIdentity *donor,
         return 1;
     }
     return 0;
+}
+
+static int gModFileStatus;
+static int gLastStockFighter;
+static uint32_t gLastStockKind;
+
+static int provider_roster(void *context, const char *name, int *fighter_id) {
+    (void)context;
+    if (strcmp(name, "Goku") != 0 || fighter_id == NULL) return 0;
+    *fighter_id = 7;
+    return 1;
+}
+static int provider_inspect_mod(void *context, const char *folder,
+                                const char *building, PortZwProviderModInfo *out) {
+    (void)context;
+    if (folder == NULL || out == NULL || strcmp(folder, "Test Fighter") != 0 ||
+        (building != NULL && strcmp(folder, building) == 0)) return 0;
+    strcpy(out->folder, folder);
+    out->is_new = 1;
+    out->template_fighter = 12;
+    out->chara = 5;
+    return 1;
+}
+static int provider_mod_file(void *context, const char *folder, uint32_t kind,
+                             char *path, size_t capacity) {
+    (void)context;
+    (void)kind;
+    if (strcmp(folder, "Test Fighter") != 0) return -1;
+    if (gModFileStatus == 1) {
+        if (capacity < 18u) return -1;
+        strcpy(path, "mods/custom.pak");
+    }
+    return gModFileStatus;
+}
+static int provider_stock_file(void *context, int fighter_id, uint32_t kind,
+                               char *path, size_t capacity) {
+    int n;
+    (void)context;
+    gLastStockFighter = fighter_id;
+    gLastStockKind = kind;
+    n = snprintf(path, capacity, "stock/%d/%u.bin", fighter_id, kind);
+    return n > 0 && (size_t)n < capacity;
 }
 
 int main(void) {
@@ -233,6 +276,45 @@ int main(void) {
                                     &resolved_body, &resolved_costume, donors));
     CHECK(resolved_body == &body_model && resolved_costume == 2u);
     CHECK(donors[PORT_ZW_SLOT_HAIR].model == &hair_model);
+    {
+        PortZwProvider provider;
+        PortZwRecipeDonorIdentity donor;
+        char path[128];
+        memset(&provider, 0, sizeof(provider));
+        provider.resolve_roster = provider_roster;
+        provider.inspect_mod = provider_inspect_mod;
+        provider.mod_file = provider_mod_file;
+        provider.stock_file = provider_stock_file;
+
+        CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
+        CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
+                                             path, sizeof(path)));
+        CHECK(strcmp(path, "stock/7/6.bin") == 0);
+        CHECK(gLastStockFighter == 7 && gLastStockKind == 6u);
+
+        CHECK(PortZwRecipe_ParseDonorIdentity("mod/Test Fighter, costume 2", &donor));
+        gModFileStatus = 1;
+        CHECK(PortZwProvider_ResolveResource(&provider, &donor, "Another Fighter", 5u,
+                                             path, sizeof(path)));
+        CHECK(strcmp(path, "mods/custom.pak") == 0);
+
+        gModFileStatus = 0;
+        CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
+                                             path, sizeof(path)));
+        CHECK(strcmp(path, "stock/12/5.bin") == 0);
+        CHECK(gLastStockFighter == 12 && gLastStockKind == 5u);
+
+        gModFileStatus = -1;
+        strcpy(path, "unchanged");
+        CHECK(!PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
+                                              path, sizeof(path)));
+        CHECK(strcmp(path, "unchanged") == 0);
+        gModFileStatus = 0;
+        CHECK(!PortZwProvider_ResolveResource(&provider, &donor, "Test Fighter", 6u,
+                                              path, sizeof(path)));
+        CHECK(!PortZwProvider_ResolveResource(&provider, &donor, NULL, 13u,
+                                              path, sizeof(path)));
+    }
     CHECK(!PortZwRecipe_Set(&reparsed, "bad=key", "x"));
     CHECK(!PortZwRecipe_Set(&reparsed, "valid", "line\nbreak"));
     CHECK(!PortZwRecipe_Write(&reparsed, output, 1u, &output_size));
