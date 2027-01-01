@@ -372,7 +372,7 @@ static int provider_fs_join(const PortZwProviderFilesystem *fs,
                             const char *relative, char *out, size_t capacity) {
     int n;
     if (fs == NULL || relative == NULL || out == NULL || capacity == 0u) return 0;
-    if (relative[0] == '\\0')
+    if (relative[0] == '\0')
         n = snprintf(out, capacity, "%s", fs->root);
     else
         n = snprintf(out, capacity, "%s/%s", fs->root, relative);
@@ -435,7 +435,7 @@ static int provider_fs_image_kind(const char *path, uint64_t size_bytes) {
     if (fp == NULL) return -1;
     got = fread(sig, 1u, sizeof(sig), fp);
     fclose(fp);
-    if (got >= 8u && memcmp(sig, "\\x89PNG\\r\\n\\x1a\\n", 8u) == 0) return 10;
+    if (got >= 8u && memcmp(sig, "\x89PNG\r\n\x1a\n", 8u) == 0) return 10;
     if (got >= 3u && sig[0] == 0xffu && sig[1] == 0xd8u && sig[2] == 0xffu) return 10;
     return -1;
 }
@@ -470,7 +470,7 @@ int PortZwProvider_InitFilesystemScan(PortZwProviderFilesystem *filesystem,
                                       PortZwProviderScanOps *out_ops) {
     size_t n;
     struct stat root_stat;
-    if (filesystem == NULL || root == NULL || root[0] == '\\0' ||
+    if (filesystem == NULL || root == NULL || root[0] == '\0' ||
         out_ops == NULL || resolve_fighter == NULL || model_file == 0u || face_file == 0u ||
         data_file == 0u || fighter_count == 0u ||
         fighter_count > 0xffffffffu / 10u || lstat(root, &root_stat) != 0 ||
