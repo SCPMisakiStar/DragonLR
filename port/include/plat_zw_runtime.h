@@ -49,6 +49,8 @@ typedef struct PortZwRuntimeResourceSet {
     size_t stance_animation_size;
     void *voice_model_pak;
     size_t voice_model_size;
+    void *style_model_pak;
+    size_t style_model_size;
 } PortZwRuntimeResourceSet;
 
 void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources);
