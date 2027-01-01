@@ -79,7 +79,7 @@ final class ZWarriorsRecipeEditor {
                 ? new LinkedHashMap<>() : read(existing);
         addTitle(activity, content, existing == null ? "NUEVA RECETA" : "EDITAR RECETA");
         addAction(activity, content, "VOLVER A RECETAS", () ->
-                showList(activity, content, directory, onBack));
+                showList(activity, content, directory, gameDataDirectory, onBack));
 
         LinkedHashMap<String, EditText> fields = new LinkedHashMap<>();
         fields.put("name", addField(activity, content, "NOMBRE", "Mi personaje", values.get("name")));
@@ -108,10 +108,11 @@ final class ZWarriorsRecipeEditor {
         addAction(activity, content, "GENERAR E INSTALAR · VISTA 3D", () ->
                 generateAndPreview(activity, directory, gameDataDirectory, existing, fields, onBack));
         addAction(activity, content, "GUARDAR RECETA", () ->
-                save(activity, content, directory, existing, fields, onBack));
+                save(activity, content, directory, gameDataDirectory, existing, fields, onBack));
     }
 
-    private static void save(Activity activity, LinearLayout content, File directory, File existing,
+    private static void save(Activity activity, LinearLayout content, File directory,
+                             File gameDataDirectory, File existing,
                              LinkedHashMap<String, EditText> fields, Runnable onBack) {
         String name = value(fields, "name").trim();
         String body = value(fields, "body").trim();
@@ -164,7 +165,7 @@ final class ZWarriorsRecipeEditor {
             atomic.finishWrite(output);
             if (existing != null && !existing.equals(target)) existing.delete();
             Toast.makeText(activity, "Receta guardada: " + target.getName(), Toast.LENGTH_LONG).show();
-            showList(activity, content, directory, onBack);
+            showList(activity, content, directory, gameDataDirectory, onBack);
         } catch (Exception error) {
             if (output != null) atomic.failWrite(output);
             Toast.makeText(activity, "No se pudo guardar la receta: " + error.getMessage(),
@@ -200,8 +201,8 @@ final class ZWarriorsRecipeEditor {
 
         final String recipeText;
         try {
-            persistRecipe(directory, existing, fields);
             recipeText = serializeRecipe(existing, fields, name);
+            persistRecipe(directory, existing, fields);
         } catch (Exception error) {
             new AlertDialog.Builder(activity).setTitle("No se pudo guardar la receta")
                     .setMessage(error.getMessage() == null ? "Error de escritura." : error.getMessage())
