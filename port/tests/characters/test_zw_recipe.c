@@ -365,6 +365,30 @@ int main(void) {
             CHECK(!PortZwProvider_BuildRegistry(&ops, &registry));
         }
 
+        {
+            int fighter = -1;
+            uint32_t kind = 99u;
+            CHECK(PortZwProvider_MapArchiveIndex(0x590u - 1u, 0x590u,
+                                                  0x2f9u, 8u, 161u,
+                                                  &fighter, &kind));
+            CHECK(fighter == 0 && kind == 0u);
+            CHECK(PortZwProvider_MapArchiveIndex(0x590u + 7u, 0x590u,
+                                                  0x2f9u, 8u, 161u,
+                                                  &fighter, &kind));
+            CHECK(fighter == 0 && kind == 7u);
+            CHECK(PortZwProvider_MapArchiveIndex(0x2f9u - 1u, 0x590u,
+                                                  0x2f9u, 8u, 161u,
+                                                  &fighter, &kind));
+            CHECK(fighter == 0 && kind == 10u);
+            CHECK(PortZwProvider_MapArchiveIndex(8u, 0x590u,
+                                                  0x2f9u, 8u, 161u,
+                                                  &fighter, &kind));
+            CHECK(fighter == 0 && kind == 11u);
+            CHECK(!PortZwProvider_MapArchiveIndex(0u, 0x590u,
+                                                   0x2f9u, 8u, 161u,
+                                                   &fighter, &kind));
+        }
+
         CHECK(PortZwRecipe_ParseDonorIdentity("Goku, costume 3", &donor));
         CHECK(PortZwProvider_ResolveResource(&provider, &donor, NULL, 6u,
                                              path, sizeof(path)));
