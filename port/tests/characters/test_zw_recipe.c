@@ -375,8 +375,14 @@ int main(void) {
         CHECK(gStockPartition == 1);
         CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_MODEL_FILE + 7u * 10u + 8u - 1u));
         CHECK(strstr(path, "pzs3us1") != NULL);
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 10u, path, sizeof(path)));
+        CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_FACE_FILE + 7u - 1u));
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 11u, path, sizeof(path)));
+        CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_DATA_FILE + 7u * 2u - 1u));
+        CHECK(PortZwProvider_StockFileFromArchive(&archive, 7, 12u, path, sizeof(path)));
+        CHECK(gStockFileId == (int)(PORT_ZW_PROVIDER_DATA_FILE + 7u * 2u + 1u - 1u));
         strcpy(path, "preserve");
-        CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 10u, path, sizeof(path)));
+        CHECK(!PortZwProvider_StockFileFromArchive(&archive, 7, 13u, path, sizeof(path)));
         CHECK(strcmp(path, "preserve") == 0);
         CHECK(!PortZwProvider_StockFileFromArchive(&archive,
               (int)PORT_ZW_PROVIDER_ROSTER_COUNT, 0u, path, sizeof(path)));
