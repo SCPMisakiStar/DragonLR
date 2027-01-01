@@ -2,6 +2,7 @@
 #include <strings.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <errno.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include "plat_zw_provider.h"
@@ -420,6 +421,91 @@ int PortZwProvider_ScanMod(const PortZwProviderScanOps *ops,
     return 1;
 }
 
+
+static int provider_fs_list_folder(void *context, uint32_t wanted,
+                                     char *folder, size_t capacity) {
+    PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
+    struct dirent **entries = NULL;
+    struct stat st;
+    int count, i, found = 0, result = -1;
+    if (fs == NULL || folder == NULL || capacity == 0u) return -1;
+    count = scandir(fs->root, &entries, NULL, alphasort);
+    if (count < 0) return -1;
+    for (i = 0; i < count; ++i) {
+        char full[PORT_ZW_PROVIDER_PATH_CAPACITY];
+        const char *name = entries[i]->d_name;
+        size_t n;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || name[0] == '.') continue;
+        n = strlen(name);
+        if (n == 0u || n >= PORT_ZW_PROVIDER_FOLDER_CAPACITY) continue;
+        if (snprintf(full, sizeof(full), "%s/%s", fs->root, name) >= (int)sizeof(full))
+            goto done;
+        if (lstat(full, &st) != 0) goto done;
+        if (S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode)) continue;
+        if (found++ != (int)wanted) continue;
+        if (n >= capacity) goto done;
+        memcpy(folder, name, n + 1u);
+        result = 1;
+        goto done;
+    }
+    result = 0;
+done:
+    for (i = 0; i < count; ++i) free(entries[i]);
+    free(entries);
+    return result;
+}
+
+static int provider_fs_read_metadata(void *context, const char *folder,
+                                     void *buffer, size_t capacity, size_t *size) {
+    PortZwProviderFilesystem *fs = (PortZwProviderFilesystem *)context;
+    char directory[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY];
+    struct stat st;
+    FILE *fp;
+    size_t got;
+    if (fs == NULL || !provider_valid_folder(folder) || buffer == NULL ||
+        size == NULL || capacity == 0u ||
+        !provider_fs_join(fs, folder, directory, sizeof(directory))) return -1;
+    if (lstat(directory, &st) != 0 || S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode))
+        return -1;
+    if (snprintf(path, sizeof(path), "%s/mod.txt", directory) >= (int)sizeof(path))
+        return -1;
+    if (lstat(path, &st) != 0) return errno == ENOENT ? 0 : -1;
+    if (S_ISLNK(st.st_mode) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
+        (uint64_t)st.st_size > capacity || (uint64_t)st.st_size > PORT_ZW_PROVIDER_METADATA_CAPACITY)
+        return -1;
+    fp = fopen(path, "rb");
+    if (fp == NULL) return -1;
+    got = fread(buffer, 1u, (size_t)st.st_size, fp);
+    if (ferror(fp) || fclose(fp) != 0 || got != (size_t)st.st_size) return -1;
+    *size = got;
+    return 1;
+}
+
+int PortZwProvider_InitFilesystemFolderOps(PortZwProviderFilesystem *filesystem,
+                                           const char *mods_root,
+                                           PortZwProviderFolderOps *out_ops) {
+    struct stat st;
+    size_t n;
+    if (filesystem == NULL || mods_root == NULL || mods_root[0] == '\\0' ||
+        out_ops == NULL || lstat(mods_root, &st) != 0 ||
+        S_ISLNK(st.st_mode) || !S_ISDIR(st.st_mode)) return 0;
+    n = strlen(mods_root);
+    if (n >= sizeof(filesystem->root)) return 0;
+    memcpy(filesystem->root, mods_root, n + 1u);
+    memset(out_ops, 0, sizeof(*out_ops));
+    out_ops->context = filesystem;
+    out_ops->list_folder = provider_fs_list_folder;
+    out_ops->read_metadata = provider_fs_read_metadata;
+    return 1;
+}
+
+int PortZwProvider_InitFilesystemFolderOpsFromEnv(PortZwProviderFilesystem *filesystem,
+                                                  PortZwProviderFolderOps *out_ops) {
+    const char *root = getenv("BT3_MODS");
+    return root != NULL && root[0] != '\\0' ?
+        PortZwProvider_InitFilesystemFolderOps(filesystem, root, out_ops) : 0;
+}
 
 static int provider_fs_join(const PortZwProviderFilesystem *fs,
                             const char *relative, char *out, size_t capacity) {
