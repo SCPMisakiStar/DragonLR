@@ -342,3 +342,49 @@ int PortZwRecipe_BuildDonors(
     memcpy(out_donors, donors, sizeof(donors));
     return 1;
 }
+
+
+int PortZwRecipe_BuildExtraLayers(
+    const PortZwRecipe *recipe,
+    const PortZwRecipeModelBinding *catalogue, size_t catalogue_count,
+    PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]) {
+    static const char *const keys[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT] = {
+        "extra1", "extra2", "extra3", "extra4"
+    };
+    static const char *const slots[] = {
+        "hair", "head", "face", "chest", "waist", "upperarms", "forearms",
+        "hands", "hips", "shins", "feet", "accessories", "tail"
+    };
+    PortZwComposeExtraLayer layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
+    uint32_t i;
+    if (!recipe_valid(recipe) || catalogue == NULL || catalogue_count == 0u ||
+        out_layers == NULL) return 0;
+    memset(layers, 0, sizeof(layers));
+    for (i = 0u; i < PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT; ++i) {
+        const char *value = PortZwRecipe_Get(recipe, keys[i]);
+        const char *separator;
+        char slot_name[24], fighter[PORT_ZW_RECIPE_VALUE_CAPACITY];
+        size_t slot_size;
+        uint32_t costume, slot;
+        if (value == NULL || value[0] == '\0') continue;
+        separator = strchr(value, ':');
+        if (separator == NULL) separator = strchr(value, ','); /* legacy Studio form */
+        if (separator == NULL) return 0;
+        slot_size = (size_t)(separator - value);
+        if (slot_size == 0u || slot_size >= sizeof(slot_name)) return 0;
+        memcpy(slot_name, value, slot_size);
+        slot_name[slot_size] = '\0';
+        for (slot = 0u; slot < sizeof(slots) / sizeof(slots[0]); ++slot) {
+            if (strcmp(slot_name, slots[slot]) == 0) break;
+        }
+        if (slot >= sizeof(slots) / sizeof(slots[0]) ||
+            !recipe_parse_fighter(separator + 1, fighter, sizeof(fighter), &costume)) return 0;
+        layers[i].model = recipe_find_model(fighter, costume, catalogue, catalogue_count);
+        if (layers[i].model == NULL) return 0;
+        layers[i].selected = 1;
+        layers[i].slot = slot == 12u ? PORT_ZW_SLOT_EXTRAS : (int)slot;
+        layers[i].tail = slot == 12u;
+    }
+    memcpy(out_layers, layers, sizeof(layers));
+    return 1;
+}
