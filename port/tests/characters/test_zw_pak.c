@@ -1424,6 +1424,7 @@ int main(void) {
         CHECK(strip_indices[0] == 2u && strip_indices[1] == 3u && strip_indices[2] == 4u);
     }
 
+    CHECK(PortZwPak_InspectModel(pak, pak_size, &info));
     for (i = 1; i < PORT_ZW_MODEL_PART_COUNT; ++i) {
         PortPakEntryInfo entry;
         CHECK(PortPak_GetEntry(pak, pak_size, &info.pak, i, &entry));
