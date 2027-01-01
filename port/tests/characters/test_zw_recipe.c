@@ -121,13 +121,16 @@ int main(void) {
         PortZwComposeExtraLayer extra[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT];
         CHECK(PortZwRecipe_Set(&reparsed, "extra1", "hair:Raditz, costume 1"));
         CHECK(PortZwRecipe_Set(&reparsed, "extra2", "tail:Goku"));
+        CHECK(PortZwRecipe_Set(&reparsed, "extra4", "accessories, Vegeta"));
         CHECK(PortZwRecipe_BuildExtraLayers(&reparsed, catalogue,
                                             sizeof(catalogue) / sizeof(catalogue[0]), extra));
         CHECK(extra[0].selected == 1 && extra[0].model == &overlay_model);
         CHECK(extra[0].slot == PORT_ZW_SLOT_HAIR && extra[0].tail == 0);
         CHECK(extra[1].selected == 1 && extra[1].model == &body_model);
         CHECK(extra[1].slot == PORT_ZW_SLOT_EXTRAS && extra[1].tail == 1);
-        CHECK(extra[2].selected == 0 && extra[3].selected == 0);
+        CHECK(extra[2].selected == 0);
+        CHECK(extra[3].selected == 1 && extra[3].model == &hair_model);
+        CHECK(extra[3].slot == PORT_ZW_SLOT_EXTRAS && extra[3].tail == 0);
         memset(extra, 0x5a, sizeof(extra));
         CHECK(PortZwRecipe_Set(&reparsed, "extra3", "unknown:Goku"));
         CHECK(!PortZwRecipe_BuildExtraLayers(&reparsed, catalogue,
