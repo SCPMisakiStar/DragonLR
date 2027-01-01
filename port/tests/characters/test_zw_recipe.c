@@ -54,7 +54,6 @@ typedef struct ProviderScanEntry {
     int symlink;
     uint64_t size;
 } ProviderScanEntry;
-typedef struct ProviderScanFixture { int sub; } ProviderScanFixture;
 static int provider_scan_list(void *context, const char *directory, uint32_t index,
                               char *name, size_t capacity, int *is_directory,
                               int *is_symlink, uint64_t *size_bytes) {
