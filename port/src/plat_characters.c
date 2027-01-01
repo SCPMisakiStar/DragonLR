@@ -507,6 +507,10 @@ static int resource_field_spans(const char *data, size_t size,
 }
 
 /* Extract and validate the typed resource paths before validating assets. */
+static int resource_is_optional(PortCharacterResource role) {
+    return role == PORT_CHAR_RESOURCE_VOICE || role == PORT_CHAR_RESOURCE_SIDE_DATA;
+}
+
 static int read_resource_paths(const char *data, size_t size,
                                char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX]) {
     const char *rb, *re;
@@ -520,8 +524,13 @@ static int read_resource_paths(const char *data, size_t size,
         value.p = begins[i];
         value.end = ends[i];
         value.depth = 0;
-        if (!string_value(&value, paths[i], sizeof(paths[i])) || value.p != value.end ||
-            !safe_relative_path(paths[i])) return 0;
+        if (!string_value(&value, paths[i], sizeof(paths[i])) || value.p != value.end)
+            return 0;
+        if (paths[i][0] == '\0') {
+            if (!resource_is_optional((PortCharacterResource)i)) return 0;
+            continue;
+        }
+        if (!safe_relative_path(paths[i])) return 0;
     }
     return 1;
 }
@@ -532,6 +541,8 @@ static int validate_resource_roles(
         const long sizes[PORT_CHAR_RESOURCE_COUNT]) {
     int i;
     for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        if (paths[i][0] == '\0' && resource_is_optional((PortCharacterResource)i))
+            continue;
         if (!resource_fits_buffer((PortCharacterResource)i, sizes[i])) return 0;
     }
     return 1;
@@ -890,6 +901,14 @@ void PortCharacters_Init(void) {
     if (sDone) return;
     sDone = 1;
     scan_packages();
+}
+
+void PortCharacters_Refresh(void) {
+    memset(sPackages, 0, sizeof(sPackages));
+    sCount = 0;
+    sDone = 0;
+    sDirectory[0] = '\0';
+    PortCharacters_Init();
 }
 
 int PortCharacters_Count(void) {
