@@ -290,7 +290,8 @@ static int provider_scan_directory(ProviderScanState *state,
             int content_kind = state->ops->inspect_content(
                 state->ops->context, path, name, size_bytes);
             int fighter_id = -1, resolved, kind = -1, fighter_slot;
-            if (content_kind < -1 || content_kind > 10) return 0;
+            if (content_kind != -1 && content_kind != 0 && content_kind != 8 &&
+                content_kind != 9 && content_kind != 10) return 0;
             if (archive_index >= 0) {
                 int mapped_fighter;
                 uint32_t mapped_kind;
