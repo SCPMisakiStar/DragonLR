@@ -35,4 +35,30 @@ int PortZwRuntime_BuildRecipeModelFromAndroid(
     PortZwTextureRemap *texture_remap,
     void **out_pak_bytes, size_t *out_pak_size);
 
+/* Offline-validated companion set. Every pointer is malloc-owned by the caller.
+   The model is composed from body/part donors; the other fields preserve the
+   selected moves/effects/stance/voice source files for the later native slot adapter. */
+typedef struct PortZwRuntimeResourceSet {
+    void *model_pak;
+    size_t model_size;
+    void *moves_animation_pak;
+    size_t moves_animation_size;
+    void *effects_pak;
+    size_t effects_size;
+    void *stance_animation_pak;
+    size_t stance_animation_size;
+    void *voice_model_pak;
+    size_t voice_model_size;
+} PortZwRuntimeResourceSet;
+
+void PortZwRuntime_FreeResourceSet(PortZwRuntimeResourceSet *resources);
+int PortZwRuntime_BuildResourceSetFromProvider(
+    const PortZwRecipe *recipe, const PortZwProvider *provider,
+    const char *currently_building_folder, PortZwTextureRemap *texture_remap,
+    PortZwRuntimeResourceSet *out_resources);
+int PortZwRuntime_BuildResourceSetFromAndroid(
+    const PortZwRecipe *recipe, const char *currently_building_folder,
+    PortZwTextureRemap *texture_remap,
+    PortZwRuntimeResourceSet *out_resources);
+
 #endif
