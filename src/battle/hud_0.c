@@ -46,6 +46,13 @@ extern BtlMenu gPauseMenuMode4;
 extern BtlMenu gPauseMenuMode5;
 extern BtlMenu gPauseMenuMode6;
 extern BtlMenu gPauseMenuMode7;
+#ifdef PORT
+/* Training (mode 8) has no stock pause tree. Reuse only the safe Continue and Skill List
+   entries from the story pause menu; omit its result/quit actions, which have no mode-8
+   result tree or return path. */
+static BtlMenuItem sPauseMenuTrainingItems[2];
+static BtlMenu sPauseMenuTraining;
+#endif
 /* The cursor words (BtlMenu + 0x18) of the yes / no box at 0x2C4F00 and of the CPU level menu at 0x2C5158. */
 extern s32 gPauseMenuConfirmCursor[8];
 extern s32 gPauseMenuCpuLevelCursor[8];
@@ -262,6 +269,13 @@ BtlMenu *PauseMenu_GetMenu(s32 which) {
         case 7:
             menu = &gPauseMenuMode7;
             break;
+#ifdef PORT
+        case 8:
+            if (Port_GameplayModern() && sPauseMenuTraining.count == 2) {
+                menu = &sPauseMenuTraining;
+            }
+            break;
+#endif
         }
         break;
     case 1:
@@ -491,6 +505,19 @@ void PauseMenu_Init(void) {
             sItems[4] = gPauseMenuMode1.items[3];
             gPauseMenuMode1.items = sItems;
             gPauseMenuMode1.count = 5;
+        }
+        /* Training has no native mode-8 pause tree. Build a dedicated safe tree from
+           mode 1's Continue and Skill List entries; do not expose its quit/result items. */
+        if (gPauseMenuMode1.items != NULL && gPauseMenuMode1.count >= 2) {
+            sPauseMenuTrainingItems[0] = gPauseMenuMode1.items[0];
+            sPauseMenuTrainingItems[1] = gPauseMenuMode1.items[1];
+            sPauseMenuTraining = gPauseMenuMode1;
+            sPauseMenuTraining.items = sPauseMenuTrainingItems;
+            sPauseMenuTraining.count = 2;
+            BtlMenu_Reset(&sPauseMenuTraining);
+        } else {
+            sPauseMenuTraining.items = NULL;
+            sPauseMenuTraining.count = 0;
         }
     }
 #endif
