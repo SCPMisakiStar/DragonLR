@@ -40,6 +40,7 @@ int PortZwRuntime_BuildRecipeModelFromAndroid(
    selected moves/effects/stance/voice source files for the later native slot adapter. */
 typedef struct PortZwRuntimeResourceSet {
     int base_character_id;
+    int moves_character_id;
     void *portrait_cdbt;
     size_t portrait_size;
     void *model_pak;
@@ -74,5 +75,10 @@ int PortZwRuntime_BuildResourceSetFromAndroid(
 int PortZwRuntime_InstallRecipePackageFromAndroid(
     const PortZwRecipe *recipe, const char *package_id, const char *display_name,
     const char *currently_building_folder, uint32_t *out_runtime_id);
+
+int PortZwRuntime_InstallRecipePackageFromAndroidEx(
+    const PortZwRecipe *recipe, const char *package_id, const char *display_name,
+    const char *currently_building_folder, uint32_t *out_runtime_id,
+    int *out_moves_character_id);
 
 #endif
