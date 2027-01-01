@@ -46,6 +46,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -3628,6 +3629,8 @@ public class LauncherActivity extends Activity {
             content.addView(note, noteParams);
         } else if (panel == 2) {
             addPanelAction(content, "IMPORTAR ISO", true, this::openIsoPicker);
+            addIsoIdentificationSwitch(content);
+            addSettingNote(content, "Desactivado: exige los SHA-1 exactos de la ISO original USA. Activado: permite una ISO modificada si conserva una estructura PS2 válida. No garantiza compatibilidad con todos los mods.");
             TextView section = createPanelText("ISO IMPORTADAS", 14, HIGHLIGHT_COLOR);
             LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5337,7 +5340,7 @@ public class LauncherActivity extends Activity {
                         IsoExtractionService.endRequest();
                         return;
                     }
-                    current.chooseIsoIdentificationMode(copiedIso, originalName);
+                    current.beginIsoExtraction(copiedIso, originalName, current.isFlexibleIsoIdentificationEnabled());
                 });
             } catch (Throwable error) {
                 // Errors must release the request too, or imports stay blocked until the process dies.
@@ -5528,20 +5531,48 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void chooseIsoIdentificationMode(File iso, String originalName) {
-        final String[] modes = {
-                "Normal: ISO original, con SHA-1 exactos",
-                "Flexible: ISO modificada, con validación estructural"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("Identificación de la ISO")
-                .setMessage("El modo flexible tolera cambios en los ejecutables, pero no garantiza que todas las modificaciones sean compatibles. Úsalo solo con ISOs de confianza.")
-                .setItems(modes, (dialog, which) -> beginIsoExtraction(iso, originalName, which == 1))
-                .setOnCancelListener(dialog -> {
-                    iso.delete();
-                    IsoExtractionService.endRequest();
-                })
-                .show();
+    private static final String PREFS_ISO_IMPORT = "dragonlr_iso_import";
+    private static final String KEY_ISO_FLEXIBLE_IDENTIFICATION = "flexible_identification";
+
+    private boolean isFlexibleIsoIdentificationEnabled() {
+        return getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE)
+                .getBoolean(KEY_ISO_FLEXIBLE_IDENTIFICATION, false);
+    }
+
+    private void addIsoIdentificationSwitch(LinearLayout content) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(7), dp(12), dp(7));
+        row.setBackground(panelBackground(Color.argb(35, 255, 255, 255), 8));
+
+        TextView label = createPanelText("Identificación flexible de ISO", 14, NORMAL_COLOR);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        Switch toggle = new Switch(this);
+        toggle.setTextOn("");
+        toggle.setTextOff("");
+        toggle.setShowText(false);
+        toggle.setChecked(isFlexibleIsoIdentificationEnabled());
+        toggle.setContentDescription(launcherText("Identificación flexible de ISO"));
+        toggle.setThumbTintList(new ColorStateList(
+                new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+                new int[] { HIGHLIGHT_COLOR, Color.LTGRAY }));
+        toggle.setTrackTintList(new ColorStateList(
+                new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+                new int[] { Color.argb(150, 255, 183, 35), Color.argb(110, 220, 220, 220) }));
+        row.addView(toggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        toggle.setOnCheckedChangeListener((button, checked) -> {
+            getSharedPreferences(PREFS_ISO_IMPORT, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_ISO_FLEXIBLE_IDENTIFICATION, checked).apply();
+        });
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(12);
+        content.addView(row, params);
     }
 
     private void beginIsoExtraction(File iso, String originalName, boolean flexible) {
@@ -5563,15 +5594,30 @@ public class LauncherActivity extends Activity {
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
                 result = IsoExtractionService.extractNext(new InstallationManager(appContext),
                         new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
-                        nativeRoot, iso, installerLog.getAbsolutePath(), flexible, percent -> {
-                            LauncherActivity activity = activityRef.get();
-                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                                activity.runOnUiThread(() -> {
-                                    LauncherActivity current = activityRef.get();
-                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
-                                        current.updateIsoProgressPhase("EXTRAYENDO ISO", percent, false);
-                                    }
-                                });
+                        nativeRoot, iso, installerLog.getAbsolutePath(), flexible, new IsoExtractionService.ProgressListener() {
+                            @Override public void onProgress(int percent) {
+                                LauncherActivity activity = activityRef.get();
+                                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                    activity.runOnUiThread(() -> {
+                                        LauncherActivity current = activityRef.get();
+                                        if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                            current.updateIsoProgressPhase("EXTRAYENDO ISO", percent, false);
+                                        }
+                                    });
+                                }
+                            }
+                            @Override public void onPhase(String phase) {
+                                LauncherActivity activity = activityRef.get();
+                                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                    activity.runOnUiThread(() -> {
+                                        LauncherActivity current = activityRef.get();
+                                        if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                            String label = "verifying".equals(phase)
+                                                    ? "VERIFICANDO ARCHIVOS" : "FINALIZANDO INSTALACIÓN";
+                                            current.updateIsoProgressPhase(label, -1, true);
+                                        }
+                                    });
+                                }
                             }
                         });
                 DiagnosticsManager.record(result.success
