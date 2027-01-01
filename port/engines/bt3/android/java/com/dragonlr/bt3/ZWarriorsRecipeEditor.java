@@ -7,7 +7,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.AtomicFile;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -25,9 +24,6 @@ import java.util.Map;
 
 /** Small recipe authoring screen. It does not generate or enable a playable fighter. */
 final class ZWarriorsRecipeEditor {
-    private static final String[] CORE_KEYS = {
-            "body", "moves", "effects", "voice", "stance", "style"
-    };
     private static final String[] SLOT_KEYS = {
             "hair", "head", "face", "chest", "waist", "upperarms",
             "forearms", "hands", "hips", "shins", "feet", "accessories"
