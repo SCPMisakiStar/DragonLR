@@ -498,6 +498,18 @@ int main(void) {
     CHECK(base_camera_pack_size != 0u && donor_camera_pack_size != 0u);
     CHECK(base_common_pack_size != 0u && donor_common_pack_size != 0u);
     CHECK(camera_base_effects_size != 0u && camera_donor_effects_size != 0u);
+    CHECK(PortPak_InspectMemory(camera_donor_effects, camera_donor_effects_size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(camera_donor_effects, camera_donor_effects_size, &composed_anim_info,
+                           5u, &source_anim_entry));
+    CHECK(PortPak_InspectMemory(camera_donor_effects + source_anim_entry.offset,
+                                source_anim_entry.size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset,
+                           source_anim_entry.size, &composed_anim_info, 7u, &nested_common_entry));
+    CHECK(PortPak_InspectMemory(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
+                                nested_common_entry.size, &composed_anim_info));
+    CHECK(PortPak_GetEntry(camera_donor_effects + source_anim_entry.offset + nested_common_entry.offset,
+                           nested_common_entry.size, &composed_anim_info, 1u, &nested_camera_entry));
+    CHECK(nested_camera_entry.size == sizeof(camera_donor_blob));
     memset(&effects_spec, 0, sizeof(effects_spec));
     effects_spec.technique_paks[0] = camera_donor_effects;
     effects_spec.technique_sizes[0] = camera_donor_effects_size;
