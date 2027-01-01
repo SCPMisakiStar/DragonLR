@@ -96,9 +96,13 @@ int PortZwProvider_ResolveRosterName(void *context, const char *fighter_name,
     memcpy(name, fighter_name, n);
     name[n] = '\0';
     for (p = (const unsigned char *)name; *p != '\0'; ++p) {
+        unsigned long digit;
         if (*p < '0' || *p > '9') { numeric = 0; break; }
-        value = value * 10u + (unsigned long)(*p - '0');
-        if (value >= PORT_ZW_PROVIDER_ROSTER_COUNT) return 0;
+        digit = (unsigned long)(*p - '0');
+        /* Bound before multiplication so even a very long decimal string cannot wrap. */
+        if (value > ((unsigned long)PORT_ZW_PROVIDER_ROSTER_COUNT - 1u - digit) / 10u)
+            return 0;
+        value = value * 10u + digit;
     }
     if (numeric) {
         *fighter_id = (int)value;
