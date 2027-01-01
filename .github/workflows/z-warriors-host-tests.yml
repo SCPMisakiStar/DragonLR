@@ -14,6 +14,11 @@ on:
       - "port/include/plat_zw_*.h"
       - "port/include/plat_character_*.h"
       - "port/tests/characters/**"
+      - "port/android/build.sh"
+      - "port/engines/bt3/android/native/**"
+      - "port/engines/bt3/android/java/com/dragonlr/bt3/ZWarriors*"
+      - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
+      - ".github/workflows/android.yml"
       - ".github/workflows/z-warriors-host-tests.yml"
 
 permissions:
@@ -31,3 +36,37 @@ jobs:
 
       - name: Run parser, composer, and character staging tests
         run: sh port/tests/characters/run_zw_tests.sh
+
+  android-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
+          python3 -m pip install --break-system-packages libclang pillow
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      # Builds libbt3.so and libmain.so, then compiles Java. Deliberately does
+      # not run assembleRelease, sign an APK, or publish anything.
+      - name: Build native libraries
+        run: bash port/android/build.sh
+
+      - name: Compile Android Java sources only
+        run: gradle -p port/android compileReleaseJavaWithJavac --no-daemon --max-workers=2
