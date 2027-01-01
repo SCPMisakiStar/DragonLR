@@ -31,6 +31,16 @@ final class ZWarriorsRecipeEditor {
             "forearms", "hands", "hips", "shins", "feet", "accessories"
     };
     private static final String[] EXTRA_KEYS = {"extra1", "extra2", "extra3", "extra4"};
+    private static final String[] ANIMATION_KEYS = {
+            "anim_move", "anim_charge", "anim_ki", "anim_grab", "anim_guard",
+            "anim_intro", "anim_victory", "anim_taunt", "finishers"
+    };
+    private static final String[] TECHNIQUE_KEYS = {
+            "blast1_1", "blast1_2", "blast1_1fx", "blast1_2fx",
+            "blast2_1", "blast2_2", "ultimate", "blast2_1fx", "blast2_2fx",
+            "ultimatefx", "cam_blast2_1", "cam_blast2_2",
+            "cam_ultimate_in", "cam_ultimate_loop"
+    };
 
     private ZWarriorsRecipeEditor() { }
 
@@ -89,6 +99,17 @@ final class ZWarriorsRecipeEditor {
         fields.put("voice", addField(activity, content, "VOICE", "Vacío = usar moves", values.get("voice")));
         fields.put("stance", addField(activity, content, "STANCE", "Vacío = usar body", values.get("stance")));
         fields.put("style", addField(activity, content, "STYLE · IDENTIDAD OPCIONAL", "Opcional", values.get("style")));
+
+        addNote(activity, content, "ANIMACIONES Y TÉCNICAS");
+        addNote(activity, content, "Vacío = heredar del banco base. En donantes de técnica puedes añadir :1, :2 o :3 para elegir la ranura de origen. Los movimientos melee/rush siempre vienen de MOVES.");
+        for (String key : ANIMATION_KEYS) {
+            fields.put(key, addField(activity, content, key.toUpperCase(java.util.Locale.ROOT),
+                    "Donante opcional · vacío = predeterminado", values.get(key)));
+        }
+        for (String key : TECHNIQUE_KEYS) {
+            fields.put(key, addField(activity, content, key.toUpperCase(java.util.Locale.ROOT),
+                    "Donante opcional · ej.: Goku:1 o mod/MiMod:2", values.get(key)));
+        }
 
         addNote(activity, content, "PIEZAS DEL PERSONAJE");
         addNote(activity, content, "Usa nombre de personaje y, opcionalmente, costume 1–4. Escribe none para dejar una pieza deliberadamente vacía. Si una pieza se deja en blanco, no se añade un donante.");
