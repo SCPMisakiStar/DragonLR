@@ -72,7 +72,7 @@ int PortZwProvider_BuildRegistry(const PortZwProviderFolderOps *ops,
     uint32_t index;
     if (ops == NULL || ops->list_folder == NULL || ops->read_metadata == NULL || out == NULL) return 0;
     memset(&built, 0, sizeof(built));
-    for (index = 0u; index < PORT_ZW_PROVIDER_MAX_MODS; ++index) {
+    for (index = 0u; index <= PORT_ZW_PROVIDER_MAX_MODS; ++index) {
         char folder[PORT_ZW_PROVIDER_FOLDER_CAPACITY];
         char metadata[PORT_ZW_PROVIDER_METADATA_CAPACITY];
         size_t metadata_size = 0u;
@@ -84,7 +84,7 @@ int PortZwProvider_BuildRegistry(const PortZwProviderFolderOps *ops,
             *out = built;
             return 1;
         }
-        if (listed != 1 || folder[0] == '\\0' ||
+        if (index == PORT_ZW_PROVIDER_MAX_MODS || listed != 1 || folder[0] == '\\0' ||
             strlen(folder) >= sizeof(folder) || !provider_valid_folder(folder)) return 0;
         if (PortZwProvider_FindMod(&built, folder) != NULL) continue;
         memset(&info, 0, sizeof(info));
