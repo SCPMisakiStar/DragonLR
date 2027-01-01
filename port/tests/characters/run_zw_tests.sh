@@ -44,7 +44,8 @@ CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -I$ROOT/port/include"
 "$OUT/test_character_runtime"
 "$CC" $CFLAGS \
     "$ROOT/port/src/plat_zw_recipe.c" \
+    "$ROOT/port/src/plat_zw_provider.c" \
     "$ROOT/port/tests/characters/test_zw_recipe.c" \
     -o "$OUT/test_zw_recipe"
 "$OUT/test_zw_recipe"
-echo "Z Warriors parser, composer, decoder, loader, identity, runtime staging, and recipe tests passed."
+echo "Z Warriors parser, composer, decoder, loader, identity, runtime staging, recipe, and resource-provider tests passed."
