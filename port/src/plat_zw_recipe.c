@@ -117,6 +117,30 @@ const char *PortZwRecipe_GetPartDonor(const PortZwRecipe *recipe, uint32_t slot,
     return PortZwRecipe_Get(recipe, key);
 }
 
+int PortZwRecipe_ResolveDonors(const PortZwRecipe *recipe, PortZwRecipeModelResolver resolver,
+                               void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]) {
+    PortZwComposeDonor resolved[PORT_ZW_SLOT_COUNT];
+    uint32_t slot;
+    if (!recipe_valid(recipe) || resolver == NULL || out == NULL) return 0;
+    memset(resolved, 0, sizeof(resolved));
+    for (slot = 0u; slot < PORT_ZW_SLOT_COUNT; ++slot) {
+        const char *primary = PortZwRecipe_GetPartDonor(recipe, slot, 0);
+        const char *layer = PortZwRecipe_GetPartDonor(recipe, slot, 1);
+        if (primary != NULL && primary[0] != '\\0') {
+            if (!resolver(primary, &resolved[slot].model, context) ||
+                resolved[slot].model == NULL) return 0;
+            resolved[slot].selected = 1;
+        }
+        if (layer != NULL && layer[0] != '\\0') {
+            if (!resolver(layer, &resolved[slot].layer_model, context) ||
+                resolved[slot].layer_model == NULL) return 0;
+            resolved[slot].layer_selected = 1;
+        }
+    }
+    memcpy(out, resolved, sizeof(resolved));
+    return 1;
+}
+
 int PortZwRecipe_ValidateCore(const PortZwRecipe *recipe, const char **missing_key) {
     static const char *const required[] = { "body", "moves" };
     size_t i;
