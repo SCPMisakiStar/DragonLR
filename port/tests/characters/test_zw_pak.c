@@ -354,9 +354,11 @@ int main(void) {
     CHECK(companion_size != 0u);
     CHECK(!PortZwPak_InspectEffectsFile(companion, companion_size, &companion_info));
 
-    /* Compose two Blast 1 effects and one technique effect into the base effects PAK. */
+    /* Compose two Blast 1 effects and one technique effect into a base pack whose common-effects part is a valid nested PAK. */
+    base_common_pack_size = make_empty_pak(base_common_pack, sizeof(base_common_pack), 8u);
+    CHECK(base_common_pack_size != 0u);
     base_effects_size = make_pak_with_entry_at(base_effects, sizeof(base_effects), 6u,
-                                               5u, tiny, sizeof(tiny));
+                                               5u, base_common_pack, base_common_pack_size);
     skill_effects_size = make_pak_with_entry_at(skill_effects, sizeof(skill_effects), 2u,
                                                1u, tiny, sizeof(tiny));
     tech_effects_size = make_pak_with_entry_at(tech_effects, sizeof(tech_effects), 5u,
