@@ -228,7 +228,7 @@ class AfsTableReader {
 public:
     AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries, bool tlot = false)
         : iso(source), archive(file), count(entries),
-          volLayout(tlot && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\\0", 4) == 0; }()) {
+          volLayout(tlot && [&]() { Uint8 h[4]; iso.read(file.offset, h, sizeof(h)); return memcmp(h, "VOL\0", 4) == 0; }()) {
         if ((Uint64)count * 8 + 8 > archive.size) {
             throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
