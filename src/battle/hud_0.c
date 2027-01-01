@@ -75,6 +75,9 @@ extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, cons
 extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
 extern s32 ModernHud_PauseMenuDrawn(void);
 static s32 sModernPauseCustomVisible;
+/* Root tree actually updated for the current Remaster pause session. Keep its identity stable
+   across nested submenus instead of resolving it again from the current battle mode at draw time. */
+static BtlMenu *sModernPauseMenuTree;
 static s32 sPauseDiagLastReason = -1;
 static s32 sPauseDiagLastDraw = -1;
 static void PauseMenu_Diag(const char *stage, s32 reason, s32 pad, BtlMenu *menu, s32 visibleCount) {
@@ -440,6 +443,11 @@ s32 PauseMenu_CpuLevelFunc(BtlMenuEvent *ev) {
 void PauseMenu_Reset(void) {
     BtlMenu_Reset(PauseMenu_GetMenu(0));
     BtlMenu_Reset(PauseMenu_GetMenu(1));
+#ifdef PORT
+    sModernPauseMenuTree = NULL;
+    sModernPauseCustomVisible = 0;
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+#endif
     gPauseMenuWhich = 0;
 }
 
@@ -489,6 +497,7 @@ BtlMenu *PauseMenu_PortConfirmBox(void) {
 void PauseMenu_Init(void) {
 #ifdef PORT
     sModernPauseCustomVisible = 0;
+    sModernPauseMenuTree = NULL;
     ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
     {
         /* The pause menu of the story mode (battle mode 1: Continue, Skill List, quit) gets the restart entry that
@@ -535,6 +544,7 @@ void PauseMenu_Term(void) {
     gPortBtlMenuLive = 0;
     gPortMenuTouch = 0;
     sModernPauseCustomVisible = 0;
+    sModernPauseMenuTree = NULL;
     ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
     BtlMenu_Term();
@@ -562,6 +572,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
 #ifdef PORT
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
         sModernPauseCustomVisible = 0;
+        sModernPauseMenuTree = NULL;
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
         Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
@@ -571,6 +582,9 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     }
     BtlMenu_SetTop(menu);
 #ifdef PORT
+    if (which == 0 && Port_GameplayModern()) {
+        sModernPauseMenuTree = menu;
+    }
     if (which == 1 && Battle_GetMode() == 0 && !BattleReplay_IsActive() && Port_GameplayModern()) {
         PauseMenu_PublishModernDuelResult(menu, pad);
     } else {
@@ -668,7 +682,7 @@ void PauseMenu_Draw(void) {
        pause_menu_draw clears the acknowledgement whenever one of its draw guards fails. */
     {
         BtlMenuWork *work = BtlMenu_GetWork();
-        BtlMenu *pauseMenu = PauseMenu_GetMenu(0);
+        BtlMenu *pauseMenu = sModernPauseMenuTree;
         if (work != NULL && pauseMenu != NULL && work->top == pauseMenu &&
             Port_GameplayModern() && sModernPauseCustomVisible && ModernHud_PauseMenuDrawn()) {
             PauseMenu_Diag("draw", 0, -1, pauseMenu, 1);
