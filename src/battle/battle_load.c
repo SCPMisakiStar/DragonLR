@@ -12,6 +12,7 @@
 #ifdef PORT
 #include "plat_character_runtime.h"
 #include "plat_zw_pak.h"
+#include "battle/btl_res.h"
 
 /* PC build: a stage added from outside the disc (id 0x24 on) has no files on the disc. Every file id the game
    would form for it belongs to another file: 0x171 + stage runs into the split-screen models of the disc's
