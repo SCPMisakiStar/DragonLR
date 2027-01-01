@@ -93,13 +93,14 @@ final class ZWarriorsRecipeEditor {
         LinkedHashMap<String, EditText> fields = new LinkedHashMap<>();
         fields.put("name", addField(activity, content, "NOMBRE", "Mi personaje", values.get("name")));
         addNote(activity, content, "DATOS PRINCIPALES");
-        fields.put("body", addField(activity, content, "BODY · PERSONAJE BASE", "Goku, costume 2", values.get("body")));
-        fields.put("moves", addField(activity, content, "MOVES · BANCO DE MOVIMIENTOS", "Vacío = usar body", values.get("moves")));
-        fields.put("effects", addField(activity, content, "EFFECTS", "Vacío = usar moves", values.get("effects")));
-        fields.put("voice", addField(activity, content, "VOICE", "Vacío = usar moves", values.get("voice")));
-        fields.put("stance", addField(activity, content, "STANCE", "Vacío = usar body", values.get("stance")));
-        fields.put("style", addField(activity, content, "STYLE · IDENTIDAD OPCIONAL", "Opcional", values.get("style")));
+        fields.put("body", addField(activity, content, "BODY · PERSONAJE BASE", "Goku, costume 2 o mod/MiMod", values.get("body")));
+        fields.put("moves", addField(activity, content, "MOVES · BANCO DE MOVIMIENTOS", "Roster original · vacío = usar body", values.get("moves")));
+        fields.put("effects", addField(activity, content, "EFFECTS", "Roster o mod/MiMod · vacío = usar moves", values.get("effects")));
+        fields.put("voice", addField(activity, content, "VOICE · ROSTER ORIGINAL", "Goku · vacío = usar moves", values.get("voice")));
+        fields.put("stance", addField(activity, content, "STANCE", "Roster o mod/MiMod · vacío = usar body", values.get("stance")));
+        fields.put("style", addField(activity, content, "STYLE · ROSTER ORIGINAL", "Opcional · Goku", values.get("style")));
         addNote(activity, content, "VOICE y STYLE se validan y se guardan como fuentes del paquete. La transferencia de audio y de estadísticas/atributos al personaje todavía está pendiente.");
+        addNote(activity, content, "MOVES, VOICE y STYLE deben ser luchadores del roster original. BODY, EFFECTS, STANCE y las piezas también admiten mod/NombreDeCarpeta. Si BODY es un mod, especifica MOVES con un luchador original.");
 
         addNote(activity, content, "ANIMACIONES Y TÉCNICAS");
         addNote(activity, content, "Vacío = heredar del banco base. En donantes de técnica puedes añadir :1, :2 o :3 para elegir la ranura de origen. Los movimientos melee/rush siempre vienen de MOVES.");
@@ -116,7 +117,7 @@ final class ZWarriorsRecipeEditor {
         addNote(activity, content, "Usa nombre de personaje y, opcionalmente, costume 1–4. Escribe none para dejar una pieza deliberadamente vacía. Si una pieza se deja en blanco, no se añade un donante.");
         for (String key : SLOT_KEYS) {
             fields.put(key, addField(activity, content, key.toUpperCase(java.util.Locale.ROOT),
-                    "Ej.: Vegeta, costume 2 · none · vacío", values.get(key)));
+                    "Ej.: Vegeta, costume 2 · mod/MiMod · none · vacío", values.get(key)));
         }
 
         addNote(activity, content, "CAPAS ADICIONALES");
