@@ -447,6 +447,7 @@ int main(void) {
                                                       sizeof(tech_fx_override_blob));
         CHECK(override_size != 0u);
         CHECK(PortPak_InspectMemory(tech_fx_override, override_size, &composed_anim_info));
+        CHECK(PortPak_GetEntry(tech_fx_override, override_size, &composed_anim_info, 3u, &source_anim_entry));
         effects_spec.technique_fx_paks[0] = tech_fx_override;
         effects_spec.technique_fx_sizes[0] = override_size;
         effects_spec.technique_fx_from[0] = 1u;
