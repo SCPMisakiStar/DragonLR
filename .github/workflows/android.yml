@@ -8,6 +8,13 @@ on:
     branches: [integration/android-reconstruction, Fusion, Alxcs]
     paths-ignore:
       - "port/tests/characters/**"
+      # The Z Warriors compatibility core is still staged/experimental. Keep
+      # ordinary parser, scanner, and recipe work on the host-test workflow;
+      # an Android APK remains a deliberate/manual release action.
+      - "port/src/plat_zw_*.c"
+      - "port/include/plat_zw_*.h"
+      - "port/src/plat_zw_roster_prefix.inc"
+      - "docs/port/z_warriors_native_model_compatibility.md"
 
 permissions:
   contents: read
