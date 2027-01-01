@@ -88,13 +88,14 @@ static int provider_scan_inspect(void *context, const char *path,
     if (strstr(filename, "_img") != NULL) return -1;
     return 0;
 }
+static int gScanResolveStatus = 1;
 static int provider_scan_fighter_id(void *context, const char *filename,
                                     int archive_index, int *fighter_id) {
     (void)context; (void)archive_index;
     if (strstr(filename, "Goku") != NULL) *fighter_id=7;
     else if (strstr(filename, "Vegeta") != NULL) *fighter_id=8;
     else return 0;
-    return 1;
+    return gScanResolveStatus;
 }
 
 static int gModFileStatus;
@@ -467,6 +468,11 @@ int main(void) {
             scan_ops.list_entry = NULL;
             CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
             CHECK(strcmp(scan_result.fighters[0].files[0], "preserve") == 0);
+            scan_ops.list_entry = provider_scan_list;
+            gScanResolveStatus = 2; /* callbacks must return exactly 1 for success */
+            CHECK(!PortZwProvider_ScanMod(&scan_ops, &scan_result));
+            CHECK(strcmp(scan_result.fighters[0].files[0], "preserve") == 0);
+            gScanResolveStatus = 1;
         }
 
         {
