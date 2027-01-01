@@ -844,7 +844,7 @@ static int runtime_package_manifest(const PortZwRuntimeResourceSet *resources,
     if (resources == NULL || !runtime_json_escape(display_name, escaped_name,
                                                    sizeof(escaped_name))) return 0;
     n = snprintf(out, capacity,
-        "{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"%s\","
+        "{\"schema\":2,\"creator\":\"z_warriors\",\"package_type\":\"fighter\",\"id\":\"%s\","
         "\"name\":\"%s\",\"version\":\"1\",\"base_character_id\":%d,"
         "\"assets\":[\"portrait.cdbt\",\"model.pak\",\"animation_a.pak\","
         "\"animation_b.pak\",\"stance.pak\",\"voice_model.pak\",\"style_model.pak\",\"side_data_p1.bin\",\"side_data_p2.bin\"],"
@@ -853,6 +853,28 @@ static int runtime_package_manifest(const PortZwRuntimeResourceSet *resources,
         "\"voice\":\"\",\"side_data\":\"\"}}",
         package_id, escaped_name, resources->base_character_id);
     return n >= 0 && (size_t)n < capacity;
+}
+
+
+static int runtime_package_is_generated(const char *directory,
+                                         const char *package_id) {
+    char path[PORT_ZW_PROVIDER_PATH_CAPACITY * 2u];
+    char expected_id[128];
+    char contents[4096];
+    FILE *fp;
+    size_t got;
+    int n;
+    n = snprintf(path, sizeof(path), "%s/character.json", directory);
+    if (n < 0 || (size_t)n >= sizeof(path)) return 0;
+    n = snprintf(expected_id, sizeof(expected_id), "\"id\":\"%s\"", package_id);
+    if (n < 0 || (size_t)n >= sizeof(expected_id)) return 0;
+    fp = fopen(path, "rb");
+    if (fp == NULL) return 0;
+    got = fread(contents, 1u, sizeof(contents) - 1u, fp);
+    if (ferror(fp) || fclose(fp) != 0) return 0;
+    contents[got] = '\0';
+    return strstr(contents, "\"creator\":\"z_warriors\"") != NULL &&
+           strstr(contents, expected_id) != NULL;
 }
 
 int PortZwRuntime_InstallRecipePackageFromAndroid(
