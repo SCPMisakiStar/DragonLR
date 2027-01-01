@@ -32,6 +32,8 @@ typedef struct PortZwRecipeModelBinding {
 
 /* Resolve warrior.txt extra1..extra4 entries into four extended-layer sources. */
 int PortZwRecipe_BuildExtraLayers(const PortZwRecipe *recipe, const PortZwRecipeModelBinding *catalogue, size_t catalogue_count, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
+int PortZwRecipe_BuildExtraLayersTyped(const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
+                                       void *context, PortZwComposeExtraLayer out_layers[PORT_ZW_COMPOSE_EXTRA_LAYER_COUNT]);
 
 
 /* Parse key=value recipe text transactionally. Unknown keys and their order are retained. */
