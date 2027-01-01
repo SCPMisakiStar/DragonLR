@@ -134,6 +134,8 @@ static int test_filesystem_registry(void) {
     if (setenv("BT3_MODS", root, 1) != 0 ||
         !PortZwProvider_InitFilesystemFolderOpsFromEnv(&filesystem, &folder_ops) ||
         !PortZwProvider_BuildRegistry(&folder_ops, &registry) ||
+        registry.count != 2u ||
+        !PortZwProvider_InitSharedRegistry(&filesystem, &registry) ||
         registry.count != 2u) goto done;
     unsetenv("BT3_MODS");
     mod = PortZwProvider_FindMod(&registry, "A_Fighter");
