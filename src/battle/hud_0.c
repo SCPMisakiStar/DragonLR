@@ -497,6 +497,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     if (BtlMenu_Update(which, NULL, menu, pad)) {
 #ifdef PORT
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
 #endif
         Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
         BtlMenu_ClearActive();
@@ -509,6 +510,11 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
         PauseMenu_PublishModernDuelResult(menu, pad);
     } else {
         ModernHud_SetDuelResultMenu(0, 0, -1, NULL);
+    }
+    if (which == 0 && Port_GameplayModern()) {
+        PauseMenu_PublishModernPause(menu, pad);
+    } else {
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
     }
 #endif
     item = BtlMenu_FindResult(NULL, menu);
@@ -588,5 +594,11 @@ void PauseMenu_Draw(void) {
     if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
         BtlMenu_SetActive();
     }
+#ifdef PORT
+    /* In Remaster the native tree still owns input and callbacks; ImGui draws its capsule presentation. */
+    if (gPauseMenuWhich == 0 && Port_GameplayModern()) {
+        return;
+    }
+#endif
     BtlMenu_DrawAll();
 }
