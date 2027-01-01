@@ -1831,18 +1831,15 @@ static int zw_effects_build_nested_pak(const unsigned char *const *parts,
         if (sizes[i] > UINT32_MAX) return 0;
         padded = align_part(sizes[i]);
         if (padded > SIZE_MAX - total || total > PORT_ZW_EFFECT_MAX_FILE_SIZE - padded) {
-            free(rebuilt_common);
             return 0;
         }
         total += padded;
     }
     if (total > PORT_ZW_EFFECT_MAX_FILE_SIZE || total > UINT32_MAX) {
-        free(rebuilt_common);
         return 0;
     }
     built = (unsigned char *)calloc(1u, total);
     if (built == NULL) {
-        free(rebuilt_common);
         return 0;
     }
     write_le32(built, count);
