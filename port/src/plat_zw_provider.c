@@ -26,6 +26,29 @@ static uint32_t provider_costume_kind(uint32_t kind, uint32_t costume) {
     return (costume - 1u) + (kind >= 4u ? 4u : 0u);
 }
 
+static int provider_find_mod_override(const PortZwProvider *provider,
+                                        const char *folder, uint32_t kind,
+                                        char *path, size_t capacity) {
+    uint32_t candidates[3];
+    uint32_t count = 1u, i;
+    candidates[0] = kind;
+    if (kind >= 4u && kind < 8u) {
+        candidates[count++] = kind - 4u;
+        if (kind != 4u) candidates[count++] = 0u;
+    } else if (kind >= 1u && kind < 4u) {
+        candidates[count++] = 0u;
+    }
+    for (i = 0u; i < count; ++i) {
+        int status;
+        path[0] = '\0';
+        status = provider->mod_file(provider->context, folder, candidates[i],
+                                    path, capacity);
+        if (status == 1) return path[0] != '\0' ? 1 : -1;
+        if (status != 0) return -1;
+    }
+    return 0;
+}
+
 int PortZwProvider_ResolveResource(const PortZwProvider *provider,
                                    const PortZwRecipeDonorIdentity *donor,
                                    const char *currently_building_folder,
