@@ -469,6 +469,7 @@ int main(void) {
 
         {
             int classified = -1;
+            CHECK(PortZwProvider_InspectPakFile("missing-z-warriors-test.pak", 0u) == -1);
             CHECK(PortZwProvider_ClassifyResource("Goku_1p.pak", 0, 0u, &classified));
             CHECK(classified == 0);
             CHECK(PortZwProvider_ClassifyResource("Goku_3p_dmg.pak", 0, 0u, &classified));
