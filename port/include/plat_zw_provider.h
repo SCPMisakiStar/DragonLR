@@ -55,6 +55,12 @@ int PortZwProvider_MapArchiveIndex(uint32_t archive_index, uint32_t model_file,
 const PortZwProviderModInfo *PortZwProvider_FindMod(
     const PortZwProviderRegistry *registry, const char *folder);
 
+/* Classify a Mod Manager file using its name and inspected content.
+   content_kind: 0=model PAK, positive=recognized kind, negative=unknown.
+   occupied_mask marks already claimed clean costume slots (bits 0..3). */
+int PortZwProvider_ClassifyResource(const char *filename, int content_kind,
+                                    uint32_t occupied_mask, int *kind_out);
+
 typedef struct PortZwProvider {
     void *context;
     int (*resolve_roster)(void *context, const char *fighter_name, int *fighter_id);
