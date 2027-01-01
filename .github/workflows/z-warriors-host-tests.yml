@@ -6,6 +6,8 @@ on:
     branches: [Fusion]
     paths:
       - "port/src/plat_zw_*.c"
+      - "port/src/plat_characters.c"
+      - "port/include/plat_characters.h"
       - "port/src/plat_zw_*.inc"
       - "port/src/plat_pak_inspector.c"
       - "port/src/plat_character_*.c"
