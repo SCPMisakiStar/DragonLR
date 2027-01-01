@@ -128,6 +128,13 @@ static int test_filesystem_registry(void) {
     if (!PortZwProvider_InitFilesystemFolderOps(&filesystem, root, &folder_ops) ||
         !PortZwProvider_BuildRegistry(&folder_ops, &registry)) goto done;
     if (registry.count != 2u) goto done;
+    /* Android supplies this exact shared root before the game thread starts.
+       The environment adapter must not fall back to BT3_MODS_PRIVATE. */
+    if (setenv("BT3_MODS", root, 1) != 0 ||
+        !PortZwProvider_InitFilesystemFolderOpsFromEnv(&filesystem, &folder_ops) ||
+        !PortZwProvider_BuildRegistry(&folder_ops, &registry) ||
+        registry.count != 2u) goto done;
+    unsetenv("BT3_MODS");
     mod = PortZwProvider_FindMod(&registry, "A_Fighter");
     if (mod == NULL || mod->is_new != 1 || mod->template_fighter != 7) goto done;
     mod = PortZwProvider_FindMod(&registry, "B_Fighter");
