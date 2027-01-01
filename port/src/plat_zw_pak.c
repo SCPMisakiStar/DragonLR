@@ -443,7 +443,17 @@ int PortZwPak_InspectModel(const void *data, size_t size, PortZwPakInfo *out) {
     result.motion_scale = motion_scale;
     result.tail_clip_offset = (uint32_t)cursor;
     result.tail_clip_size = entry.size - (uint32_t)(cursor - entry.offset);
-    result.has_tail_clip = result.tail_clip_size != 0;
+    result.has_tail_clip = 0;
+    if (result.tail_clip_size != 0u) {
+        size_t tail_at;
+        for (tail_at = cursor; tail_at < (size_t)entry.offset + entry.size; ++tail_at) {
+            if (bytes[tail_at] != 0u) {
+                result.has_tail_clip = 1;
+                break;
+            }
+        }
+        if (!result.has_tail_clip) result.tail_clip_size = 0u; /* zero alignment padding is not a clip */
+    }
     result.has_warrior_metadata = 1;
     *out = result;
     return 1;
