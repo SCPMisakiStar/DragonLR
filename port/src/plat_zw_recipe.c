@@ -289,10 +289,10 @@ static int recipe_parse_fighter(const char *value, char *name, size_t capacity,
 
 static int recipe_ascii_equal_prefix(const char *value, const char *prefix) {
     while (*prefix != '\0') {
-        unsigned char a;
+        unsigned char a, b;
         if (*value == '\0') return 0;
         a = (unsigned char)*value++;
-        unsigned char b = (unsigned char)*prefix++;
+        b = (unsigned char)*prefix++;
         if (a >= 'A' && a <= 'Z') a = (unsigned char)(a - 'A' + 'a');
         if (b >= 'A' && b <= 'Z') b = (unsigned char)(b - 'A' + 'a');
         if (a != b) return 0;
@@ -329,6 +329,50 @@ int PortZwRecipe_ParseDonorIdentity(const char *value, PortZwRecipeDonorIdentity
         parsed.kind = PORT_ZW_RECIPE_DONOR_ROSTER;
     }
     *out = parsed;
+    return 1;
+}
+
+int PortZwRecipe_ResolveDonorsTyped(
+    const PortZwRecipe *recipe, PortZwRecipeTypedModelResolver resolver,
+    void *context, PortZwComposeDonor out[PORT_ZW_SLOT_COUNT]) {
+    PortZwComposeDonor resolved[PORT_ZW_SLOT_COUNT];
+    uint32_t slot;
+    if (!recipe_valid(recipe) || resolver == NULL || out == NULL) return 0;
+    memset(resolved, 0, sizeof(resolved));
+    for (slot = 0u; slot < PORT_ZW_SLOT_COUNT; ++slot) {
+        const char *values[2];
+        uint32_t layer;
+        values[0] = PortZwRecipe_GetPartDonor(recipe, slot, 0);
+        values[1] = PortZwRecipe_GetPartDonor(recipe, slot, 1);
+        for (layer = 0u; layer < 2u; ++layer) {
+            const char *value = values[layer];
+            PortZwRecipeDonorIdentity identity;
+            const PortZwModelInfo *model = NULL;
+            const char *p;
+            if (value == NULL || value[0] == '\\0') continue;
+            p = value;
+            while (*p == ' ' || *p == '\\t') ++p;
+            if ((p[0] == 'n' || p[0] == 'N') &&
+                (p[1] == 'o' || p[1] == 'O') &&
+                (p[2] == 'n' || p[2] == 'N') &&
+                (p[3] == 'e' || p[3] == 'E') &&
+                (p[4] == '\\0' || p[4] == ' ' || p[4] == '\\t')) {
+                if (layer) resolved[slot].layer_empty = 1;
+                else resolved[slot].empty = 1;
+                continue;
+            }
+            if (!PortZwRecipe_ParseDonorIdentity(value, &identity) ||
+                !resolver(&identity, &model, context) || model == NULL) return 0;
+            if (layer) {
+                resolved[slot].layer_model = model;
+                resolved[slot].layer_selected = 1;
+            } else {
+                resolved[slot].model = model;
+                resolved[slot].selected = 1;
+            }
+        }
+    }
+    memcpy(out, resolved, sizeof(resolved));
     return 1;
 }
 
