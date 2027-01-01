@@ -584,6 +584,7 @@ int main(void) {
     PortZwModelInfo donor;
     PortZwSkeletonInfo skeleton;
     PortZwPartFit fit;
+    PortZwBatchFit prepared;
     PortZwComposeDonor donors[PORT_ZW_SLOT_COUNT];
     PortZwNodeSource node_source;
     PortZwComposeRecordPlan record_plan;
@@ -1047,7 +1048,6 @@ int main(void) {
 
     {
         PortZwBatchFit batch;
-        PortZwBatchFit prepared;
         PortZwSkeletonInfo line;
         float input[4] = {1.0f, 2.0f, 3.0f, 0.25f};
         float output[3];
