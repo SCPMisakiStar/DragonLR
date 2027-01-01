@@ -92,9 +92,9 @@ int PortZwProvider_ResolveResource(const PortZwProvider *provider,
             : (info.target >= 0 ? info.target : info.chara);
         if (template_fighter < 0) return 0;
 
-        status = provider->mod_file(provider->context, donor->name,
-                                    resolved_kind, path, sizeof(path));
-        if (status != 0 && status != 1) return 0; /* malformed/unreadable override is not "missing" */
+        status = provider_find_mod_override(provider, donor->name,
+                                            resolved_kind, path, sizeof(path));
+        if (status < 0) return 0; /* malformed/unreadable override is not "missing" */
         if (status == 0) {
             path[0] = '\0';
             if (!provider->stock_file(provider->context, template_fighter,
