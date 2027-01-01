@@ -1121,6 +1121,7 @@ int main(void) {
         CHECK(PortPak_GetEntry(with_chains, with_chains_size, &with_chains_info.pak,
                                PORT_ZW_MODEL_CHAIN_PART, &chain_entry));
         CHECK(chain_entry.size == ((sizeof(chain_override) + 0x3fu) & ~(size_t)0x3fu));
+        CHECK(chain_entry.size >= sizeof(chain_override));
         CHECK(((const unsigned char *)with_chains)[chain_entry.offset + 0x2f8u] == 0x7au);
         free(with_chains);
     }
