@@ -141,7 +141,7 @@ int PortZwProvider_ResolveRosterFilename(void *context, const char *filename,
                                          int archive_index, int *fighter_id);
 /* Initialize callbacks that enumerate a real filesystem tree in stable lexical
    order, reject symlinks, inspect model/animation/effects PAKs, and validate
-   PNG/JPEG portraits. Returns 0 for an invalid root/layout. */
+   legacy CDBT portrait headers. Returns 0 for an invalid root/layout. */
 int PortZwProvider_InitFilesystemModScan(PortZwProviderFilesystem *filesystem,
                                          const char *mods_root, const char *folder,
                                          PortZwProviderScanOps *out_ops);
