@@ -142,7 +142,11 @@ static uint8_t *read_file(const char *path, size_t *size) {
 static void data_fail(const char *what, const char *path) {
     fprintf(stderr, "bt3: %s%s%s\n     The game's data comes from your own disc image; run the setup (Tenkaichi3Decomp-setup) to unpack it.\n", what,
             path != NULL ? ": " : "", path != NULL ? path : "");
-    exit(2);
+    /* Port_LoadGameData runs from a shared-library constructor during dlopen.
+       exit() would run system-library destructors before the Android game entry
+       point can register its fast-exit handler; avoid the destroyed-mutex path. */
+    fflush(NULL);
+    _exit(2);
 }
 
 static void Port_LoadGameData(void) {
@@ -244,7 +248,14 @@ static void Port_LoadGameData(void) {
     free(src[1]);
     free(list);
     if (hash != want) {
-        data_fail("the game's programs in your game data are not the unmodified USA release (SLUS-21678)", NULL);
+        const char *tlot = getenv("BT3_TLOT_ISO_COMPAT");
+        if (tlot != NULL && strcmp(tlot, "1") == 0) {
+            fprintf(stderr,
+                    "TLOT: accepting modified game program data; hash=%016llX expected=%016llX; structural checks passed\\n",
+                    (unsigned long long)hash, (unsigned long long)want);
+        } else {
+            data_fail("the game's programs in your game data are not the unmodified USA release (SLUS-21678)", NULL);
+        }
     }
 }
 
