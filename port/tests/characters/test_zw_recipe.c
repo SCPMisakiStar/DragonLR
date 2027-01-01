@@ -27,7 +27,7 @@ static int filesystem_test_resolver(void *context, const char *filename,
 static int test_filesystem_scan(void) {
     char root[] = "/tmp/zw-provider-XXXXXX";
     char image_path[512], link_path[512], outside_path[512];
-    unsigned char png[24] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    unsigned char portrait[24] = {0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00};
     PortZwProviderFilesystem filesystem;
     PortZwProviderScanOps ops;
     PortZwProviderScanResult result;
@@ -39,7 +39,7 @@ static int test_filesystem_scan(void) {
     snprintf(outside_path, sizeof(outside_path), "%s/outside", root);
     fp = fopen(image_path, "wb");
     if (fp == NULL) goto done;
-    if (fwrite(png, 1u, sizeof(png), fp) != sizeof(png) || fclose(fp) != 0) {
+    if (fwrite(portrait, 1u, sizeof(portrait), fp) != sizeof(portrait) || fclose(fp) != 0) {
         unlink(image_path);
         goto done;
     }
@@ -55,7 +55,7 @@ static int test_filesystem_scan(void) {
     if (!PortZwProvider_ScanMod(&ops, &result)) goto done;
     if (result.fighter_count != 1u ||
         strcmp(result.fighters[0].files[10], "Goku_img.unk") != 0 ||
-        result.fighters[0].sizes[10] != sizeof(png)) goto done;
+        result.fighters[0].sizes[10] != sizeof(portrait)) goto done;
     ok = 1;
 done:
     unlink(link_path);
