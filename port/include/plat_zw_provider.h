@@ -44,6 +44,14 @@ typedef struct PortZwProviderFolderOps {
 
 int PortZwProvider_BuildRegistry(const PortZwProviderFolderOps *ops,
                                  PortZwProviderRegistry *out);
+
+/* Map a zero-based archive entry index to a fighter and resource kind. Constants
+   are supplied by the platform build so this module stays independent of game tables.
+   Returns 1 for model/face/gauge resources, 0 for unrelated archive entries. */
+int PortZwProvider_MapArchiveIndex(uint32_t archive_index, uint32_t model_file,
+                                   uint32_t face_file, uint32_t data_file,
+                                   uint32_t fighter_count, int *fighter_id,
+                                   uint32_t *kind);
 const PortZwProviderModInfo *PortZwProvider_FindMod(
     const PortZwProviderRegistry *registry, const char *folder);
 
