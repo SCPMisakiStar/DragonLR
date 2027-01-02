@@ -637,19 +637,24 @@ int main(int, char **) {
     const std::string gpuDriverDir = activity_extra("dragonlr.gpu.driver_dir");
     const std::string gpuDriverLibrary = activity_extra("dragonlr.gpu.driver_library");
     const std::string gpuHookDir = activity_extra("dragonlr.gpu.hook_dir");
+    const std::string gpuRedirectDir = activity_extra("dragonlr.gpu.redirect_dir");
     if (!gpuDriver.empty() && gpuDriver != "system" &&
-        !gpuDriverDir.empty() && !gpuDriverLibrary.empty() && !gpuHookDir.empty()) {
+        !gpuDriverDir.empty() && !gpuDriverLibrary.empty() &&
+        !gpuHookDir.empty() && !gpuRedirectDir.empty()) {
         setenv("BT3_GPU_DRIVER", gpuDriver.c_str(), 1);
         setenv("BT3_GPU_DRIVER_DIR", gpuDriverDir.c_str(), 1);
         setenv("BT3_GPU_DRIVER_LIBRARY", gpuDriverLibrary.c_str(), 1);
         setenv("BT3_GPU_HOOK_DIR", gpuHookDir.c_str(), 1);
-        fprintf(stderr, "bt3-vulkan-driver: requested id=%s library=%s dir=%s hooks=%s\n",
-                gpuDriver.c_str(), gpuDriverLibrary.c_str(), gpuDriverDir.c_str(), gpuHookDir.c_str());
+        setenv("BT3_GPU_REDIRECT_DIR", gpuRedirectDir.c_str(), 1);
+        fprintf(stderr, "bt3-vulkan-driver: requested id=%s library=%s dir=%s hooks=%s cache=%s\n",
+                gpuDriver.c_str(), gpuDriverLibrary.c_str(), gpuDriverDir.c_str(),
+                gpuHookDir.c_str(), gpuRedirectDir.c_str());
     } else {
         setenv("BT3_GPU_DRIVER", "system", 1);
         unsetenv("BT3_GPU_DRIVER_DIR");
         unsetenv("BT3_GPU_DRIVER_LIBRARY");
         unsetenv("BT3_GPU_HOOK_DIR");
+        unsetenv("BT3_GPU_REDIRECT_DIR");
         fprintf(stderr, "bt3-vulkan-driver: selected system driver (default/recovery)\n");
     }
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
