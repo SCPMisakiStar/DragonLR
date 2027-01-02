@@ -133,6 +133,9 @@ public final class DriverPackageManager {
         }
         String version = release.optString("tag_name", release.optString("name", "latest"));
         String name = selected.optString("name", "");
+        if (!name.matches("[A-Za-z0-9._-]+\\.zip") || name.contains("..")) {
+            throw new Exception("El nombre del paquete publicado no es seguro.");
+        }
         String notes = release.optString("body", "");
         if (notes.length() > 1600) notes = notes.substring(0, 1600);
         return new PackageInfo(family.toLowerCase(Locale.ROOT) + "-" + safeId(version) + "-" +
@@ -186,6 +189,11 @@ public final class DriverPackageManager {
         long total = 0;
         try {
             int status = connection.getResponseCode();
+            String finalHost = connection.getURL().getHost();
+            if (!"github.com".equalsIgnoreCase(finalHost) &&
+                    !"release-assets.githubusercontent.com".equalsIgnoreCase(finalHost)) {
+                throw new Exception("La descarga fue redirigida a un servidor no autorizado.");
+            }
             if (status != HttpURLConnection.HTTP_OK) throw new Exception("Descarga HTTP " + status + ".");
             try (InputStream input = new BufferedInputStream(connection.getInputStream());
                  FileOutputStream file = new FileOutputStream(temporary);
