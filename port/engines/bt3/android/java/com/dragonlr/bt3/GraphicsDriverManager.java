@@ -5,7 +5,7 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageManager;
-import android.content.res.ConfigurationInfo;
+import android.content.pm.ConfigurationInfo;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
