@@ -643,14 +643,14 @@ int main(int, char **) {
         setenv("BT3_GPU_DRIVER_DIR", gpuDriverDir.c_str(), 1);
         setenv("BT3_GPU_DRIVER_LIBRARY", gpuDriverLibrary.c_str(), 1);
         setenv("BT3_GPU_HOOK_DIR", gpuHookDir.c_str(), 1);
-        fprintf(stderr, "bt3-vulkan-driver: requested id=%s library=%s dir=%s hooks=%s\\n",
+        fprintf(stderr, "bt3-vulkan-driver: requested id=%s library=%s dir=%s hooks=%s\n",
                 gpuDriver.c_str(), gpuDriverLibrary.c_str(), gpuDriverDir.c_str(), gpuHookDir.c_str());
     } else {
         setenv("BT3_GPU_DRIVER", "system", 1);
         unsetenv("BT3_GPU_DRIVER_DIR");
         unsetenv("BT3_GPU_DRIVER_LIBRARY");
         unsetenv("BT3_GPU_HOOK_DIR");
-        fprintf(stderr, "bt3-vulkan-driver: selected system driver (default/recovery)\\n");
+        fprintf(stderr, "bt3-vulkan-driver: selected system driver (default/recovery)\n");
     }
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
