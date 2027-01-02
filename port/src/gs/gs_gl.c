@@ -388,7 +388,7 @@ static GLuint make_present_program(void) {
         "void main() {\n"
         "    vec2 uv = vUv * uvScale;\n"
         "    if (pauseBlur == 0) { o = texture(tex, uv); return; }\n"
-        "    vec2 d = texelSize * 2.0;\n"
+        "    vec2 d = texelSize * 2.7;\n"
         "    vec4 c = texture(tex, uv) * 0.20;\n"
         "    c += texture(tex, uv + vec2(-d.x, -d.y)) * 0.08;\n"
         "    c += texture(tex, uv + vec2( 0.0, -d.y)) * 0.08;\n"
