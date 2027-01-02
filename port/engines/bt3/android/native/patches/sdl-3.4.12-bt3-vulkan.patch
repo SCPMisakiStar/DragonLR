@@ -484,3 +484,104 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +        }
  
          if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR || presentResult == VK_ERROR_OUT_OF_DATE_KHR) {
+
+--- a/src/video/android/SDL_androidvulkan.c
++++ b/src/video/android/SDL_androidvulkan.c
+@@ -33,6 +33,11 @@
+ #include "SDL_androidwindow.h"
+ 
+ #include "SDL_androidvulkan.h"
++#include <dlfcn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <adrenotools/driver.h>
+ 
+ 
+ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+@@ -44,6 +49,7 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+     bool hasSurfaceExtension = false;
+     bool hasAndroidSurfaceExtension = false;
+     PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = NULL;
++    bool bt3CustomDriverLoaded = false;
+     if (_this->vulkan_config.loader_handle) {
+         return SDL_SetError("Vulkan already loaded");
+     }
+@@ -54,10 +60,35 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+     if (!path) {
+         path = "libvulkan.so";
+     }
+-    _this->vulkan_config.loader_handle = SDL_LoadObject(path);
++    // BT3: MaliSX2 is an Android Vulkan HAL. Open it through adrenotools so
++    // Android's sphal loader hook can redirect the HAL load into the app-private
++    // driver namespace. Only ADRENOTOOLS_DRIVER_CUSTOM is enabled for Mali:
++    // no KGSL GPU mapping, turbo, or Qualcomm-specific allocator hooks.
++    {
++        const char *driverId = getenv("BT3_GPU_DRIVER");
++        const char *driverDir = getenv("BT3_GPU_DRIVER_DIR");
++        const char *driverName = getenv("BT3_GPU_DRIVER_LIBRARY");
++        const char *hookDir = getenv("BT3_GPU_HOOK_DIR");
++        if (driverId && SDL_strcmp(driverId, "system") != 0 &&
++            driverDir && driverName && hookDir &&
++            driverDir[0] && driverName[0] && hookDir[0]) {
++            _this->vulkan_config.loader_handle = adrenotools_open_libvulkan(
++                RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hookDir,
++                driverDir, driverName, NULL, NULL);
++            if (_this->vulkan_config.loader_handle) {
++                bt3CustomDriverLoaded = true;
++                fprintf(stderr, "bt3-vulkan-driver: custom requested id=%s library=%s; adrenotools handle acquired\\n",
++                        driverId, driverName);
++            } else {
++                fprintf(stderr, "bt3-vulkan-driver: custom load failed id=%s; falling back to Android system Vulkan\\n",
++                        driverId);
++            }
++        }
++    }
++    if (!_this->vulkan_config.loader_handle) {
++        _this->vulkan_config.loader_handle = SDL_LoadObject(path);
++    }
+     if (!_this->vulkan_config.loader_handle) {
+         return false;
+     }
+     SDL_strlcpy(_this->vulkan_config.loader_path, path,
+                 SDL_arraysize(_this->vulkan_config.loader_path));
++bt3_retry_loader:
++    vkGetInstanceProcAddr = NULL;
++    hasSurfaceExtension = false;
++    hasAndroidSurfaceExtension = false;
++    extensionCount = 0;
+     vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)SDL_LoadFunction(
+         _this->vulkan_config.loader_handle, "vkGetInstanceProcAddr");
+@@ -91,7 +122,8 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+         }
+     }
+     SDL_free(extensions);
++    extensions = NULL;
+     if (!hasSurfaceExtension) {
+         SDL_SetError("Installed Vulkan doesn't implement the " VK_KHR_SURFACE_EXTENSION_NAME " extension");
+         goto fail;
+@@ -99,8 +131,24 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+     return true;
+ 
+ fail:
++    if (extensions) {
++        SDL_free(extensions);
++        extensions = NULL;
++    }
+     SDL_UnloadObject(_this->vulkan_config.loader_handle);
+     _this->vulkan_config.loader_handle = NULL;
++    // A custom driver that opens but does not expose the Android surface
++    // extensions is not usable by SDL. Retry the stock loader exactly once.
++    if (bt3CustomDriverLoaded) {
++        fprintf(stderr, "bt3-vulkan-driver: custom driver failed SDL Vulkan validation; retrying system loader\\n");
++        bt3CustomDriverLoaded = false;
++        SDL_ClearError();
++        _this->vulkan_config.loader_handle = SDL_LoadObject("libvulkan.so");
++        if (_this->vulkan_config.loader_handle) {
++            SDL_strlcpy(_this->vulkan_config.loader_path, "libvulkan.so",
++                        SDL_arraysize(_this->vulkan_config.loader_path));
++            goto bt3_retry_loader;
++        }
++    }
+     return false;
+ }
