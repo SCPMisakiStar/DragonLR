@@ -1596,8 +1596,6 @@ static void pause_menu_draw(void) {
         };
         const ImU32 accent = sparkleColors[index % (int)(sizeof(sparkleColors) / sizeof(sparkleColors[0]))];
         dl->AddConvexPolyFilled(points, 8, accent);
-        dl->AddPolyline(points, 8, IM_COL32(20, 18, 14, 255), ImDrawFlags_Closed, 1.15f * u);
-        dl->AddCircleFilled(ImVec2(centerX, centerY), 1.5f * u, IM_COL32(255, 255, 255, 245), 8);
     };
 
     float selectedRowY = firstY;
