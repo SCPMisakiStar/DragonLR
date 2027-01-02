@@ -112,7 +112,7 @@ extern s32 BattleReplay_IsLoaded(void);
 #ifdef PORT
 extern int Port_GameplayModern(void);
 extern void ModernHud_SetDuelResultMenu(int visible, int count, int cursor, const u32 *labels);
-extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags);
+extern void ModernHud_SetPauseMenu(int visible, int count, int cursor, const u32 *labels, const u32 *flags, int subCount, int subCursor, const u32 *subLabels, const u32 *subFlags);
 extern s32 ModernHud_PauseMenuDrawn(void);
 static s32 sModernPauseCustomVisible;
 /* Root tree actually updated for the current Remaster pause session. Keep its identity stable
@@ -166,32 +166,26 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
     ModernHud_SetDuelResultMenu(1, visibleCount, visibleCursor, labels);
 }
 
-/* The Remaster pause layer mirrors the native tree; BtlMenu_Update remains the input/action owner. */
+/* Mirror the root menu and its open child side by side; BtlMenu_Update still owns all input and actions. */
 static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
-    u32 labels[32], flags[32];
-    s32 visibleCount = 0, visibleCursor = -1;
+    u32 labels[32], flags[32], subLabels[8], subFlags[8];
+    s32 visibleCount = 0, visibleCursor = -1, subCount = 0, subCursor = -1;
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
+    BtlMenu *sub = NULL;
     s32 i;
 
     if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
         PauseMenu_Diag("publish", 1, pad, menu, 0);
         sModernPauseCustomVisible = 0;
-        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
         return;
     }
-    while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
-        menu = menu->items[menu->open].sub;
-        if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count > 32) {
-            PauseMenu_Diag("publish", 2, pad, menu, 0);
-            sModernPauseCustomVisible = 0;
-            ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
-            return;
-        }
-    }
-    if (BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu)) {
-        PauseMenu_Diag("publish", 3, pad, menu, 0);
+    if (menu->open >= 0 && menu->open < menu->count) sub = menu->items[menu->open].sub;
+    if (BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu) ||
+        (sub != NULL && (BtlMenu_IsSkillList(sub) || BtlMenu_IsControls(sub)))) {
+        PauseMenu_Diag("publish", 3, pad, sub != NULL ? sub : menu, 0);
         sModernPauseCustomVisible = 0;
-        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
         return;
     }
     for (i = 0; i < menu->count; i++) {
@@ -203,7 +197,7 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         if (labels[visibleCount] == NULL) {
             PauseMenu_Diag("publish", 4, pad, menu, visibleCount);
             sModernPauseCustomVisible = 0;
-            ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+            ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
             return;
         }
         flags[visibleCount] = (item->disabled ? 1u : 0u) |
@@ -215,12 +209,32 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
     if (visibleCount == 0) {
         PauseMenu_Diag("publish", 5, pad, menu, 0);
         sModernPauseCustomVisible = 0;
-        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
         return;
+    }
+    if (sub != NULL && sub->items != NULL && sub->count > 0 && sub->count <= 8) {
+        for (i = 0; i < sub->count; i++) {
+            BtlMenuItem *item = &sub->items[i];
+            s32 text = item->text[labelPad];
+            if (text < 0) continue;
+            if (subCount >= 8) break;
+            subLabels[subCount] = (u32)BtlMenu_GetItemText(text);
+            if (subLabels[subCount] == NULL) {
+                subCount = 0;
+                break;
+            }
+            subFlags[subCount] = (item->disabled ? 1u : 0u) |
+                                 (item->type == BTL_MENU_ITEM_VALUE ? 2u : 0u) |
+                                 (item->value ? 4u : 0u);
+            if (sub->cursor == i) subCursor = subCount;
+            subCount++;
+        }
     }
     sModernPauseCustomVisible = 1;
     PauseMenu_Diag("publish", 0, pad, menu, visibleCount);
-    ModernHud_SetPauseMenu(1, visibleCount, visibleCursor, labels, flags);
+    ModernHud_SetPauseMenu(1, visibleCount, visibleCursor, labels, flags,
+                           subCount, subCursor, subCount > 0 ? subLabels : NULL,
+                           subCount > 0 ? subFlags : NULL);
 }
 #endif
 extern s32 BattleSide_GetObjId(s32 side);
@@ -486,7 +500,7 @@ void PauseMenu_Reset(void) {
 #ifdef PORT
     sModernPauseMenuTree = NULL;
     sModernPauseCustomVisible = 0;
-    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
 #endif
     gPauseMenuWhich = 0;
 }
@@ -538,7 +552,7 @@ void PauseMenu_Init(void) {
 #ifdef PORT
     sModernPauseCustomVisible = 0;
     sModernPauseMenuTree = NULL;
-    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
     {
         /* The pause menu of the story mode (battle mode 1: Continue, Skill List, quit) gets the restart entry that
            the pause menu of mode 6 has (id 0xC, with its yes / no box: PauseMenu_Update ends the battle with the
@@ -609,7 +623,7 @@ void PauseMenu_Term(void) {
     gPortMenuTouch = 0;
     sModernPauseCustomVisible = 0;
     sModernPauseMenuTree = NULL;
-    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+    ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
 #endif
     BtlMenu_Term();
 }
@@ -637,7 +651,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
         sModernPauseCustomVisible = 0;
         sModernPauseMenuTree = NULL;
-        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
 #endif
         Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
         BtlMenu_ClearActive();
@@ -662,7 +676,7 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
         PauseMenu_PublishModernPause(menu, pad);
     } else {
         sModernPauseCustomVisible = 0;
-        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL);
+        ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
     }
 #endif
     item = BtlMenu_FindResult(NULL, menu);
