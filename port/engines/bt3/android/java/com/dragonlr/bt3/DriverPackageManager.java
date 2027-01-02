@@ -29,8 +29,8 @@ import java.util.zip.ZipFile;
 /**
  * Downloads SHA-256-verified Android Vulkan driver packs into app-private storage.
  *
- * This class does not activate a driver. Activation is deliberately kept separate until
- * the native SDL/libadrenotools loader and the recovery path have been implemented.
+ * Verified packages are installed only under app-private files/. The launcher passes the
+ * selected package paths to the native SDL/libadrenotools loader for the next game process.
  */
 public final class DriverPackageManager {
     public interface Callback {
@@ -66,12 +66,15 @@ public final class DriverPackageManager {
         public final String directory;
         public final String libraryName;
         public final String hookLibraryDirectory;
+        public final String redirectDirectory;
 
-        LaunchConfig(String id, String directory, String libraryName, String hookLibraryDirectory) {
+        LaunchConfig(String id, String directory, String libraryName,
+                     String hookLibraryDirectory, String redirectDirectory) {
             this.id = id;
             this.directory = directory;
             this.libraryName = libraryName;
             this.hookLibraryDirectory = hookLibraryDirectory;
+            this.redirectDirectory = redirectDirectory;
         }
     }
 
@@ -478,6 +481,10 @@ public final class DriverPackageManager {
             if (!library.isFile() || library.length() < 64) {
                 throw new Exception("No se extrajo la biblioteca Vulkan principal.");
             }
+            File cacheDirectory = new File(temporary, "cache");
+            if (!cacheDirectory.mkdirs() && !cacheDirectory.isDirectory()) {
+                throw new Exception("No se pudo preparar la caché privada del driver.");
+            }
             File packageCopy = new File(temporary, "dragonlr-package.json");
             try (FileOutputStream output = new FileOutputStream(packageCopy)) {
                 output.write(packageInfo.toString(2).getBytes("UTF-8"));
@@ -500,7 +507,8 @@ public final class DriverPackageManager {
                     PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
                     .edit().putString(PREF_SELECTED_DRIVER, id).commit();
             return new LaunchConfig(id, destination.getAbsolutePath() + File.separator,
-                    libraryName, context.getApplicationInfo().nativeLibraryDir);
+                    libraryName, context.getApplicationInfo().nativeLibraryDir,
+                    new File(destination, "cache").getAbsolutePath() + File.separator);
         } finally {
             if (temporary != null) deleteRecursively(temporary);
         }
@@ -533,8 +541,14 @@ public final class DriverPackageManager {
                     libraryName.contains("..")) return null;
             File library = new File(directory, libraryName);
             if (!library.isFile() || library.length() < 64) return null;
+            String hookDirectory = context.getApplicationInfo().nativeLibraryDir;
+            if (!new File(hookDirectory, "libhook_impl.so").isFile() ||
+                    !new File(hookDirectory, "libmain_hook.so").isFile() ||
+                    !new File(hookDirectory, "libfile_redirect_hook.so").isFile()) return null;
+            File cacheDirectory = new File(directory, "cache");
+            if (!cacheDirectory.isDirectory() && !cacheDirectory.mkdirs()) return null;
             return new LaunchConfig(id, directory.getAbsolutePath() + File.separator,
-                    libraryName, context.getApplicationInfo().nativeLibraryDir);
+                    libraryName, hookDirectory, cacheDirectory.getAbsolutePath() + File.separator);
         } catch (Exception ignored) {
             return null;
         }
