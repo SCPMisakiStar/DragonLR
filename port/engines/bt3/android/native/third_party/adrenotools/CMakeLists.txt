@@ -32,3 +32,8 @@ add_library(main_hook SHARED src/hook/main_hook.c)
 target_include_directories(main_hook PRIVATE include src/hook)
 target_link_options(main_hook PRIVATE "-Wl,-z,global")
 target_link_libraries(main_hook PRIVATE hook_impl)
+
+add_library(file_redirect_hook SHARED src/hook/file_redirect_hook.c)
+target_include_directories(file_redirect_hook PRIVATE include src/hook)
+target_link_options(file_redirect_hook PRIVATE "-Wl,-z,global")
+target_link_libraries(file_redirect_hook PRIVATE hook_impl)
