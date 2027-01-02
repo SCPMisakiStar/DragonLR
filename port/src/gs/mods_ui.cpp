@@ -320,8 +320,17 @@ void ModsUi_Draw(void) {
     static ImVec2 pts[MODS_HUD_POINTS];
 
     dl->PushClipRect(c0, c1, true);
+    static bool sLimitDiagLogged;
+    const int modsVtxStart = dl->VtxBuffer.Size;
+    bool limitDiagLogged = false;
+    if (!sLimitDiagLogged && modsVtxStart >= 60000) {
+        fprintf(stderr, "bt3: imgui bg-stage=mods-entry vtx=%d idx=%d hud_cmds=%d hud_points=%u hud_chars=%u\\n",
+                modsVtxStart, dl->IdxBuffer.Size, sDraw.count, sDraw.points, sDraw.chars);
+        limitDiagLogged = sLimitDiagLogged = true;
+    }
     for (int i = 0; i < sDraw.count; i++) {
         const ModsCmd &c = sDraw.cmd[i];
+        const int commandVtxBefore = dl->VtxBuffer.Size;
         ImVec2 a = P(c.f[0], c.f[1]);
         ImVec2 b(a.x + c.f[2] * k, a.y + c.f[3] * k);
         ImU32 cc = col(c.color);
@@ -432,6 +441,15 @@ void ModsUi_Draw(void) {
                 clips--;
             }
             break;
+        }
+        const int commandVtxAfter = dl->VtxBuffer.Size;
+        if (!sLimitDiagLogged && commandVtxAfter >= 60000) {
+            const int textLen = c.kind == MODS_CMD_TEXT && c.at + c.n <= sDraw.chars ? (int)(c.n < 48 ? c.n : 48) : 0;
+            fprintf(stderr, "bt3: imgui bg-crossing source=mods cmd=%d kind=%u n=%u at=%u flags=%u vtx=%d->%d delta=%d idx=%d hud_cmds=%d hud_points=%u hud_chars=%u text=%.*s\\n",
+                    i, (unsigned)c.kind, c.n, c.at, (unsigned)c.flags, commandVtxBefore, commandVtxAfter,
+                    commandVtxAfter - commandVtxBefore, dl->IdxBuffer.Size, sDraw.count, sDraw.points, sDraw.chars,
+                    textLen, textLen ? sDraw.text + c.at : "");
+            sLimitDiagLogged = true;
         }
     }
     while (clips-- > 0) {
