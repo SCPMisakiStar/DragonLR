@@ -630,6 +630,28 @@ int main(int, char **) {
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
     fprintf(stderr, "bt3: registro unificado: %s\n", logPath.c_str());
     fprintf(stderr, "bt3: PID=%ld\n", (long)getpid());
+    // Graphics driver selection is supplied by the Launcher for this game process only.
+    // "system" is the safe default; custom paths must be app-private and are consumed by SDL's
+    // Android Vulkan HAL loader. Never write to or replace Android's system driver libraries.
+    const std::string gpuDriver = activity_extra("dragonlr.gpu.driver");
+    const std::string gpuDriverDir = activity_extra("dragonlr.gpu.driver_dir");
+    const std::string gpuDriverLibrary = activity_extra("dragonlr.gpu.driver_library");
+    const std::string gpuHookDir = activity_extra("dragonlr.gpu.hook_dir");
+    if (!gpuDriver.empty() && gpuDriver != "system" &&
+        !gpuDriverDir.empty() && !gpuDriverLibrary.empty() && !gpuHookDir.empty()) {
+        setenv("BT3_GPU_DRIVER", gpuDriver.c_str(), 1);
+        setenv("BT3_GPU_DRIVER_DIR", gpuDriverDir.c_str(), 1);
+        setenv("BT3_GPU_DRIVER_LIBRARY", gpuDriverLibrary.c_str(), 1);
+        setenv("BT3_GPU_HOOK_DIR", gpuHookDir.c_str(), 1);
+        fprintf(stderr, "bt3-vulkan-driver: requested id=%s library=%s dir=%s hooks=%s\\n",
+                gpuDriver.c_str(), gpuDriverLibrary.c_str(), gpuDriverDir.c_str(), gpuHookDir.c_str());
+    } else {
+        setenv("BT3_GPU_DRIVER", "system", 1);
+        unsetenv("BT3_GPU_DRIVER_DIR");
+        unsetenv("BT3_GPU_DRIVER_LIBRARY");
+        unsetenv("BT3_GPU_HOOK_DIR");
+        fprintf(stderr, "bt3-vulkan-driver: selected system driver (default/recovery)\\n");
+    }
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
