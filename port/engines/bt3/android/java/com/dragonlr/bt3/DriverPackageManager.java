@@ -1,0 +1,300 @@
+package com.dragonlr.bt3;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Downloads signed-by-hash Android Vulkan driver packs into app-private storage.
+ *
+ * This class does not activate a driver. Activation is deliberately kept separate until
+ * the native SDL/libadrenotools loader and the recovery path have been implemented.
+ */
+public final class DriverPackageManager {
+    public interface Callback {
+        void onComplete(File file, String message);
+    }
+
+    public static final class PackageInfo {
+        public final String id;
+        public final String name;
+        public final String version;
+        public final String fileName;
+        public final String sha256;
+        public final String downloadUrl;
+        public final long size;
+        public final String notes;
+
+        PackageInfo(String id, String name, String version, String fileName,
+                    String sha256, String downloadUrl, long size, String notes) {
+            this.id = id;
+            this.name = name;
+            this.version = version;
+            this.fileName = fileName;
+            this.sha256 = sha256;
+            this.downloadUrl = downloadUrl;
+            this.size = size;
+            this.notes = notes;
+        }
+    }
+
+    private static final String API_MALISX2 =
+            "https://api.github.com/repos/bmdhacks/malisx2/releases/latest";
+    private static final String API_TURNIP_STABLE =
+            "https://api.github.com/repos/TomerGamerTV/adreno-vulkan-drivers/releases/latest";
+    private static final String API_TURNIP_AIO =
+            "https://api.github.com/repos/The412Banner/Banners-Turnip/releases/latest";
+    private static final long MAX_PACKAGE_BYTES = 64L * 1024L * 1024L;
+
+    private DriverPackageManager() { }
+
+    public static void downloadLatest(Context context, String packageId, Callback callback) {
+        final Context app = context.getApplicationContext();
+        new Thread(() -> {
+            File result = null;
+            String message;
+            try {
+                PackageInfo info = resolveLatest(packageId);
+                result = downloadAndVerify(app, info);
+                message = info.name + " " + info.version + " descargado y verificado.";
+            } catch (Exception error) {
+                message = "No se pudo descargar el controlador: " +
+                        (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+            }
+            if (callback != null) callback.onComplete(result, message);
+        }, "dragonlr-driver-download").start();
+    }
+
+    private static PackageInfo resolveLatest(String packageId) throws Exception {
+        if ("malisx2".equals(packageId)) {
+            return resolveReleaseAsset(API_MALISX2, "malisx2-", ".zip", null,
+                    "MaliSX2 · Arm Mali", "Mali");
+        }
+        if ("turnip-stable".equals(packageId)) {
+            return resolveReleaseAsset(API_TURNIP_STABLE, "turnip-", ".zip", "turnip-main-",
+                    "Mesa Turnip · Adreno", "Adreno");
+        }
+        if ("turnip-aio".equals(packageId)) {
+            return resolveReleaseAsset(API_TURNIP_AIO, "Turnip-", "-Banners-AIO.zip", null,
+                    "Mesa Turnip AIO · Adreno experimental", "Adreno");
+        }
+        throw new IllegalArgumentException("Paquete de controlador desconocido.");
+    }
+
+    private static PackageInfo resolveReleaseAsset(String apiUrl, String requiredPrefix,
+                                                    String requiredSuffix, String excludedPrefix,
+                                                    String displayName, String family) throws Exception {
+        JSONObject release = getJson(apiUrl);
+        JSONArray assets = release.optJSONArray("assets");
+        if (assets == null) throw new Exception("GitHub no publicó archivos para esta versión.");
+
+        JSONObject selected = null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null) continue;
+            String name = asset.optString("name", "");
+            if (!name.startsWith(requiredPrefix) || !name.endsWith(requiredSuffix)) continue;
+            if (name.endsWith(".sha256") || name.endsWith(".tar.gz")) continue;
+            if (excludedPrefix != null && name.startsWith(excludedPrefix)) continue;
+            if (!"application/zip".equalsIgnoreCase(asset.optString("content_type", ""))) continue;
+            selected = asset;
+            break;
+        }
+        if (selected == null) throw new Exception("No se encontró un ZIP Android compatible en la última publicación.");
+
+        String digest = selected.optString("digest", "");
+        if (digest.startsWith("sha256:")) digest = digest.substring(7);
+        if (!digest.matches("(?i)[0-9a-f]{64}")) {
+            throw new Exception("La publicación no proporciona un SHA-256 válido; descarga cancelada.");
+        }
+        String url = selected.optString("browser_download_url", "");
+        if (!url.startsWith("https://github.com/")) {
+            throw new Exception("La URL del paquete no pertenece a GitHub.");
+        }
+        long size = selected.optLong("size", -1);
+        if (size <= 0 || size > MAX_PACKAGE_BYTES) {
+            throw new Exception("El tamaño del paquete no es válido o supera el límite de seguridad.");
+        }
+        String version = release.optString("tag_name", release.optString("name", "latest"));
+        String name = selected.optString("name", "");
+        String notes = release.optString("body", "");
+        if (notes.length() > 1600) notes = notes.substring(0, 1600);
+        return new PackageInfo(family.toLowerCase(Locale.ROOT) + "-" + safeId(version) + "-" +
+                safeId(name), displayName, version, name, digest.toLowerCase(Locale.ROOT),
+                url, size, notes);
+    }
+
+    private static JSONObject getJson(String address) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", "DragonLR-DriverManager/1.0");
+        try {
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) throw new Exception("GitHub respondió HTTP " + status + ".");
+            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 2 * 1024 * 1024) throw new Exception("Respuesta de catálogo demasiado grande.");
+                    output.write(buffer, 0, count);
+                }
+                return new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static File downloadAndVerify(Context context, PackageInfo info) throws Exception {
+        File directory = new File(context.getFilesDir(), "gpu-drivers/downloads");
+        if (!directory.exists() && !directory.mkdirs()) throw new Exception("No se pudo crear el almacenamiento privado de drivers.");
+        File destination = new File(directory, info.fileName);
+        if (destination.exists() && destination.length() == info.size &&
+                info.sha256.equalsIgnoreCase(sha256(destination))) {
+            return destination;
+        }
+
+        File temporary = new File(directory, info.fileName + ".part");
+        HttpURLConnection connection = (HttpURLConnection) new URL(info.downloadUrl).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(20000);
+        connection.setReadTimeout(30000);
+        connection.setInstanceFollowRedirects(true);
+        connection.setRequestProperty("User-Agent", "DragonLR-DriverManager/1.0");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        long total = 0;
+        try {
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) throw new Exception("Descarga HTTP " + status + ".");
+            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                 FileOutputStream file = new FileOutputStream(temporary);
+                 BufferedOutputStream output = new BufferedOutputStream(file)) {
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > info.size || total > MAX_PACKAGE_BYTES) {
+                        throw new Exception("La descarga excedió el tamaño publicado.");
+                    }
+                    digest.update(buffer, 0, count);
+                    output.write(buffer, 0, count);
+                }
+                output.flush();
+                file.getFD().sync();
+            }
+        } catch (Exception error) {
+            temporary.delete();
+            throw error;
+        } finally {
+            connection.disconnect();
+        }
+
+        String actual = toHex(digest.digest());
+        if (total != info.size || !actual.equalsIgnoreCase(info.sha256)) {
+            temporary.delete();
+            throw new Exception("El tamaño o SHA-256 no coincide con la publicación. Archivo rechazado.");
+        }
+        if (destination.exists() && !destination.delete()) {
+            temporary.delete();
+            throw new Exception("No se pudo sustituir la versión descargada anteriormente.");
+        }
+        if (!temporary.renameTo(destination)) {
+            temporary.delete();
+            throw new Exception("No se pudo guardar el paquete verificado.");
+        }
+        JSONObject metadata = new JSONObject();
+        metadata.put("id", info.id);
+        metadata.put("name", info.name);
+        metadata.put("version", info.version);
+        metadata.put("file", info.fileName);
+        metadata.put("sha256", info.sha256);
+        metadata.put("download_url", info.downloadUrl);
+        metadata.put("size", info.size);
+        metadata.put("notes", info.notes);
+        File sidecar = new File(destination.getAbsolutePath() + ".json");
+        try (FileOutputStream output = new FileOutputStream(sidecar)) {
+            output.write(metadata.toString(2).getBytes("UTF-8"));
+            output.getFD().sync();
+        }
+        return destination;
+    }
+
+    public static List<File> listDownloaded(Context context) {
+        File directory = new File(context.getFilesDir(), "gpu-drivers/downloads");
+        File[] files = directory.listFiles((dir, name) -> name.endsWith(".zip") && !name.endsWith(".part"));
+        List<File> result = new ArrayList<>();
+        if (files != null) {
+            Collections.addAll(result, files);
+            Collections.sort(result, Comparator.comparing(File::getName));
+        }
+        return result;
+    }
+
+    public static String getPackageDetails(File file) {
+        File sidecar = new File(file.getAbsolutePath() + ".json");
+        if (!sidecar.isFile()) return file.getName() + "\nPaquete local sin metadatos de verificación.";
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(sidecar));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            JSONObject data = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            return data.optString("name", file.getName()) + "\n" +
+                    data.optString("version", "") + "\nSHA-256: " +
+                    data.optString("sha256", "no disponible") + "\n" +
+                    "Tamaño: " + file.length() + " bytes\n" +
+                    "Estado: descargado y verificado; todavía no activado.";
+        } catch (Exception ignored) {
+            return file.getName() + "\nNo se pudieron leer los metadatos.";
+        }
+    }
+
+    public static boolean deleteDownloaded(File file) {
+        if (file == null || !file.isFile()) return false;
+        File sidecar = new File(file.getAbsolutePath() + ".json");
+        boolean deleted = file.delete();
+        if (sidecar.exists()) sidecar.delete();
+        return deleted;
+    }
+
+    private static String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(file))) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        return toHex(digest.digest());
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) out.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return out.toString();
+    }
+
+    private static String safeId(String value) {
+        return value == null ? "unknown" : value.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+}
