@@ -84,6 +84,14 @@ void BootCard_Term(void) {
 /* The screen's frame loop: fade in, run the boot-load card flow, wait 15 frames, fade out. Returns 1. */
 s32 BootCard_Run(s32 section) {
     BootCard_Init(section);
+    if (gBootCard == NULL || gBootCard->res == NULL) {
+        fprintf(stderr, "[bootcard] save-card prompt skipped after invalid archive section\n");
+        if (gBootCard != NULL) {
+            Heap_Free(gBootCard);
+            gBootCard = NULL;
+        }
+        return 1;
+    }
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
