@@ -1468,11 +1468,9 @@ static void pause_menu_draw(void) {
             ImVec2(b.x - cut, b.y), ImVec2(a.x + cut, b.y),
             ImVec2(a.x, b.y - cut), ImVec2(a.x, a.y + cut)
         };
-        const ImU32 fill = disabled ? IM_COL32(13, 16, 23, 165) :
-                           selected ? IM_COL32(245, 190, 48, 238) : IM_COL32(10, 14, 22, 205);
-        const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(230, 235, 242, 190);
-        const ImU32 textColor = disabled ? IM_COL32(145, 150, 158, 255) :
-                                selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(250, 250, 250, 255);
+        const ImU32 fill = selected ? IM_COL32(245, 190, 48, 238) : IM_COL32(255, 255, 255, 245);
+        const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255);
+        const ImU32 textColor = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
         /* Solid manga-style drop shadow, offset toward the upper-right corner. */
         const float shadowX = 4.0f * u;
         const float shadowY = -5.0f * u;
