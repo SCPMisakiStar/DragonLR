@@ -70,7 +70,7 @@ extern s32 PortSongs_Count(void);
 extern char gPortSongNames[40][64];
 extern int Port_NetSession(void);
 extern int MenuTranslation_Ensure(void);
-extern const char *const *MenuTranslation_SongNames(void);
+extern const char **MenuTranslation_SongNames(void);
 extern const char *MenuTranslation_Locale(void);
 extern void PortSongs_Init(void);
 
@@ -103,7 +103,7 @@ static s32 PauseMenu_MusicFunc(BtlMenuEvent *ev) {
     return ev->selected ? 1 : 0;
 }
 static void PauseMenu_BuildMusicMenu(void) {
-    const char *const *discNames;
+    const char **discNames;
     s32 i, current, added;
     if (sPauseMusicCount > 0) return;
     MenuTranslation_Ensure();
