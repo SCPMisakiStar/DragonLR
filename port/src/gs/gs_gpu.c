@@ -75,6 +75,7 @@ static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
    the picture it reads, and the scene's average colour followed slowly (avg.frag) for its colour balance. */
 static SDL_GPUGraphicsPipeline *sGradePipe, *sAvgPipe;
 static SDL_GPUTexture *sGradeCopy, *sBalance; /* (the copy has mipmaps; sBalance: 1 x 1) */
+static SDL_GPUTexture *sPauseBlurCopy; /* quarter-resolution scene copy used only while the pause menu is visible */
 static SDL_GPUSampler *sGradeSampler;         /* linear, between mipmaps too */
 static Uint32 sGradeW, sGradeH, sGradeLevels;
 static int sBalanceFresh = 1;
@@ -937,6 +938,10 @@ void GsVk_AndroidTrimTransientMemory(void) {
         SDL_ReleaseGPUTexture(sDev, sGradeCopy);
         sGradeCopy = NULL;
         sGradeW = sGradeH = sGradeLevels = 0;
+    }
+    if (sPauseBlurCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sPauseBlurCopy);
+        sPauseBlurCopy = NULL;
     }
 
     /* Return transient geometry destinations to their small mobile baseline after GPU idle. */
@@ -3952,10 +3957,44 @@ static void vk_frame_end(void) {
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
+        extern int ModernHud_PauseBlurActive(void);
+        const int pauseBlur = ModernHud_PauseBlurActive();
         SDL_zero(bl);
         bl.source.texture = sTgCol[best];
         bl.source.w = 512 * SCALE;
         bl.source.h = 448 * SCALE;
+        if (pauseBlur) {
+            /* A two-stage down/up-scale produces a broad, inexpensive box-like blur.
+               Keep the intermediate quarter-sized and allocate it only on demand. */
+            if (sPauseBlurCopy == NULL) {
+                SDL_GPUTextureCreateInfo tci;
+                SDL_zero(tci);
+                tci.type = SDL_GPU_TEXTURETYPE_2D;
+                tci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+                tci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+                tci.width = (512 * SCALE + 3) / 4;
+                tci.height = (448 * SCALE + 3) / 4;
+                tci.layer_count_or_depth = 1;
+                tci.num_levels = 1;
+                sPauseBlurCopy = SDL_CreateGPUTexture(sDev, &tci);
+            }
+            if (sPauseBlurCopy != NULL) {
+                SDL_GPUBlitInfo down;
+                SDL_zero(down);
+                down.source.texture = sTgCol[best];
+                down.source.w = 512 * SCALE;
+                down.source.h = 448 * SCALE;
+                down.destination.texture = sPauseBlurCopy;
+                down.destination.w = (512 * SCALE + 3) / 4;
+                down.destination.h = (448 * SCALE + 3) / 4;
+                down.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                down.filter = SDL_GPU_FILTER_LINEAR;
+                SDL_BlitGPUTexture(cmd, &down);
+                bl.source.texture = sPauseBlurCopy;
+                bl.source.w = (512 * SCALE + 3) / 4;
+                bl.source.h = (448 * SCALE + 3) / 4;
+            }
+        }
         bl.destination.texture = swap;
         {
             /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
