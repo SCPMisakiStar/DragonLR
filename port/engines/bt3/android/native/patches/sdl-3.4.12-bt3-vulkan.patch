@@ -529,10 +529,10 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +                driverDir, driverName, NULL, NULL);
 +            if (_this->vulkan_config.loader_handle) {
 +                bt3CustomDriverLoaded = true;
-+                fprintf(stderr, "bt3-vulkan-driver: custom requested id=%s library=%s; adrenotools handle acquired\\n",
++                fprintf(stderr, "bt3-vulkan-driver: custom requested id=%s library=%s; adrenotools handle acquired\n",
 +                        driverId, driverName);
 +            } else {
-+                fprintf(stderr, "bt3-vulkan-driver: custom load failed id=%s; falling back to Android system Vulkan\\n",
++                fprintf(stderr, "bt3-vulkan-driver: custom load failed id=%s; falling back to Android system Vulkan\n",
 +                        driverId);
 +            }
 +        }
@@ -573,7 +573,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +    // A custom driver that opens but does not expose the Android surface
 +    // extensions is not usable by SDL. Retry the stock loader exactly once.
 +    if (bt3CustomDriverLoaded) {
-+        fprintf(stderr, "bt3-vulkan-driver: custom driver failed SDL Vulkan validation; retrying system loader\\n");
++        fprintf(stderr, "bt3-vulkan-driver: custom driver failed SDL Vulkan validation; retrying system loader\n");
 +        bt3CustomDriverLoaded = false;
 +        SDL_ClearError();
 +        _this->vulkan_config.loader_handle = SDL_LoadObject("libvulkan.so");
