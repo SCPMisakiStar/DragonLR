@@ -318,6 +318,9 @@ void ModsUi_Draw(void) {
     int clips = 0;
     auto P = [&](float x, float y) { return ImVec2(ox + x * k, oy + y * k); };
     static ImVec2 pts[MODS_HUD_POINTS];
+    int kindCount[16] = {};
+    int kindVtx[16] = {};
+    int facePortraitCount = 0;
 
     dl->PushClipRect(c0, c1, true);
     static bool sLimitDiagLogged;
@@ -391,6 +394,7 @@ void ModsUi_Draw(void) {
                 break;
             }
             if (c.flags & MODS_F_FACE) {
+                facePortraitCount++;
                 portrait_face(dl, tex, c, k, ox, oy, fx, fy, (float)(c.i2 < 0 ? 0 : c.i2 > 2 ? 2 : c.i2), cc);
                 break;
             }
@@ -443,6 +447,10 @@ void ModsUi_Draw(void) {
             break;
         }
         const int commandVtxAfter = dl->VtxBuffer.Size;
+        if (c.kind < 16) {
+            kindCount[c.kind]++;
+            kindVtx[c.kind] += commandVtxAfter - commandVtxBefore;
+        }
         if (!sLimitDiagLogged && commandVtxAfter >= 60000) {
             const int textLen = c.kind == MODS_CMD_TEXT && c.at + c.n <= sDraw.chars ? (int)(c.n < 48 ? c.n : 48) : 0;
             fprintf(stderr, "bt3: imgui bg-crossing source=mods cmd=%d kind=%u n=%u at=%u flags=%u vtx=%d->%d delta=%d idx=%d hud_cmds=%d hud_points=%u hud_chars=%u text=%.*s\\n",
@@ -450,6 +458,15 @@ void ModsUi_Draw(void) {
                     commandVtxAfter - commandVtxBefore, dl->IdxBuffer.Size, sDraw.count, sDraw.points, sDraw.chars,
                     textLen, textLen ? sDraw.text + c.at : "");
             sLimitDiagLogged = true;
+        }
+    }
+    if (dl->VtxBuffer.Size >= 50000) {
+        fprintf(stderr, "bt3: imgui mods-breakdown entry=%d exit=%d added=%d commands=%d face_portraits=%d\n",
+                modsVtxStart, dl->VtxBuffer.Size, dl->VtxBuffer.Size - modsVtxStart, sDraw.count, facePortraitCount);
+        for (int kind = 0; kind < 16; kind++) {
+            if (kindCount[kind] != 0) {
+                fprintf(stderr, "bt3: imgui mods-kind kind=%d commands=%d vertices=%d\n", kind, kindCount[kind], kindVtx[kind]);
+            }
         }
     }
     while (clips-- > 0) {
