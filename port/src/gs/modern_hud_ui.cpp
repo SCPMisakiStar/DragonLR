@@ -1586,9 +1586,9 @@ static void pause_menu_draw(void) {
     /* A distinct accent per entry keeps the selected manga sparkle identifiable without recoloring the capsule. */
     const ImU32 sparkleColors[] = {
         IM_COL32(255, 83, 112, 255), IM_COL32(70, 190, 255, 255),
-        IM_COL32(255, 190, 55, 255), IM_COL32(155, 105, 255, 255),
-        IM_COL32(80, 220, 155, 255), IM_COL32(255, 125, 55, 255),
-        IM_COL32(255, 105, 205, 255), IM_COL32(120, 220, 245, 255)
+        IM_COL32(155, 105, 255, 255), IM_COL32(80, 220, 155, 255),
+        IM_COL32(255, 105, 205, 255), IM_COL32(120, 220, 245, 255),
+        IM_COL32(105, 130, 255, 255), IM_COL32(65, 210, 190, 255)
     };
     const double sparkleNow = ImGui::GetTime();
     if (sSparkleCursor != snapshot.cursor) {
@@ -1661,7 +1661,7 @@ static void pause_menu_draw(void) {
         const ImVec2 textAt(left + 22.5f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
         if (selected) {
-            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(9.0f * u, rowHeight * 0.23f), i, sSparkleStart);
+            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(11.25f * u, rowHeight * 0.29f), i, sSparkleStart);
             selectedRowY = y;
             selectedRowWidth = capsuleWidth;
         }
@@ -1701,7 +1701,7 @@ static void pause_menu_draw(void) {
             dl->AddText(font, subTextSize, ImVec2(subX + 20.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
             if (selected)
                 drawSelectedSparkle(subX + subWidth - 18.0f * u, y + subRowHeight * 0.5f,
-                                    fminf(8.0f * u, subRowHeight * 0.22f), i + 3, sSubSparkleStart);
+                                    fminf(10.0f * u, subRowHeight * 0.275f), i + 3, sSubSparkleStart);
         }
     }
 
