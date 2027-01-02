@@ -1430,8 +1430,10 @@ static void pause_menu_draw(void) {
         const float cornerY = bottomRight ? screenBottom : screenTop;
         const float direction = bottomRight ? -1.0f : 1.0f;
         const ImVec2 corner(cornerX, cornerY);
-        const ImVec2 edgeStart(cornerX + direction * span * 0.82f, cornerY);
-        const ImVec2 edgeEnd(cornerX, cornerY + direction * span * 0.92f);
+        /* The curved edge must connect the two outer tips of the corner
+           panel, spanning the full top/side edges rather than stopping short. */
+        const ImVec2 edgeStart(cornerX + direction * span, cornerY);
+        const ImVec2 edgeEnd(cornerX, cornerY + direction * span);
         const ImVec2 control1(cornerX + direction * span * 0.38f,
                               cornerY + direction * span * 0.86f);
         const ImVec2 control2(cornerX + direction * span * 0.88f,
