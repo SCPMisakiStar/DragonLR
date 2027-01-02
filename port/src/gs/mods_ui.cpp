@@ -221,7 +221,10 @@ static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c,
     const float left = c.f[0] - (flip ? 1.0f - fu : fu) * pw, top = c.f[1] - fv * ph;
     const float wx0 = c.f[4], wy0 = c.f[5], wx1 = c.f[6], wy1 = c.f[7];
     const float mx = c.f[8], my = c.f[9], r0 = c.f[10], r1 = c.f[11];
-    const int gx = (diamond != NULL || circle != NULL) ? 48 : 24, gy = (diamond != NULL || circle != NULL) ? 48 : 24;
+    // The ordinary Lua face mask needs less tessellation than the 24x24 grid: scripts may draw many
+    // portraits in one frame, and every grid vertex shares ImGui's 16-bit background-list index space.
+    // Keep the higher resolution for the native diamond/circle masks, which are separate HUD effects.
+    const int gx = (diamond != NULL || circle != NULL) ? 48 : 16, gy = (diamond != NULL || circle != NULL) ? 48 : 16;
     int alpha = (int)(tint >> IM_COL32_A_SHIFT) & 0xFF;
     dl->PushTexture(ImTextureRef((ImTextureID)(intptr_t)tex));
     dl->PrimReserve(gx * gy * 6, (gx + 1) * (gy + 1));
