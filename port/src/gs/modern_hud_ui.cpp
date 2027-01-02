@@ -1421,6 +1421,42 @@ static void pause_menu_draw(void) {
 
     dl->PushClipRect(ImVec2(screenLeft, screenTop), ImVec2(screenRight, screenBottom), true);
 
+    /* Opposing corner panels: triangular silhouettes with an inward-curving
+       edge. Draw them first so the portrait and all pause-menu elements stay
+       above the decoration. Their size follows the presentation height. */
+    auto drawPauseCorner = [&](bool bottomRight) {
+        const float span = (screenBottom - screenTop) * 0.52f;
+        const float cornerX = bottomRight ? screenRight : screenLeft;
+        const float cornerY = bottomRight ? screenBottom : screenTop;
+        const float direction = bottomRight ? -1.0f : 1.0f;
+        const ImVec2 corner(cornerX, cornerY);
+        const ImVec2 edgeStart(cornerX + direction * span * 0.82f, cornerY);
+        const ImVec2 edgeEnd(cornerX, cornerY + direction * span * 0.92f);
+        const ImVec2 control1(cornerX + direction * span * 0.38f,
+                              cornerY + direction * span * 0.86f);
+        const ImVec2 control2(cornerX + direction * span * 0.88f,
+                              cornerY + direction * 0.34f);
+        ImVec2 curve[17];
+        for (int i = 0; i <= 16; ++i) {
+            const float t = (float)i / 16.0f;
+            const float inv = 1.0f - t;
+            const float a = inv * inv * inv;
+            const float b = 3.0f * inv * inv * t;
+            const float c = 3.0f * inv * t * t;
+            const float d = t * t * t;
+            curve[i] = ImVec2(a * edgeStart.x + b * control1.x + c * control2.x + d * edgeEnd.x,
+                              a * edgeStart.y + b * control1.y + c * control2.y + d * edgeEnd.y);
+        }
+        ImVec2 previous = edgeStart;
+        const ImU32 red = IM_COL32(218, 38, 48, 242);
+        for (int i = 0; i < 17; ++i) {
+            dl->AddTriangleFilled(corner, previous, curve[i], red);
+            previous = curve[i];
+        }
+    };
+    drawPauseCorner(false);
+    drawPauseCorner(true);
+
     /* The selected character's full select-screen artwork, not the 3D fighter or the face crop. */
     if (sArtworkPath[0] != '\0' && artRight > artLeft) {
         SDL_GPUTexture *texture = NULL;
