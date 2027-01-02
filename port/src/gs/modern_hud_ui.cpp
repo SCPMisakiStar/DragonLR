@@ -1413,10 +1413,43 @@ static void pause_menu_draw(void) {
             const float imageH = 512.0f * scale;
             const float imageX = artLeft + (availableW - imageW) * 0.5f;
             const float imageY = screenTop + ((float)gUiPresentH - imageH) * 0.5f;
+            /* Match the character-panel artwork: a smooth per-vertex alpha fade at the
+               horizontal edges, rather than a hard cut where the portrait meets its area. */
+            const int fadeNx = 12, fadeNy = 24;
+            const float fadeLeft = imageW * 0.20f, fadeRight = imageW * 0.20f;
+            auto fadeSmooth = [](float value) {
+                value = fmaxf(0.0f, fminf(1.0f, value));
+                return value * value * (3.0f - 2.0f * value);
+            };
             const ImTextureRef imageTexture((ImTextureID)(intptr_t)texture);
-            dl->AddImage(imageTexture, ImVec2(imageX, imageY), ImVec2(imageX + imageW, imageY + imageH),
-                         ImVec2(0.0f, 0.0003f), ImVec2(1.0f, 0.3330f),
-                         IM_COL32(255, 255, 255, 238));
+            dl->PushTexture(imageTexture);
+            dl->PrimReserve(fadeNx * fadeNy * 6, (fadeNx + 1) * (fadeNy + 1));
+            const ImDrawIdx fadeBase = (ImDrawIdx)dl->_VtxCurrentIdx;
+            for (int j = 0; j < fadeNy; ++j) {
+                for (int i = 0; i < fadeNx; ++i) {
+                    const ImDrawIdx q = (ImDrawIdx)(fadeBase + j * (fadeNx + 1) + i);
+                    dl->PrimWriteIdx(q);
+                    dl->PrimWriteIdx((ImDrawIdx)(q + 1));
+                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
+                    dl->PrimWriteIdx(q);
+                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
+                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 1));
+                }
+            }
+            for (int j = 0; j <= fadeNy; ++j) {
+                const float ty = (float)j / (float)fadeNy;
+                const float y = imageY + imageH * ty;
+                for (int i = 0; i <= fadeNx; ++i) {
+                    const float tx = (float)i / (float)fadeNx;
+                    const float x = imageX + imageW * tx;
+                    const float alpha = fadeSmooth((x - imageX) / fadeLeft) *
+                                        fadeSmooth((imageX + imageW - x) / fadeRight);
+                    const ImVec2 uv(tx, 0.0003f + (0.3330f - 0.0003f) * ty);
+                    dl->PrimWriteVtx(ImVec2(x, y), uv,
+                                     IM_COL32(255, 255, 255, (int)(238.0f * alpha)));
+                }
+            }
+            dl->PopTexture();
         }
     }
 
