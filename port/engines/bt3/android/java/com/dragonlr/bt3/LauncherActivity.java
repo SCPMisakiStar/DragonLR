@@ -194,6 +194,27 @@ public class LauncherActivity extends Activity {
     private static Map<String, String> createEnglishLauncherText() {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
+            {"Drivers","Drivers"},
+            {"Actualizar detección","Refresh detection"},
+            {"Opciones de desarrollador de Android","Android developer options"},
+            {"GPU / RENDERER","GPU / RENDERER"},
+            {"Fabricante:","Vendor:"},
+            {"Renderer:","Renderer:"},
+            {"OpenGL ES:","OpenGL ES:"},
+            {"DISPOSITIVO","DEVICE"},
+            {"SoC:","SoC:"},
+            {"Hardware:","Hardware:"},
+            {"Android:","Android:"},
+            {"ABI:","ABI:"},
+            {"OpenGL ES anunciado:","Reported OpenGL ES:"},
+            {"VULKAN","VULKAN"},
+            {"Soporte declarado: Vulkan ","Declared support: Vulkan "},
+            {"Soporte Vulkan: hardware anunciado; versión no disponible","Vulkan support: hardware reported; version unavailable"},
+            {"Soporte Vulkan: no anunciado por Android","Vulkan support: not reported by Android"},
+            {"Nivel Vulkan declarado:","Declared Vulkan level:"},
+            {"CONTROLADOR ACTIVO","ACTIVE DRIVER"},
+            {"Se utiliza el controlador gráfico proporcionado por Android/el fabricante.","Using the graphics driver supplied by Android/the device manufacturer."},
+            {"Los paquetes externos todavía no se instalan ni activan desde el launcher.","External driver packages cannot be installed or activated from the launcher yet."},
             {"Quitar reemplazo","Remove replacement"},
             {"No se puede acceder al almacenamiento de la app.","Could not access app storage."},
             {"Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative); también se mide el frame sin los personajes (gpu-lab-nofighters), sin el escenario (gpu-lab-nostage), sin sus abanicos (gpu-lab-nofans) y sin los dibujos planos (gpu-lab-no2d), que además se parten en los que leen un frame buffer (gpu-lab-nofbtex), los que cubren más de un cuarto de la imagen (gpu-lab-nobig) y los que van a otros buffers de trabajo (gpu-lab-nowork), para ver cuánto cuesta cada clase: esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.","One frame out of every 30 waits for the GPU to become idle, measures its standalone time, and writes it to the log (gpu-alone). This causes a small stutter every second; use it only when collecting logs. On Vulkan, 10 frames later another frame is measured with all draws reduced to 1 pixel (gpu-lab) to separate fill cost from draw cost, along with a frame with no draws (gpu-lab-nodraw) to measure passes only, one without loading or storing attachments (gpu-lab-nopass), one without repeating anything and measuring uploads only (gpu-lab-uploads), and one without copies or effects (gpu-lab-nonative). It also measures frames without characters (gpu-lab-nofighters), the stage (gpu-lab-nostage), stage fans (gpu-lab-nofans), and flat drawings (gpu-lab-no2d). The latter are further split into those that read a framebuffer (gpu-lab-nofbtex), cover more than a quarter of the image (gpu-lab-nobig), or target other work buffers (gpu-lab-nowork), to estimate the cost of each category. These frames are intentionally rendered incorrectly. With OpenGL ES there is no stutter: one frame in four is measured using an asynchronous GPU query (gpu-gl), if supported by the driver."},
@@ -2019,11 +2040,32 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Mods", true);
         addMenuOption(currentMenuColumn, "Opciones", true);
         addMenuOption(currentMenuColumn, "Avanzado", true);
+        addMenuOption(currentMenuColumn, "Drivers", true);
         addMenuOption(currentMenuColumn, "Registro de actualización", true);
         currentMenuRoot = root;
         menuScreen = 1;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+    /** Device-specific graphics diagnostics and safe entry points for Android driver settings. */
+    private void showDriversMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Actualizar detección", true);
+        addMenuOption(currentMenuColumn, "Opciones de desarrollador de Android", true);
+        addSettingNote(currentMenuColumn,
+                launcherTextLines(GraphicsDriverManager.getReport(this)));
+        currentMenuRoot = root;
+        menuScreen = 13;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void openAndroidDriverSettings() {
+        if (!GraphicsDriverManager.openDeveloperOptions(this)) {
+            Toast.makeText(this, launcherText("No se pudieron abrir los ajustes de Android."),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showModsMenu() {
@@ -4835,6 +4877,13 @@ public class LauncherActivity extends Activity {
             launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
             applyLauncherMusicVolume();
             showLauncherPersonalizationMenu();
+        } else if (menuScreen == 1 && "Drivers".contentEquals(selectedText)) {
+            showDriversMenu();
+        } else if (menuScreen == 13 && "Actualizar detección".contentEquals(selectedText)) {
+            showDriversMenu();
+        } else if (menuScreen == 13
+                && "Opciones de desarrollador de Android".contentEquals(selectedText)) {
+            openAndroidDriverSettings();
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
             transitionToBudokaiTenkaichi3Menu();
@@ -4951,6 +5000,8 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
+        } else if (menuScreen == 13) {
+            showBudokaiTenkaichi3Menu();
         } else if (menuScreen >= 9 && menuScreen <= 12) {
             showTenkaichiTagTeamBetaMenu();
         } else {
