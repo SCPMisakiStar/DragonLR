@@ -21,15 +21,17 @@ MaliSX2 0.8.1 is the current release checked during this implementation. Its ups
 
 The stable Turnip source currently publishes Mesa release packages for Adreno 6xx/7xx. The AIO source is an experimental, automatically built package that claims broader Adreno coverage; each release must be treated as untested until DragonLR's own devices validate it. See https://github.com/TomerGamerTV/adreno-vulkan-drivers and https://github.com/The412Banner/Banners-Turnip/releases.
 
-## First implementation target: per-game Vulkan drivers
+## First implementation target: Mali Vulkan drivers
 
-Do not replace the Android system driver. Load an optional user-selected Vulkan driver only inside the BT3 process, and preserve the system driver as the default and recovery path.
+**Priority decision (2027-01-02): implement and test Mali first**, because the currently available test device uses a Mali GPU. Adreno/Turnip support is postponed until a suitable Adreno test device is available. Do not split effort across both vendors before the Mali path is working.
 
-The Adreno loader candidate is [libadrenotools](https://github.com/bylaws/libadrenotools), whose `adrenotools_open_libvulkan` API loads a custom Vulkan driver from an app-private directory. Its source is explicitly Qualcomm/Adreno-oriented: it creates a linker namespace and uses KGSL (`/dev/kgsl-3d0`) hooks. Its documented target is Android 9+ ARM64, and its hook libraries must be packaged in the APK's native library directory; its API specifically requires legacy JNI library packaging. **Do not route MaliSX2 through this loader or claim it works on Mali.** MaliSX2 requires a separately verified loader path compatible with Arm's kbase interface. The driver directory must never be on shared storage.
+Do not replace the Android system driver. Load an optional user-selected Vulkan driver only inside the BT3 process, and preserve **Predeterminado del sistema** as the default and recovery path. Never modify Android's vendor libraries, global driver settings, or shared-storage library paths.
 
-Both current sources publish the AdrenoTools driver-pack layout: a root-level `meta.json` (schemaVersion 1), a root-level main Vulkan shared library named by `libraryName`, and optional license/dependency files. The Turnip source explicitly documents this layout; MaliSX2's Android README explicitly says its Android HAL is distributed as a library plus `meta.json` in an AdrenoTools ZIP and loaded by ARMSX2 as such. This establishes package-format compatibility, not proof that DragonLR's native loader works on every Mali device. The actual Mali kbase compatibility and runtime initialization still require device tests.
+The first Mali candidate is [MaliSX2](https://github.com/bmdhacks/malisx2/releases). Its Android package uses the AdrenoTools ZIP metadata/layout, but that is only a packaging convention: **it does not mean MaliSX2 can be loaded with Qualcomm's `libadrenotools`**. MaliSX2 requires a separately verified Android Vulkan loader path compatible with Arm's kbase kernel interface. Before implementation, inspect the exact MaliSX2 Android loader contract and dependencies, then integrate that loader at SDL 3.4.12's Android Vulkan loading boundary. Keep the driver and all dependencies in app-private internal storage. If the custom load fails, continue with the stock system Vulkan loader.
 
-The shared AdrenoTools ZIP metadata format does not imply a shared loader implementation. Turnip can be investigated through libadrenotools on supported Adreno devices. MaliSX2's ZIP may pass the same structural validation, but its activation path must be researched and implemented independently; until then it remains download-only. Never use a successful ZIP validation or a successful Adreno load as evidence of Mali compatibility.
+The current downloader's ZIP validation can remain shared where the package format genuinely matches: root-level `meta.json` (schemaVersion 1), declared main library, bounded archive, and ELF64 little-endian AArch64 validation. This proves only that the archive is structurally acceptable; it does not prove that the Mali loader can resolve dependencies or initialize the driver on the device.
+
+After MaliSX2 is integrated and verified on the available Mali device, investigate other Mali options (including PanVK) as separate packages with their own kernel-interface and device compatibility checks. Only after that milestone should Adreno/Turnip and `libadrenotools` become active implementation targets.
 
 The downloader now checks the ZIP structure before accepting it: bounded entry count and uncompressed size, root-only paths, no duplicate/traversal entries, schema and Android minimum API, a declared library present in the archive, and an ELF64 little-endian AArch64 header. This is validation only; it does not extract or activate the driver.
 
@@ -51,13 +53,15 @@ The BT3 loader already has access to SDL's internal app-storage path and the And
 
 ## Initial compatibility targets
 
-### Qualcomm Adreno — Mesa Turnip
+### Arm Mali — MaliSX2 first; PanVK as a later candidate
 
-Turnip is the first candidate for Adreno GPUs. The public package catalogue currently documents Adreno 6xx and 7xx support. Do not advertise compatibility with Mali, PowerVR, or older Adreno generations. Treat vendor/community builds with experimental support for additional GPU generations as separate, explicitly experimental entries.
+MaliSX2 is the first implementation and device-test target. Its upstream compatibility notes include Mali G615 and other listed Mali families, but DragonLR must still identify the exact GPU and kernel interface and validate runtime initialization on the actual device. MaliSX2 requires Arm kbase; Panthor/Panfrost are not supported.
 
-Reference: https://github.com/TomerGamerTV/adreno-vulkan-drivers
+PanVK remains a later, independent candidate. Its supported GPU list and kernel interface must be evaluated separately; do not assume that support for a Mali GPU in PanVK implies support in MaliSX2, or vice versa.
 
-### Arm Mali — Mesa PanVK
+References: https://github.com/bmdhacks/malisx2 and https://github.com/JimVulkan/mali-panvk
+
+### Qualcomm Adreno — Mesa Turnip (deferred)
 
 PanVK is a Vulkan driver for supported Mali GPUs using the device's existing Arm kbase kernel interface (`/dev/mali0`). The upstream-adjacent Android package project publishes ZIPs intended for emulators and launchers that load custom Vulkan drivers.
 
