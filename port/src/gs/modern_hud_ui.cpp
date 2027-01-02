@@ -1469,7 +1469,7 @@ static void pause_menu_draw(void) {
     const char *title = MenuTranslation_Locale() != NULL &&
                         strncmp(MenuTranslation_Locale(), "es", 2) == 0 ? "Pausa" : "Pause";
     /* Enlarge the existing title plate while keeping its original manga silhouette. */
-    const float titleSize = 40.5f * u;
+    const float titleSize = 48.6f * u;
     const ImVec2 titleMeasure = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, title);
     const float titleX = left + 7.0f * u;
     const float titleY = screenTop + 24.0f * u;
@@ -1507,38 +1507,42 @@ static void pause_menu_draw(void) {
 
     dl->AddPolyline(titlePoints, 5, IM_COL32(12, 14, 20, 255), ImDrawFlags_Closed, 2.5f * u);
 
-    /* Set the initial P apart: oversized white lettering with a restrained manga
-       halftone clipped to the letter silhouette. The remaining title stays solid white. */
+    /* Separate the initial P and align its halftone to the font's actual glyph bounds.
+       Using the glyph metrics avoids the visible offset caused by estimating the P shape
+       from the advance box (which includes side bearings and empty space). */
     const char firstGlyph[] = { title[0], 0 };
     const float glyphSize = titleSize * 1.42f;
     const ImVec2 glyphMeasure = font->CalcTextSizeA(glyphSize, FLT_MAX, 0.0f, firstGlyph);
+    const ImFontGlyph *glyph = font->FindGlyph((ImWchar)(unsigned char)title[0]);
+    const float glyphScale = glyphSize / font->FontSize;
     const float glyphX = titleX + 16.25f * u;
     const float glyphY = titleY + (titleH - glyphMeasure.y) * 0.5f - 1.0f * u;
-    const float stemW = glyphMeasure.x * 0.34f;
-    const float bowlH = glyphMeasure.y * 0.58f;
-    const float bowlW = glyphMeasure.x * 0.96f;
-    const ImVec2 pShape[8] = {
-        ImVec2(glyphX, glyphY), ImVec2(glyphX + bowlW, glyphY),
-        ImVec2(glyphX + bowlW, glyphY + bowlH * 0.72f),
-        ImVec2(glyphX + stemW, glyphY + bowlH * 0.72f),
-        ImVec2(glyphX + stemW, glyphY + glyphMeasure.y),
-        ImVec2(glyphX, glyphY + glyphMeasure.y),
-        ImVec2(glyphX, glyphY + glyphMeasure.y * 0.82f),
-        ImVec2(glyphX, glyphY)
+    const float pLeft = glyphX + (glyph != NULL ? glyph->X0 * glyphScale : 0.0f);
+    const float pTop = glyphY + (glyph != NULL ? glyph->Y0 * glyphScale : 0.0f);
+    const float pRight = glyphX + (glyph != NULL ? glyph->X1 * glyphScale : glyphMeasure.x);
+    const float pBottom = glyphY + (glyph != NULL ? glyph->Y1 * glyphScale : glyphMeasure.y);
+    const float pWidth = pRight - pLeft;
+    const float pHeight = pBottom - pTop;
+    const float stemW = pWidth * 0.34f;
+    const float bowlH = pHeight * 0.58f;
+    const ImVec2 pShape[6] = {
+        ImVec2(pLeft, pTop), ImVec2(pRight, pTop),
+        ImVec2(pRight, pTop + bowlH), ImVec2(pLeft + stemW, pTop + bowlH),
+        ImVec2(pLeft + stemW, pBottom), ImVec2(pLeft, pBottom)
     };
     dl->AddText(font, glyphSize, ImVec2(glyphX, glyphY), IM_COL32(255, 255, 255, 255), firstGlyph);
-    const float pDotStep = 4.2f * u;
-    for (float py = glyphY + 3.0f * u; py < glyphY + bowlH - 2.0f * u; py += pDotStep) {
-        for (float px = glyphX + 3.0f * u; px < glyphX + bowlW - 2.0f * u; px += pDotStep) {
+    const float pDotStep = 4.0f * u;
+    for (float py = pTop + 2.0f * u; py < pBottom - 1.5f * u; py += pDotStep) {
+        for (float px = pLeft + 2.0f * u; px < pRight - 1.5f * u; px += pDotStep) {
             bool insideP = false;
-            for (int edge = 0, previous = 7; edge < 8; previous = edge++) {
+            for (int edge = 0, previous = 5; edge < 6; previous = edge++) {
                 const ImVec2 &a = pShape[edge];
                 const ImVec2 &b = pShape[previous];
                 if (((a.y > py) != (b.y > py)) &&
                     (px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x)) insideP = !insideP;
             }
             if (insideP)
-                dl->AddCircleFilled(ImVec2(px, py), 0.95f * u, IM_COL32(35, 25, 18, 175), 6);
+                dl->AddCircleFilled(ImVec2(px, py), 0.9f * u, IM_COL32(35, 25, 18, 185), 6);
         }
     }
     const float restX = glyphX + glyphMeasure.x + 2.0f * u;
