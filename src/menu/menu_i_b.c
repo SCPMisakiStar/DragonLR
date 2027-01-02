@@ -1,6 +1,7 @@
 #include "common.h"
 #include "menu/menu_i.h"
 #include "sys/bpe.h"
+#include "sys/sprite.h"
 #include <stdio.h>
 
 extern s32 File_GetSize(s32 id);
@@ -29,25 +30,25 @@ void BootCard_Init(s32 section) {
 
     gBootCard = Heap_Alloc(0x14, 0x20, 0, 2);
     if (gBootCard == NULL) {
-        fprintf(stderr, "[bootcard] allocation failed\n");
+        fprintf(stderr, "[bootcard] allocation failed\\n");
         return;
     }
     memset(gBootCard, 0, 0x14);
     if (gMenuArc0 == NULL || section < 0) {
-        fprintf(stderr, "[bootcard] missing archive or invalid section=%d\n", section);
+        fprintf(stderr, "[bootcard] missing archive or invalid section=%d\\n", section);
         return;
     }
     archiveSize = File_GetSize(gProgress->baseFile + 0x19);
     tableBytes = ((u32)section + 1) * sizeof(u32);
     if (archiveSize <= 0 || tableBytes > (u32)archiveSize) {
-        fprintf(stderr, "[bootcard] invalid archive size=%d section=%d\n", archiveSize, section);
+        fprintf(stderr, "[bootcard] invalid archive size=%d section=%d\\n", archiveSize, section);
         return;
     }
     archive = (u32 *)gMenuArc0;
     packOffset = archive[section] & ~3u;
     if (packOffset < tableBytes || packOffset > (u32)archiveSize ||
         (u32)archiveSize - packOffset < sizeof(BpeHeader)) {
-        fprintf(stderr, "[bootcard] invalid section offset=%u size=%d section=%d\n",
+        fprintf(stderr, "[bootcard] invalid section offset=%u size=%d section=%d\\n",
                 packOffset, archiveSize, section);
         return;
     }
@@ -56,7 +57,7 @@ void BootCard_Init(s32 section) {
                                           NULL, 0, NULL);
     if (gBootCard->res == NULL) {
         BpeHeader *header = (BpeHeader *)gBootCard->pack;
-        fprintf(stderr, "[bootcard] BPE rejected section=%d offset=%u raw=%d pack=%d available=%u\n",
+        fprintf(stderr, "[bootcard] BPE rejected section=%d offset=%u raw=%d pack=%d available=%u\\n",
                 section, packOffset, header->rawSize, header->packSize,
                 (u32)archiveSize - packOffset);
         return;
@@ -85,7 +86,7 @@ void BootCard_Term(void) {
 s32 BootCard_Run(s32 section) {
     BootCard_Init(section);
     if (gBootCard == NULL || gBootCard->res == NULL) {
-        fprintf(stderr, "[bootcard] save-card prompt skipped after invalid archive section\n");
+        fprintf(stderr, "[bootcard] save-card prompt skipped after invalid archive section\\n");
         if (gBootCard != NULL) {
             Heap_Free(gBootCard);
             gBootCard = NULL;
