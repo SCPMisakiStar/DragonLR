@@ -248,6 +248,10 @@ u16 *BtlMenu_GetText(s32 n) {
 /* Text of a menu item. */
 u16 *BtlMenu_GetItemText(s32 n) {
 #ifdef PORT
+    if ((n >= 0x7000 && n < 0x7040) || n == 0x7FFE) {
+        extern u16 *PauseMenu_GetMusicText(s32 index);
+        return PauseMenu_GetMusicText(n);
+    }
     if (n == 0x7FFF) {
         extern u16 *PauseMenu_GetOptionsText(void);
         return PauseMenu_GetOptionsText();
