@@ -305,7 +305,7 @@ public final class DriverPackageManager {
                 if (entryCount > 32) throw new Exception("demasiados archivos en el paquete");
                 String name = entry.getName();
                 if (name == null || name.isEmpty() || name.startsWith("/") ||
-                        name.indexOf('\\\\') >= 0 || name.contains("/") ||
+                        name.indexOf((char) 92) >= 0 || name.contains("/") ||
                         ".".equals(name) || "..".equals(name) || name.contains("..")) {
                     throw new Exception("ruta interna no segura o estructura anidada");
                 }
