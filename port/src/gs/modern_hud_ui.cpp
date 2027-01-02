@@ -1416,7 +1416,7 @@ static void pause_menu_draw(void) {
             /* Match the character-panel artwork: a smooth per-vertex alpha fade at the
                horizontal edges, rather than a hard cut where the portrait meets its area. */
             const int fadeNx = 12, fadeNy = 24;
-            const float fadeLeft = imageW * 0.20f, fadeRight = imageW * 0.20f;
+            const float fadeLeft = imageW * 0.06f, fadeRight = imageW * 0.06f;
             auto fadeSmooth = [](float value) {
                 value = fmaxf(0.0f, fminf(1.0f, value));
                 return value * value * (3.0f - 2.0f * value);
