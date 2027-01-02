@@ -2060,7 +2060,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Mods", true);
         addMenuOption(currentMenuColumn, "Opciones", true);
         addMenuOption(currentMenuColumn, "Avanzado", true);
-        addMenuOption(currentMenuColumn, "Drivers", true);
         addMenuOption(currentMenuColumn, "Registro de actualización", true);
         currentMenuRoot = root;
         menuScreen = 1;
@@ -2069,6 +2068,59 @@ public class LauncherActivity extends Activity {
     }
 
     /** Device-specific graphics diagnostics and safe entry points for Android driver settings. */
+
+    /**
+     * Driver controls are intentionally rendered inside the green secondary settings panel.
+     * Keep the compact category rail limited to the single "Drivers" entry; package names,
+     * release versions and actions belong in this panel.
+     */
+    private void addDriverSettingsPanel(LinearLayout content) {
+        String selected = DriverPackageManager.getSelectedDriverId(this);
+        DriverPackageManager.LaunchConfig active = DriverPackageManager.getSelectedLaunchConfig(this);
+        addSettingNote(content, "CONTROLADOR SELECCIONADO");
+        addSettingNote(content, "system".equals(selected)
+                ? "Predeterminado del sistema · Vulkan y OpenGL ES"
+                : "MaliSX2 · " + selected + (active == null ? " · no disponible" : " · Vulkan activo"));
+        addDriverPanelAction(content,
+                ("system".equals(selected) ? "✓  " : "") + "Predeterminado del sistema",
+                () -> {
+                    DriverPackageManager.selectSystemDriver(this);
+                    Toast.makeText(this, launcherText("Controlador seleccionado: Predeterminado del sistema."),
+                            Toast.LENGTH_LONG).show();
+                    showSettingsPanel(10);
+                });
+        addSettingNote(content, "DRIVERS VULKAN DISPONIBLES");
+        addDriverPanelAction(content, "MaliSX2 · v0.8.1 · ARM Mali · Vulkan",
+                () -> downloadGraphicsDriver("malisx2"));
+        addSettingNote(content, "Descarga la última publicación compatible; el ZIP se verifica mediante SHA-256 antes de guardarse. Instálalo para activarlo en el siguiente inicio del juego. OpenGL ES continúa usando el controlador del sistema.");
+        List<File> downloaded = DriverPackageManager.listDownloaded(this);
+        if (!downloaded.isEmpty()) {
+            addSettingNote(content, "PAQUETES DESCARGADOS");
+            for (File file : downloaded) {
+                addDriverPanelAction(content, "Instalar y activar · " + file.getName(),
+                        () -> installDownloadedDriver(file.getName()));
+            }
+            addDriverPanelAction(content, "Administrar paquetes descargados",
+                    () -> showDownloadedDriversMenu());
+        }
+        addSettingNote(content, "Adreno / Turnip se añadirá cuando podamos validar su carga en un dispositivo Adreno. El perfil del sistema nunca se elimina y permite recuperar el controlador original.");
+    }
+
+    private void addDriverPanelAction(LinearLayout content, String label, Runnable action) {
+        TextView item = createPanelText(launcherText(label), 13, Color.WHITE);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(12), dp(8), dp(12), dp(8));
+        item.setBackground(panelBackground(Color.argb(205, 20, 92, 61), 7));
+        item.setClickable(true);
+        item.setFocusable(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+        params.topMargin = dp(5);
+        params.bottomMargin = dp(3);
+        content.addView(item, params);
+        item.setOnClickListener(view -> action.run());
+    }
+
     private void showDriversMenu() {
         FrameLayout root = createMenuRoot(true);
         String selectedDriver = DriverPackageManager.getSelectedDriverId(this);
@@ -4442,7 +4494,7 @@ public class LauncherActivity extends Activity {
 
     private void showSettingsPanel(int category) {
         if ((menuScreen != 4 && !(menuScreen == 2 && category == 8))
-                || category < 1 || category > 9 || currentMenuRoot == null) return;
+                || category < 1 || category > 10 || currentMenuRoot == null) return;
         if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
             FrameLayout root = currentMenuRoot;
             root.post(() -> {
@@ -4474,7 +4526,7 @@ public class LauncherActivity extends Activity {
         String title = category == 1 ? "PANTALLA" : category == 2 ? "EFECTOS"
                 : category == 3 ? "SONIDO" : category == 4 ? "CONTROLES"
                 : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ"
-                : category == 7 ? "IDIOMA" : category == 9 ? "IMPORTAR/EXPORTAR" : "GAMEPLAY";
+                : category == 7 ? "IDIOMA" : category == 9 ? "IMPORTAR/EXPORTAR" : category == 10 ? "DRIVERS" : "GAMEPLAY";
         String subtitle = category == 1 ? "Resolución, calidad visual de escenarios, proporción y sincronización."
                 : category == 2 ? "Activa, desactiva y ajusta los efectos gráficos del juego."
                 : category == 3 ? "Controla por separado cada grupo de sonido."
@@ -4483,6 +4535,7 @@ public class LauncherActivity extends Activity {
                 : category == 6 ? "Configura el HUD, los menús y los elementos de la interfaz."
                 : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
                 : category == 9 ? "Exporta, importa o guarda tu configuración como perfiles."
+                : category == 10 ? "Controladores gráficos opcionales para Vulkan. El perfil del sistema permanece disponible como recuperación."
                 : "Opciones que modifican los controles y la experiencia de juego.";
         content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));        addSettingNote(content, subtitle);
@@ -4574,6 +4627,8 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
         } else if (category == 9) {
             addConfigPanel(content);
+        } else if (category == 10) {
+            addDriverSettingsPanel(content);
         } else if (category == 8) {
             addEngineToggle(content, "Remaster", "gameplay_modern", 0);
             addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
@@ -4657,6 +4712,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Interfaz", true);
         addMenuOption(currentMenuColumn, "Idioma", true);
         addMenuOption(currentMenuColumn, "Importar/Exportar", true);
+        addMenuOption(currentMenuColumn, "Drivers", true);
         currentMenuRoot = root;
         menuScreen = 4;
         activePanel = 0;
@@ -5016,8 +5072,8 @@ public class LauncherActivity extends Activity {
             launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
             applyLauncherMusicVolume();
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 1 && "Drivers".contentEquals(selectedText)) {
-            showDriversMenu();
+        } else if (menuScreen == 4 && "Drivers".contentEquals(selectedText)) {
+            showSettingsPanel(10);
         } else if (menuScreen == 13 && selectedText.toString().endsWith("Predeterminado del sistema")) {
             DriverPackageManager.selectSystemDriver(this);
             Toast.makeText(this, launcherText("Controlador seleccionado: Predeterminado del sistema."), Toast.LENGTH_LONG).show();
