@@ -41,6 +41,7 @@ const char *MenuTranslation_Original(const char *id);
 const char *MenuTranslation_Group(const char *id);
 const char *const *MenuTranslation_StageNames(void); /* 36 entries */
 const char *const *MenuTranslation_SongNames(void);  /* 24 entries */
+const char *MenuTranslation_SongName(int index);
 const char *MenuTranslation_Main(void);              /* first 11 main menu items, separated by | */
 const char *MenuTranslation_Item(void);              /* the PC's twelfth item */
 const char *MenuTranslation_MainOriginal(void);      /* wording painted on the disc */
