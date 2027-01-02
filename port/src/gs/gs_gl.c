@@ -384,8 +384,22 @@ static GLuint make_present_program(void) {
         "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
         "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
         "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
-    static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
-        "void main() { o = texture(tex, vUv * uvScale); }\n";
+    static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\nuniform vec2 texelSize;\nuniform int pauseBlur;\n"
+        "void main() {\n"
+        "    vec2 uv = vUv * uvScale;\n"
+        "    if (pauseBlur == 0) { o = texture(tex, uv); return; }\n"
+        "    vec2 d = texelSize * 2.0;\n"
+        "    vec4 c = texture(tex, uv) * 0.20;\n"
+        "    c += texture(tex, uv + vec2(-d.x, -d.y)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2( 0.0, -d.y)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2( d.x, -d.y)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2(-d.x,  0.0)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2( d.x,  0.0)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2(-d.x,  d.y)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2( 0.0,  d.y)) * 0.08;\n"
+        "    c += texture(tex, uv + vec2( d.x,  d.y)) * 0.08;\n"
+        "    o = c;\n"
+        "}\n";
     GLuint v = compile(GL_VERTEX_SHADER, vs, "present.vs"), f = compile(GL_FRAGMENT_SHADER, fs, "present.fs"), p;
     GLint ok = 0;
     p = glCreateProgram();
@@ -1363,6 +1377,13 @@ static void frame_end(void) {
             sCurBlendKey = -1;
             sCurMaskKey = -1;
             glUseProgram(sPresentProg);
+            {
+                extern int ModernHud_PauseBlurActive(void);
+                const int blur = ModernHud_PauseBlurActive();
+                glUniform1i(glGetUniformLocation(sPresentProg, "pauseBlur"), blur);
+                glUniform2f(glGetUniformLocation(sPresentProg, "texelSize"),
+                            1.0f / (float)(GS_W * SCALE), 1.0f / (float)(GS_H * SCALE));
+            }
             glBindVertexArray(sVaoGs); /* core profile needs a bound VAO to draw (the present uses no attributes) */
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
