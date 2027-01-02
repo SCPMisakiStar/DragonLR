@@ -2306,8 +2306,37 @@ void ImGui::AddDrawListToDrawDataEx(ImDrawData* draw_data, ImVector<ImDrawList*>
     if (draw_list->CmdBuffer.Size == 1 && draw_list->CmdBuffer[0].ElemCount == 0 && draw_list->CmdBuffer[0].UserCallback == NULL)
         return;
 
-    // Draw list sanity check. Detect mismatch between PrimReserve() calls and incrementing _VtxCurrentIdx, _VtxWritePtr etc.
-    // May trigger for you if you are using PrimXXX functions incorrectly.
+    // Draw list sanity check. Keep the original assertions, but report the exact list and pointer
+    // mismatch first so Android crash logs identify which UI producer corrupted its draw data.
+    const uintptr_t vtx_data = (uintptr_t)draw_list->VtxBuffer.Data;
+    const uintptr_t vtx_write = (uintptr_t)draw_list->_VtxWritePtr;
+    const uintptr_t vtx_expected = vtx_data + (uintptr_t)draw_list->VtxBuffer.Size * sizeof(ImDrawVert);
+    const uintptr_t idx_data = (uintptr_t)draw_list->IdxBuffer.Data;
+    const uintptr_t idx_write = (uintptr_t)draw_list->_IdxWritePtr;
+    const uintptr_t idx_expected = idx_data + (uintptr_t)draw_list->IdxBuffer.Size * sizeof(ImDrawIdx);
+    if (draw_list->VtxBuffer.Size != 0 && vtx_write != vtx_expected) {
+        fprintf(stderr,
+                "bt3: imgui draw-list VTX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\\n",
+                draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
+                draw_list->CmdBuffer.Size, draw_list->VtxBuffer.Size, draw_list->VtxBuffer.Capacity,
+                draw_list->IdxBuffer.Size, draw_list->IdxBuffer.Capacity, (void *)draw_list->_VtxWritePtr,
+                (void *)(vtx_expected), draw_list->_VtxCurrentIdx, (unsigned)draw_list->Flags);
+    }
+    if (draw_list->IdxBuffer.Size != 0 && idx_write != idx_expected) {
+        fprintf(stderr,
+                "bt3: imgui draw-list IDX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\\n",
+                draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
+                draw_list->CmdBuffer.Size, draw_list->VtxBuffer.Size, draw_list->VtxBuffer.Capacity,
+                draw_list->IdxBuffer.Size, draw_list->IdxBuffer.Capacity, (void *)draw_list->_IdxWritePtr,
+                (void *)(idx_expected), draw_list->_VtxCurrentIdx, (unsigned)draw_list->Flags);
+    }
+    if (!(draw_list->Flags & ImDrawListFlags_AllowVtxOffset) &&
+        (int)draw_list->_VtxCurrentIdx != draw_list->VtxBuffer.Size) {
+        fprintf(stderr,
+                "bt3: imgui draw-list INDEX-COUNT mismatch owner=%s list=%p current_idx=%u vtx=%d flags=%x\\n",
+                draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
+                draw_list->_VtxCurrentIdx, draw_list->VtxBuffer.Size, (unsigned)draw_list->Flags);
+    }
     IM_ASSERT(draw_list->VtxBuffer.Size == 0 || draw_list->_VtxWritePtr == draw_list->VtxBuffer.Data + draw_list->VtxBuffer.Size);
     IM_ASSERT(draw_list->IdxBuffer.Size == 0 || draw_list->_IdxWritePtr == draw_list->IdxBuffer.Data + draw_list->IdxBuffer.Size);
     if (!(draw_list->Flags & ImDrawListFlags_AllowVtxOffset))
