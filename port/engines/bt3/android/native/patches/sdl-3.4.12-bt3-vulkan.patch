@@ -507,7 +507,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      if (_this->vulkan_config.loader_handle) {
          return SDL_SetError("Vulkan already loaded");
      }
-@@ -54,11 +60,43 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+@@ -54,11 +60,44 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
      if (!path) {
          path = "libvulkan.so";
      }
@@ -553,7 +553,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +    extensionCount = 0;
      vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)SDL_LoadFunction(
          _this->vulkan_config.loader_handle, "vkGetInstanceProcAddr");
-@@ -91,6 +129,7 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+@@ -91,6 +130,7 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
          }
      }
      SDL_free(extensions);
@@ -561,7 +561,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      if (!hasSurfaceExtension) {
          SDL_SetError("Installed Vulkan doesn't implement the " VK_KHR_SURFACE_EXTENSION_NAME " extension");
          goto fail;
-@@ -99,7 +138,24 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
+@@ -99,7 +139,24 @@ bool Android_Vulkan_LoadLibrary(SDL_VideoDevice *_this, const char *path)
      return true;
  
  fail:
