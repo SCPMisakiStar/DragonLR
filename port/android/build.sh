@@ -19,6 +19,17 @@ SDL_PATCH=$ROOT/port/engines/bt3/android/native/patches/sdl-$SDL_VERSION-bt3-vul
 SDL_GPU_MARKER=$SDL_OUT/.bt3-vulkan-gpu-$(sha256sum "$SDL_PATCH" | cut -c1-16)
 mkdir -p port/build/android "$LIBS" "$APP/src/main/assets"
 
+ADRENOTOOLS_SRC=$ROOT/port/engines/bt3/android/native/third_party/adrenotools
+ADRENOTOOLS_OUT=$ROOT/port/build/android/adrenotools
+echo "== Android Vulkan driver loader (adrenotools)"
+cmake -S "$ADRENOTOOLS_SRC" -B "$ADRENOTOOLS_OUT" -G Ninja -DCMAKE_BUILD_TYPE=Release \\
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \\
+    -DANDROID_PLATFORM=android-29 -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+cmake --build "$ADRENOTOOLS_OUT" --target adrenotools hook_impl main_hook
+cp "$ADRENOTOOLS_OUT/libhook_impl.so" "$LIBS/"
+cp "$ADRENOTOOLS_OUT/libmain_hook.so" "$LIBS/"
+ADRENOTOOLS_SDL_LINK="-Wl,-z,max-page-size=16384 -L$ADRENOTOOLS_OUT -Wl,--whole-archive -ladrenotools -Wl,--no-whole-archive -llinkernsbypass -landroid -llog -ldl"
+
 echo "== SDL $SDL_VERSION"
 if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     # Reconfigure SDL when upgrading from an APK whose SDL build had no SDL_GPU/Vulkan backend, or another patch.
