@@ -1434,10 +1434,12 @@ static void pause_menu_draw(void) {
            panel, spanning the full top/side edges rather than stopping short. */
         const ImVec2 edgeStart(cornerX + direction * span, cornerY);
         const ImVec2 edgeEnd(cornerX, cornerY + direction * span);
-        const ImVec2 control1(cornerX + direction * span * 0.38f,
-                              cornerY + direction * span * 0.86f);
-        const ImVec2 control2(cornerX + direction * span * 0.88f,
-                              cornerY + direction * 0.34f);
+        /* Keep the inward bow restrained: the edge reads as a soft,
+           shallow curve rather than a pronounced circular cutout. */
+        const ImVec2 control1(cornerX + direction * span * 0.72f,
+                              cornerY + direction * span * 0.18f);
+        const ImVec2 control2(cornerX + direction * span * 0.18f,
+                              cornerY + direction * span * 0.72f);
         /* Build the curved triangular panel as one indexed mesh and one draw
            command. Shared edges are not independently anti-aliased, avoiding
            the faint seams produced by a sequence of AddTriangleFilled calls. */
