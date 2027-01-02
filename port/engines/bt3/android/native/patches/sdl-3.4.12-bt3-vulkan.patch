@@ -521,12 +521,13 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +        const char *driverDir = getenv("BT3_GPU_DRIVER_DIR");
 +        const char *driverName = getenv("BT3_GPU_DRIVER_LIBRARY");
 +        const char *hookDir = getenv("BT3_GPU_HOOK_DIR");
++        const char *redirectDir = getenv("BT3_GPU_REDIRECT_DIR");
 +        if (driverId && SDL_strcmp(driverId, "system") != 0 &&
-+            driverDir && driverName && hookDir &&
-+            driverDir[0] && driverName[0] && hookDir[0]) {
++            driverDir && driverName && hookDir && redirectDir &&
++            driverDir[0] && driverName[0] && hookDir[0] && redirectDir[0]) {
 +            _this->vulkan_config.loader_handle = adrenotools_open_libvulkan(
-+                RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hookDir,
-+                driverDir, driverName, NULL, NULL);
++                RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM | ADRENOTOOLS_DRIVER_FILE_REDIRECT,
++                NULL, hookDir, driverDir, driverName, redirectDir, NULL);
 +            if (_this->vulkan_config.loader_handle) {
 +                bt3CustomDriverLoaded = true;
 +                fprintf(stderr, "bt3-vulkan-driver: custom requested id=%s library=%s; adrenotools handle acquired\n",
