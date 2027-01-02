@@ -1,6 +1,7 @@
 package com.dragonlr.bt3;
 
 import android.content.Context;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,9 +20,14 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
- * Downloads signed-by-hash Android Vulkan driver packs into app-private storage.
+ * Downloads SHA-256-verified Android Vulkan driver packs into app-private storage.
  *
  * This class does not activate a driver. Activation is deliberately kept separate until
  * the native SDL/libadrenotools loader and the recovery path have been implemented.
@@ -240,6 +246,13 @@ public final class DriverPackageManager {
             temporary.delete();
             throw new Exception("El tamaño o SHA-256 no coincide con la publicación. Archivo rechazado.");
         }
+        try {
+            validateAdrenoToolsArchive(temporary);
+        } catch (Exception invalidPackage) {
+            temporary.delete();
+            throw new Exception("El ZIP no es un paquete Vulkan Android válido: " +
+                    (invalidPackage.getMessage() == null ? "estructura no compatible" : invalidPackage.getMessage()));
+        }
         if (destination.exists() && !destination.delete()) {
             temporary.delete();
             throw new Exception("No se pudo sustituir la versión descargada anteriormente.");
@@ -263,6 +276,90 @@ public final class DriverPackageManager {
             output.getFD().sync();
         }
         return destination;
+    }
+
+    /**
+     * Validate the AdrenoTools package contract before accepting a downloaded archive.
+     * No files are extracted here. Only root-level package files are accepted so the
+     * declared library can later be loaded directly from the private driver directory.
+     */
+    private static void validateAdrenoToolsArchive(File archive) throws Exception {
+        try (ZipFile zip = new ZipFile(archive)) {
+            Set<String> names = new HashSet<>();
+            ZipEntry metadataEntry = null;
+            int entryCount = 0;
+            long uncompressedTotal = 0;
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                entryCount++;
+                if (entryCount > 32) throw new Exception("demasiados archivos en el paquete");
+                String name = entry.getName();
+                if (name == null || name.isEmpty() || name.startsWith("/") ||
+                        name.indexOf('\\\\') >= 0 || name.contains("/") ||
+                        ".".equals(name) || "..".equals(name) || name.contains("..")) {
+                    throw new Exception("ruta interna no segura o estructura anidada");
+                }
+                if (!names.add(name)) throw new Exception("archivo duplicado dentro del ZIP");
+                if (entry.isDirectory()) throw new Exception("no se permiten carpetas dentro del ZIP");
+                long size = entry.getSize();
+                if (size < 0 || size > 128L * 1024L * 1024L) {
+                    throw new Exception("tamaño interno de archivo no válido");
+                }
+                uncompressedTotal += size;
+                if (uncompressedTotal > 192L * 1024L * 1024L) {
+                    throw new Exception("el contenido descomprimido supera el límite de seguridad");
+                }
+                if ("meta.json".equals(name)) metadataEntry = entry;
+            }
+            if (metadataEntry == null) throw new Exception("falta meta.json");
+            if (metadataEntry.getSize() <= 0 || metadataEntry.getSize() > 64L * 1024L) {
+                throw new Exception("meta.json tiene un tamaño no válido");
+            }
+
+            JSONObject metadata;
+            try (InputStream input = zip.getInputStream(metadataEntry);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 64 * 1024) throw new Exception("meta.json demasiado grande");
+                    output.write(buffer, 0, count);
+                }
+                metadata = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            }
+            if (metadata.optInt("schemaVersion", -1) != 1) {
+                throw new Exception("versión de esquema AdrenoTools no compatible");
+            }
+            String libraryName = metadata.optString("libraryName", "");
+            if (!libraryName.matches("[A-Za-z0-9._+-]+\\\\.so") ||
+                    libraryName.contains("..") || !names.contains(libraryName)) {
+                throw new Exception("libraryName no coincide con un archivo seguro del paquete");
+            }
+            int minApi = metadata.optInt("minApi", 0);
+            if (minApi > 0 && Build.VERSION.SDK_INT < minApi) {
+                throw new Exception("el paquete requiere Android API " + minApi);
+            }
+            ZipEntry library = zip.getEntry(libraryName);
+            if (library == null || library.isDirectory() || library.getSize() < 64) {
+                throw new Exception("biblioteca Vulkan ausente o demasiado pequeña");
+            }
+            try (InputStream input = zip.getInputStream(library)) {
+                byte[] header = new byte[64];
+                int read = 0;
+                while (read < header.length) {
+                    int count = input.read(header, read, header.length - read);
+                    if (count < 0) break;
+                    read += count;
+                }
+                if (read < 64 || header[0] != 0x7f || header[1] != 'E' ||
+                        header[2] != 'L' || header[3] != 'F' ||
+                        header[4] != 2 || header[5] != 1 ||
+                        (header[18] & 0xff) != 183 || header[19] != 0) {
+                    throw new Exception("la biblioteca no es ELF64 little-endian ARM64");
+                }
+            }
+        }
     }
 
     public static List<File> listDownloaded(Context context) {
