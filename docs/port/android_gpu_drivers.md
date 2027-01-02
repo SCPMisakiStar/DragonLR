@@ -7,6 +7,20 @@
 - The launcher already targets ARM64 and Android API 29+, and Gradle uses `jniLibs.useLegacyPackaging = true`.
 - The BT3 renderer uses SDL 3.4.12 with SDL_GPU Vulkan and OpenGL ES enabled.
 
+## In-app download catalogue (implemented)
+
+The launcher now offers direct downloads for three Android ZIP packages:
+
+- **MaliSX2 latest** from `bmdhacks/malisx2` (`releases/latest`, Android ZIP only).
+- **Turnip stable** from `TomerGamerTV/adreno-vulkan-drivers` (`releases/latest`, stable Mesa release ZIP).
+- **Turnip AIO experimental** from `The412Banner/Banners-Turnip` (`releases/latest`, `-Banners-AIO.zip` only; do not select Linux or Wayland variants).
+
+The downloader resolves the latest GitHub release at runtime, requires the release asset's SHA-256 digest and a GitHub HTTPS download URL, enforces a 64 MiB size cap, downloads to a temporary file in app-private internal storage, verifies exact size and SHA-256, then atomically publishes the ZIP and metadata. The launcher lists and can delete downloaded packages. It does not extract or activate them yet. A failed download or checksum mismatch leaves no accepted package.
+
+MaliSX2 0.8.1 is the current release checked during this implementation. Its upstream notes say it supports the listed Mali G31/G51/G52/G76, G57/G68/G77/G78, G310/G510/G610/G710, G615/G715, G720, G725/G925 and selected G620/G625 variants. It requires Arm's kbase kernel driver; Panthor/Panfrost are not supported. See https://github.com/bmdhacks/malisx2/releases.
+
+The stable Turnip source currently publishes Mesa release packages for Adreno 6xx/7xx. The AIO source is an experimental, automatically built package that claims broader Adreno coverage; each release must be treated as untested until DragonLR's own devices validate it. See https://github.com/TomerGamerTV/adreno-vulkan-drivers and https://github.com/The412Banner/Banners-Turnip/releases.
+
 ## First implementation target: per-game Vulkan drivers
 
 Do not replace the Android system driver. Load an optional user-selected Vulkan driver only inside the BT3 process, and preserve the system driver as the default and recovery path.
