@@ -889,8 +889,8 @@ struct PauseMenuSnapshot {
     uint32_t flags[32];
     int subCount;
     int subCursor;
-    char subLabels[8][128];
-    uint32_t subFlags[8];
+    char subLabels[64][128];
+    uint32_t subFlags[64];
 };
 static std::mutex sPauseMenuMutex;
 static PauseMenuSnapshot sPauseMenu = {};
@@ -988,7 +988,7 @@ extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const
     }
     sPauseMenu.count = sPauseMenu.visible ? count : 0;
     sPauseMenu.cursor = cursor;
-    sPauseMenu.subCount = sPauseMenu.visible && subLabels != NULL && subFlags != NULL && subCount > 0 && subCount <= 8 ? subCount : 0;
+    sPauseMenu.subCount = sPauseMenu.visible && subLabels != NULL && subFlags != NULL && subCount > 0 && subCount <= 64 ? subCount : 0;
     sPauseMenu.subCursor = subCursor;
     for (int i = 0; i < 32; ++i) {
         sPauseMenu.labels[i][0] = '\\0';
@@ -999,7 +999,7 @@ extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const
             sPauseMenu.flags[i] = flags[i];
         }
     }
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 64; ++i) {
         sPauseMenu.subLabels[i][0] = '\\0';
         sPauseMenu.subFlags[i] = 0;
         if (i < sPauseMenu.subCount) {
@@ -1643,15 +1643,19 @@ static void pause_menu_draw(void) {
        This keeps every root capsule inside the left column, even when labels
        have different lengths. */
     const float subGap = fminf(10.0f * u, fmaxf(3.0f * u, rowHeight * 0.20f));
-    const float subRowHeight = snapshot.subCount > 0
+    const int subVisibleCount = snapshot.subCount > 8 ? 8 : snapshot.subCount;
+    const int subFirst = snapshot.subCount > 8
+        ? (snapshot.subCursor > 3 ? (snapshot.subCursor < snapshot.subCount - 4 ? snapshot.subCursor - 3 : snapshot.subCount - 8) : 0)
+        : 0;
+    const float subRowHeight = subVisibleCount > 0
         ? fminf(fminf(rowHeight, 40.0f * u),
-                fmaxf(1.0f * u, rowsHeight - (float)(snapshot.subCount - 1) * subGap) /
-                    (float)snapshot.subCount)
+                fmaxf(1.0f * u, rowsHeight - (float)(subVisibleCount - 1) * subGap) /
+                    (float)subVisibleCount)
         : 0.0f;
     const float subTextSize = fminf(fontSize, subRowHeight * 0.68f);
     float subWidth = 0.0f;
     if (snapshot.subCount > 0) {
-        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
+        for (int i = 0; i < snapshot.subCount && i < 64; ++i) {
             const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
             const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
             subWidth = fmaxf(subWidth, measured.x + 42.5f * u);
@@ -1756,15 +1760,16 @@ static void pause_menu_draw(void) {
         /* Align the submenu after the reserved root column, not after the
            selected capsule, so it cannot cover a wider neighbouring option. */
         const float subX = left + rootColumnWidth + subGap;
-        const float subBlockHeight = (float)snapshot.subCount * subRowHeight +
-                                     (float)(snapshot.subCount - 1) * subGap;
+        const float subBlockHeight = (float)subVisibleCount * subRowHeight +
+                                     (float)(subVisibleCount - 1) * subGap;
         const float desiredSubTop = selectedRowY + rowHeight * 0.5f - subBlockHeight * 0.5f;
         const float subTop = fmaxf(rowsTop, fminf(rowsBottom - subBlockHeight, desiredSubTop));
-        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
-            const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
+        for (int i = 0; i < subVisibleCount; ++i) {
+            const int subIndex = subFirst + i;
+            const char *label = duel_result_visible_label(font, snapshot.subLabels[subIndex]);
             const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
             const float y = subTop + (float)i * subStep;
-            const bool selected = i == snapshot.subCursor;
+            const bool selected = subIndex == snapshot.subCursor;
             const float cut = fminf(subRowHeight * 0.30f, subWidth * 0.16f);
             const ImVec2 panel[4] = {
                 ImVec2(subX + cut, y), ImVec2(subX + subWidth, y),
@@ -1782,7 +1787,7 @@ static void pause_menu_draw(void) {
             dl->AddText(font, subTextSize, ImVec2(subX + 20.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
             if (selected)
                 drawSelectedSparkle(subX + subWidth - 18.0f * u, y + subRowHeight * 0.5f,
-                                    fminf(10.0f * u, subRowHeight * 0.275f), i + 3, sSubSparkleStart);
+                                    fminf(10.0f * u, subRowHeight * 0.275f), subIndex + 3, sSubSparkleStart);
         }
     }
 
