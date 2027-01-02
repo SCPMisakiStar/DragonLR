@@ -358,7 +358,7 @@ public final class DriverPackageManager {
                 throw new Exception("versión de esquema AdrenoTools no compatible");
             }
             String libraryName = metadata.optString("libraryName", "");
-            if (!libraryName.matches("[A-Za-z0-9._+-]+\\\\.so") ||
+            if (!libraryName.matches("[A-Za-z0-9._+-]+\\.so") ||
                     libraryName.contains("..") || !names.contains(libraryName)) {
                 throw new Exception("libraryName no coincide con un archivo seguro del paquete");
             }
@@ -485,9 +485,17 @@ public final class DriverPackageManager {
             }
 
             File destination = new File(root, id);
-            deleteRecursively(destination);
-            if (!temporary.renameTo(destination)) throw new Exception("No se pudo finalizar la instalación.");
+            File previous = new File(root, "." + id + ".previous");
+            deleteRecursively(previous);
+            if (destination.exists() && !destination.renameTo(previous)) {
+                throw new Exception("No se pudo reservar la instalación anterior para actualizarla.");
+            }
+            if (!temporary.renameTo(destination)) {
+                if (previous.exists()) previous.renameTo(destination);
+                throw new Exception("No se pudo finalizar la instalación.");
+            }
             temporary = null;
+            deleteRecursively(previous);
             context.getApplicationContext().getSharedPreferences(
                     PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
                     .edit().putString(PREF_SELECTED_DRIVER, id).commit();
