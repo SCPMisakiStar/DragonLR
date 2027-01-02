@@ -5479,6 +5479,7 @@ public class LauncherActivity extends Activity {
             game.putExtra("dragonlr.gpu.driver_dir", gpuDriver.directory);
             game.putExtra("dragonlr.gpu.driver_library", gpuDriver.libraryName);
             game.putExtra("dragonlr.gpu.hook_dir", gpuDriver.hookLibraryDirectory);
+            game.putExtra("dragonlr.gpu.redirect_dir", gpuDriver.redirectDirectory);
             DiagnosticsManager.record("Vulkan driver requested: " + gpuDriver.id +
                     " library=" + gpuDriver.libraryName);
         } else {
