@@ -1459,7 +1459,7 @@ static void pause_menu_draw(void) {
             };
             /* Reuse the capsules' solid upper-right drop shadow, using the atlas silhouette
                and the exact same horizontal fade so the shadow dissolves with the artwork. */
-            drawFadedArtworkBand(2, 4.0f * u, 0.0f, IM_COL32(0, 0, 0, 220));
+            drawFadedArtworkBand(2, 4.0f * u, 0.0f, IM_COL32(0, 0, 0, 165));
             drawFadedArtworkBand(0, 0.0f, 0.0f, IM_COL32(255, 255, 255, 238));
             dl->PopTexture();
         }
