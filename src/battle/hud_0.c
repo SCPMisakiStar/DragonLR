@@ -4,6 +4,7 @@
 #include "sys/pad.h"
 #ifdef PORT
 #include <stdio.h>
+#include "plat_songs.h"
 #endif
 
 /*
@@ -66,13 +67,10 @@ static BtlMenu sPauseMusicMenu;
 static s32 sPauseMusicCount;
 extern s32 Bgm_GetCurrentId(void);
 extern void Bgm_Play(s32 id);
-extern s32 PortSongs_Count(void);
-extern char gPortSongNames[40][64];
 extern int Port_NetSession(void);
 extern int MenuTranslation_Ensure(void);
 extern const char **MenuTranslation_SongNames(void);
 extern const char *MenuTranslation_Locale(void);
-extern void PortSongs_Init(void);
 
 u16 *PauseMenu_GetMusicText(s32 index) {
     if (index == PAUSE_MENU_MUSIC_TEXT) return sPauseMusicTitle;
@@ -119,7 +117,7 @@ static void PauseMenu_BuildMusicMenu(void) {
         PauseMenu_MusicCopyText(sPauseMusicLabels[20 + i], 64, gPortSongNames[i]);
     current = Bgm_GetCurrentId();
     for (i = 0; i < sPauseMusicCount; i++) {
-        s32 fileId = i < 20 ? 0x10B16 + i : 0xD48 + 73000 + (i - 20);
+        s32 fileId = i < 20 ? PORT_SONG_BGM_FIRST + i : PORT_BGM_FILE(PortSongs_Offset(i - 20));
         memset(&sPauseMusicItems[i], 0, sizeof(sPauseMusicItems[i]));
         sPauseMusicItems[i].text[0] = sPauseMusicItems[i].text[1] = (s16)(PAUSE_MENU_MUSIC_TEXT_BASE + i);
         sPauseMusicItems[i].id = PAUSE_MENU_MUSIC_TEXT_BASE + i;
