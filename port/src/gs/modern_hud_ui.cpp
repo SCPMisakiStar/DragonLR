@@ -1579,12 +1579,33 @@ static void pause_menu_draw(void) {
     const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
 
+    /* A distinct accent per entry keeps the selected manga sparkle identifiable without recoloring the capsule. */
+    const ImU32 sparkleColors[] = {
+        IM_COL32(255, 83, 112, 255), IM_COL32(70, 190, 255, 255),
+        IM_COL32(255, 190, 55, 255), IM_COL32(155, 105, 255, 255),
+        IM_COL32(80, 220, 155, 255), IM_COL32(255, 125, 55, 255),
+        IM_COL32(255, 105, 205, 255), IM_COL32(120, 220, 245, 255)
+    };
+    auto drawSelectedSparkle = [&](float centerX, float centerY, float radius, int index) {
+        const float inner = radius * 0.30f;
+        const ImVec2 points[8] = {
+            ImVec2(centerX, centerY - radius), ImVec2(centerX + inner, centerY - inner),
+            ImVec2(centerX + radius, centerY), ImVec2(centerX + inner, centerY + inner),
+            ImVec2(centerX, centerY + radius), ImVec2(centerX - inner, centerY + inner),
+            ImVec2(centerX - radius, centerY), ImVec2(centerX - inner, centerY - inner)
+        };
+        const ImU32 accent = sparkleColors[index % (int)(sizeof(sparkleColors) / sizeof(sparkleColors[0]))];
+        dl->AddConvexPolyFilled(points, 8, accent);
+        dl->AddPolyline(points, 8, IM_COL32(20, 18, 14, 255), ImDrawFlags_Closed, 1.15f * u);
+        dl->AddCircleFilled(ImVec2(centerX, centerY), 1.5f * u, IM_COL32(255, 255, 255, 245), 8);
+    };
+
     float selectedRowY = firstY;
     float selectedRowWidth = 0.0f;
     for (int i = 0; i < snapshot.count && i < 32; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
-        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 47.5f * u);
+        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 68.0f * u);
         const float y = firstY + (float)i * rowStep;
         const ImVec2 a(left, y);
         const ImVec2 b(left + capsuleWidth, y + rowHeight);
@@ -1612,6 +1633,7 @@ static void pause_menu_draw(void) {
         const ImVec2 textAt(left + 22.5f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
         if (selected) {
+            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(9.0f * u, rowHeight * 0.23f), i);
             selectedRowY = y;
             selectedRowWidth = capsuleWidth;
         }
@@ -1649,6 +1671,9 @@ static void pause_menu_draw(void) {
                             ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
             const ImU32 color = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
             dl->AddText(font, subTextSize, ImVec2(subX + 20.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
+            if (selected)
+                drawSelectedSparkle(subX + subWidth - 18.0f * u, y + subRowHeight * 0.5f,
+                                    fminf(8.0f * u, subRowHeight * 0.22f), i + 3);
         }
     }
 
