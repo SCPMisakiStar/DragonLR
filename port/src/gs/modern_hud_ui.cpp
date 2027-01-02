@@ -1461,14 +1461,20 @@ static void pause_menu_draw(void) {
         const ImVec2 b(left + capsuleWidth, y + rowHeight);
         const bool selected = i == snapshot.cursor;
         const bool disabled = (snapshot.flags[i] & 1u) != 0;
-        const float radius = rowHeight * 0.48f;
+        const float cut = fminf(rowHeight * 0.30f, capsuleWidth * 0.16f);
+        const ImVec2 panel[8] = {
+            ImVec2(a.x + cut, a.y), ImVec2(b.x - cut, a.y),
+            ImVec2(b.x, a.y + cut), ImVec2(b.x, b.y - cut),
+            ImVec2(b.x - cut, b.y), ImVec2(a.x + cut, b.y),
+            ImVec2(a.x, b.y - cut), ImVec2(a.x, a.y + cut)
+        };
         const ImU32 fill = disabled ? IM_COL32(13, 16, 23, 165) :
                            selected ? IM_COL32(245, 190, 48, 238) : IM_COL32(10, 14, 22, 205);
         const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(230, 235, 242, 190);
         const ImU32 textColor = disabled ? IM_COL32(145, 150, 158, 255) :
                                 selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(250, 250, 250, 255);
-        dl->AddRectFilled(a, b, fill, radius);
-        dl->AddRect(a, b, outline, radius, 0, selected ? 2.2f * u : 1.2f * u);
+        dl->AddConvexPolyFilled(panel, 8, fill);
+        dl->AddPolyline(panel, 8, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
         const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
     }
