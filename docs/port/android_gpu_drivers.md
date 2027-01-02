@@ -37,11 +37,11 @@ The downloader now checks the ZIP structure before accepting it: bounded entry c
 
 ### SDL integration point
 
-SDL 3.4.12's Android Vulkan loader is `src/video/android/SDL_androidvulkan.c`. It currently calls `SDL_LoadObject` for `libvulkan.so`, resolves `vkGetInstanceProcAddr`, and keeps the resulting handle in SDL's Vulkan configuration. The SDL GPU Vulkan backend calls `SDL_Vulkan_LoadLibrary` and `SDL_Vulkan_GetVkGetInstanceProcAddr`.
+SDL 3.4.12's Android Vulkan loader is `src/video/android/SDL_androidvulkan.c`. It currently loads `libvulkan.so`, resolves `vkGetInstanceProcAddr`, and keeps the resulting handle in SDL's Vulkan configuration. The SDL GPU Vulkan backend calls `SDL_Vulkan_LoadLibrary` and `SDL_Vulkan_GetVkGetInstanceProcAddr`.
 
-A controlled integration can therefore be made at the Android Vulkan loader boundary: try `adrenotools_open_libvulkan` with the selected package, resolve the same Vulkan entry point from that handle, and fall back to the stock `libvulkan.so` if the custom load fails. Do not create a second independent Vulkan loader in the renderer.
+For Mali, first establish the exact loader/API required by MaliSX2 and how it expects to access the Arm kbase device and packaged dependencies. Then integrate that loader at SDL's existing Android Vulkan loader boundary, resolving the same Vulkan entry point and preserving SDL's normal Vulkan lifecycle. Do not use `adrenotools_open_libvulkan` for Mali, and do not create a second independent Vulkan loader in the renderer. If the custom Mali load fails, use SDL's stock `libvulkan.so` path.
 
-The BT3 loader already has access to SDL's internal app-storage path and the Android activity. It can pass the selected package directory, library name, and `ApplicationInfo.nativeLibraryDir` to the SDL loader before the Vulkan backend initializes.
+The BT3 loader already has access to SDL's internal app-storage path and the Android activity. Once the loader contract is verified, it can pass the selected package directory and required native-library directory to SDL before the Vulkan backend initializes.
 
 ### Driver package handling
 
@@ -63,11 +63,9 @@ References: https://github.com/bmdhacks/malisx2 and https://github.com/JimVulkan
 
 ### Qualcomm Adreno — Mesa Turnip (deferred)
 
-PanVK is a Vulkan driver for supported Mali GPUs using the device's existing Arm kbase kernel interface (`/dev/mali0`). The upstream-adjacent Android package project publishes ZIPs intended for emulators and launchers that load custom Vulkan drivers.
+Adreno implementation is deferred until an Adreno test device is available. When resumed, Turnip will be the first candidate; the public package catalogue currently documents Adreno 6xx and 7xx support. Do not advertise compatibility with Mali, PowerVR, or older Adreno generations. Treat vendor/community builds with experimental support for additional GPU generations as separate, explicitly experimental entries.
 
-The release notes list Bifrost GPUs (G31, G51, G52, G71, G72, G76), first-generation Valhall (G57, G68, G77, G78), and selected later command-stream GPUs (G610, G710, G615, G715, G720, Immortalis-G925, G1-Ultra). Some listed devices are explicitly untested; the launcher must show that distinction and must not infer compatibility from the word "Mali" alone.
-
-Reference: https://github.com/JimVulkan/mali-panvk
+Reference: https://github.com/TomerGamerTV/adreno-vulkan-drivers
 
 ## OpenGL ES scope
 
