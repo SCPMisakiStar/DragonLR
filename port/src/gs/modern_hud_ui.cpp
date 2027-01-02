@@ -1507,11 +1507,10 @@ static void pause_menu_draw(void) {
         const bool selected = i == snapshot.cursor;
         const bool disabled = (snapshot.flags[i] & 1u) != 0;
         const float cut = fminf(rowHeight * 0.30f, capsuleWidth * 0.16f);
-        const ImVec2 panel[8] = {
-            ImVec2(a.x + cut, a.y), ImVec2(b.x - cut, a.y),
-            ImVec2(b.x, a.y + cut), ImVec2(b.x, b.y - cut),
-            ImVec2(b.x - cut, b.y), ImVec2(a.x + cut, b.y),
-            ImVec2(a.x, b.y - cut), ImVec2(a.x, a.y + cut)
+        /* Four-point manga panel: horizontal top/bottom with both ends cut diagonally. */
+        const ImVec2 panel[4] = {
+            ImVec2(a.x + cut, a.y), ImVec2(b.x, a.y),
+            ImVec2(b.x - cut, b.y), ImVec2(a.x, b.y)
         };
         const ImU32 fill = selected ? IM_COL32(245, 190, 48, 238) : IM_COL32(255, 255, 255, 245);
         const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255);
@@ -1519,13 +1518,13 @@ static void pause_menu_draw(void) {
         /* Solid manga-style drop shadow, offset toward the upper-right corner. */
         const float shadowX = 4.0f * u;
         const float shadowY = -5.0f * u;
-        ImVec2 shadow[8];
-        for (int point = 0; point < 8; ++point) {
+        ImVec2 shadow[4];
+        for (int point = 0; point < 4; ++point) {
             shadow[point] = ImVec2(panel[point].x + shadowX, panel[point].y + shadowY);
         }
-        dl->AddConvexPolyFilled(shadow, 8, IM_COL32(0, 0, 0, 255));
-        dl->AddConvexPolyFilled(panel, 8, fill);
-        dl->AddPolyline(panel, 8, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
+        dl->AddConvexPolyFilled(shadow, 4, IM_COL32(0, 0, 0, 255));
+        dl->AddConvexPolyFilled(panel, 4, fill);
+        dl->AddPolyline(panel, 4, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
         const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
     }
