@@ -265,7 +265,7 @@ static void PauseMenu_PublishModernDuelResult(BtlMenu *menu, s32 pad) {
 
 /* Mirror the root menu and its open child side by side; BtlMenu_Update still owns all input and actions. */
 static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
-    u32 labels[32], flags[32], subLabels[8], subFlags[8];
+    u32 labels[32], flags[32], subLabels[64], subFlags[64];
     s32 visibleCount = 0, visibleCursor = -1, subCount = 0, subCursor = -1;
     s32 labelPad = (pad >= 0 && pad <= 1) ? pad : 0;
     BtlMenu *sub = NULL;
@@ -309,12 +309,12 @@ static void PauseMenu_PublishModernPause(BtlMenu *menu, s32 pad) {
         ModernHud_SetPauseMenu(0, 0, -1, NULL, NULL, 0, -1, NULL, NULL);
         return;
     }
-    if (sub != NULL && sub->items != NULL && sub->count > 0 && sub->count <= 8) {
+    if (sub != NULL && sub->items != NULL && sub->count > 0 && sub->count <= 64) {
         for (i = 0; i < sub->count; i++) {
             BtlMenuItem *item = &sub->items[i];
             s32 text = item->text[labelPad];
             if (text < 0) continue;
-            if (subCount >= 8) break;
+            if (subCount >= 64) break;
             subLabels[subCount] = (u32)BtlMenu_GetItemText(text);
             if (subLabels[subCount] == NULL) {
                 subCount = 0;
