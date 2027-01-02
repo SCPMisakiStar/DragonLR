@@ -2357,6 +2357,13 @@ void ImGui::AddDrawListToDrawDataEx(ImDrawData* draw_data, ImVector<ImDrawList*>
     //       2 and 4 bytes indices are generally supported by most graphics API.
     // - If for some reason neither of those solutions works for you, a workaround is to call BeginChild()/EndChild() before reaching
     //   the 64K limit to split your draw commands in multiple draw lists.
+    if (sizeof(ImDrawIdx) == 2 && draw_list->_VtxCurrentIdx >= (1 << 16))
+        fprintf(stderr,
+                "bt3: imgui draw-list 16BIT-LIMIT owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d current_idx=%u flags=%x\\n",
+                draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
+                draw_list->CmdBuffer.Size, draw_list->VtxBuffer.Size, draw_list->VtxBuffer.Capacity,
+                draw_list->IdxBuffer.Size, draw_list->IdxBuffer.Capacity,
+                draw_list->_VtxCurrentIdx, (unsigned)draw_list->Flags);
     if (sizeof(ImDrawIdx) == 2)
         IM_ASSERT(draw_list->_VtxCurrentIdx < (1 << 16) && "Too many vertices in ImDrawList using 16-bit indices. Read comment above");
 
