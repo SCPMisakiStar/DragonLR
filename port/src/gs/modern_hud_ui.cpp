@@ -1574,7 +1574,7 @@ static void pause_menu_draw(void) {
     const float rowsBottom = screenBottom - 26.0f * u;
     const float rowsHeight = fmaxf(1.0f, rowsBottom - rowsTop);
     const float rowStep = rowsHeight / (float)(snapshot.count + 1);
-    const float rowHeight = fminf(36.0f * u, rowStep * 0.72f);
+    const float rowHeight = fminf(45.0f * u, rowStep * 0.90f);
     const float firstY = rowsTop + rowStep - rowHeight * 0.5f;
     const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
@@ -1584,7 +1584,7 @@ static void pause_menu_draw(void) {
     for (int i = 0; i < snapshot.count && i < 32; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
-        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 38.0f * u);
+        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 47.5f * u);
         const float y = firstY + (float)i * rowStep;
         const ImVec2 a(left, y);
         const ImVec2 b(left + capsuleWidth, y + rowHeight);
@@ -1600,8 +1600,8 @@ static void pause_menu_draw(void) {
         const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255);
         const ImU32 textColor = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
         /* Solid manga-style drop shadow, offset toward the upper-right corner. */
-        const float shadowX = 4.0f * u;
-        const float shadowY = -5.0f * u;
+        const float shadowX = 5.0f * u;
+        const float shadowY = -6.25f * u;
         ImVec2 shadow[4];
         for (int point = 0; point < 4; ++point) {
             shadow[point] = ImVec2(panel[point].x + shadowX, panel[point].y + shadowY);
@@ -1609,7 +1609,7 @@ static void pause_menu_draw(void) {
         dl->AddConvexPolyFilled(shadow, 4, IM_COL32(0, 0, 0, 255));
         dl->AddConvexPolyFilled(panel, 4, fill);
         dl->AddPolyline(panel, 4, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
-        const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
+        const ImVec2 textAt(left + 22.5f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
         if (selected) {
             selectedRowY = y;
@@ -1621,12 +1621,12 @@ static void pause_menu_draw(void) {
     if (snapshot.subCount > 0 && selectedRowWidth > 0.0f) {
         float subWidth = 0.0f;
         const float subTextSize = fminf(textSize, rowHeight * 0.68f);
-        const float subRowHeight = fminf(rowHeight, 32.0f * u);
+        const float subRowHeight = fminf(rowHeight, 40.0f * u);
         const float subGap = 8.0f * u;
         for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
             const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
             const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
-            subWidth = fmaxf(subWidth, measured.x + 34.0f * u);
+            subWidth = fmaxf(subWidth, measured.x + 42.5f * u);
         }
         const float subX = left + selectedRowWidth + subGap;
         const float subTop = selectedRowY + rowHeight * 0.5f - (float)snapshot.subCount * subRowHeight * 0.5f;
@@ -1642,13 +1642,13 @@ static void pause_menu_draw(void) {
             };
             ImVec2 shadow[4];
             for (int point = 0; point < 4; ++point)
-                shadow[point] = ImVec2(panel[point].x + 4.0f * u, panel[point].y - 5.0f * u);
+                shadow[point] = ImVec2(panel[point].x + 5.0f * u, panel[point].y - 6.25f * u);
             dl->AddConvexPolyFilled(shadow, 4, IM_COL32(0, 0, 0, 255));
             dl->AddConvexPolyFilled(panel, 4, selected ? IM_COL32(245, 190, 48, 245) : IM_COL32(255, 255, 255, 245));
             dl->AddPolyline(panel, 4, selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255),
                             ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
             const ImU32 color = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
-            dl->AddText(font, subTextSize, ImVec2(subX + 16.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
+            dl->AddText(font, subTextSize, ImVec2(subX + 20.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
         }
     }
 
