@@ -1637,8 +1637,30 @@ static void pause_menu_draw(void) {
     const float rowHeight = fminf(45.0f * u, fmaxf(1.0f * u, rowStep - rowGap));
     const float firstY = rowsTop + rowStep - rowHeight * 0.5f;
     const float shadowY = -fminf(6.25f * u, rowGap * 0.45f);
-    const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
+    const float availableMenuWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
+    /* When a submenu is open, reserve a dedicated right-hand column for it.
+       This keeps every root capsule inside the left column, even when labels
+       have different lengths. */
+    const float subGap = fminf(10.0f * u, fmaxf(3.0f * u, rowHeight * 0.20f));
+    const float subRowHeight = snapshot.subCount > 0
+        ? fminf(fminf(rowHeight, 40.0f * u),
+                fmaxf(1.0f * u, rowsHeight - (float)(snapshot.subCount - 1) * subGap) /
+                    (float)snapshot.subCount)
+        : 0.0f;
+    const float subTextSize = fminf(fontSize, subRowHeight * 0.68f);
+    float subWidth = 0.0f;
+    if (snapshot.subCount > 0) {
+        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
+            const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
+            const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
+            subWidth = fmaxf(subWidth, measured.x + 42.5f * u);
+        }
+        subWidth = fminf(subWidth, fmaxf(48.0f * u, availableMenuWidth - 72.0f * u - subGap));
+    }
+    const float rootColumnWidth = snapshot.subCount > 0
+        ? fmaxf(72.0f * u, availableMenuWidth - subWidth - subGap)
+        : availableMenuWidth;
 
     /* A distinct accent per entry keeps the selected manga sparkle identifiable without recoloring the capsule. */
     const ImU32 sparkleColors[] = {
@@ -1690,7 +1712,7 @@ static void pause_menu_draw(void) {
     for (int i = 0; i < snapshot.count && i < 32; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
-        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 68.0f * u);
+        const float capsuleWidth = fminf(rootColumnWidth, measured.x + 68.0f * u);
         const float y = firstY + (float)i * rowStep;
         const ImVec2 a(left, y);
         const ImVec2 b(left + capsuleWidth, y + rowHeight);
@@ -1730,19 +1752,10 @@ static void pause_menu_draw(void) {
 
     /* Keep the root list visible and place an open Yes/No child beside its selected entry. */
     if (snapshot.subCount > 0 && selectedRowWidth > 0.0f) {
-        float subWidth = 0.0f;
-        const float subGap = fminf(10.0f * u, fmaxf(3.0f * u, rowHeight * 0.20f));
-        const float subAvailableHeight = fmaxf(1.0f * u, rowsHeight - (float)(snapshot.subCount - 1) * subGap);
-        const float subRowHeight = fminf(fminf(rowHeight, 40.0f * u),
-                                         subAvailableHeight / (float)snapshot.subCount);
-        const float subTextSize = fminf(fontSize, subRowHeight * 0.68f);
         const float subStep = subRowHeight + subGap;
-        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
-            const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
-            const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
-            subWidth = fmaxf(subWidth, measured.x + 42.5f * u);
-        }
-        const float subX = left + selectedRowWidth + subGap;
+        /* Align the submenu after the reserved root column, not after the
+           selected capsule, so it cannot cover a wider neighbouring option. */
+        const float subX = left + rootColumnWidth + subGap;
         const float subBlockHeight = (float)snapshot.subCount * subRowHeight +
                                      (float)(snapshot.subCount - 1) * subGap;
         const float desiredSubTop = selectedRowY + rowHeight * 0.5f - subBlockHeight * 0.5f;
