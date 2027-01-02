@@ -71,6 +71,8 @@ extern char gPortSongNames[40][64];
 extern int Port_NetSession(void);
 extern int MenuTranslation_Ensure(void);
 extern const char *const *MenuTranslation_SongNames(void);
+extern const char *MenuTranslation_Locale(void);
+extern void PortSongs_Init(void);
 
 u16 *PauseMenu_GetMusicText(s32 index) {
     if (index == PAUSE_MENU_MUSIC_TEXT) return sPauseMusicTitle;
@@ -105,6 +107,7 @@ static void PauseMenu_BuildMusicMenu(void) {
     s32 i, current, added;
     if (sPauseMusicCount > 0) return;
     MenuTranslation_Ensure();
+    PortSongs_Init();
     discNames = MenuTranslation_SongNames();
     sPauseMusicCount = 20;
     added = Port_NetSession() ? 0 : PortSongs_Count();
@@ -143,6 +146,9 @@ static void PauseMenu_AddMusic(BtlMenu *menu, s32 slot) {
     BtlMenuItem *item;
     s32 i;
     if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count >= 32 || slot < 0 || slot >= 11) return;
+    for (i = 0; i < menu->count; i++) {
+        if (menu->items[i].id == PAUSE_MENU_MUSIC_TEXT) return;
+    }
     for (i = 0; i < menu->count; i++) sPauseMenuOptionsItems[slot][i] = menu->items[i];
     item = &sPauseMenuOptionsItems[slot][menu->count];
     memset(item, 0, sizeof(*item));
@@ -176,6 +182,9 @@ static void PauseMenu_AddOptions(BtlMenu *menu, s32 slot) {
     if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count >= 32 ||
         slot < 0 || slot >= 11) {
         return;
+    }
+    for (i = 0; i < menu->count; i++) {
+        if (menu->items[i].id == PAUSE_MENU_OPTIONS_ID) return;
     }
     for (i = 0; i < menu->count; i++) {
         sPauseMenuOptionsItems[slot][i] = menu->items[i];
