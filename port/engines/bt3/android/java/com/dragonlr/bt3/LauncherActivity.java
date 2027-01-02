@@ -196,6 +196,22 @@ public class LauncherActivity extends Activity {
         String[][] entries = {
             {"Drivers","Drivers"},
             {"Detectando GPU y controladores...","Detecting GPU and graphics drivers..."},
+            {"Descargar MaliSX2 (Mali)","Download MaliSX2 (Mali)"},
+            {"Descargar Turnip estable (Adreno)","Download stable Turnip (Adreno)"},
+            {"Descargar Turnip AIO experimental (Adreno)","Download experimental Turnip AIO (Adreno)"},
+            {"Paquetes descargados","Downloaded packages"},
+            {"Actualizar detección","Refresh detection"},
+            {"Opciones de desarrollador de Android","Android developer options"},
+            {"No hay paquetes de drivers descargados.","No driver packages downloaded."},
+            {"Los ZIP se guardan en el almacenamiento privado de la aplicación y se verifican con SHA-256. Aún no están activados.","ZIP files are stored in the app's private storage and verified with SHA-256. They are not activated yet."},
+            {"Descarga iniciada. Puedes seguir usando el launcher.","Download started. You can keep using the launcher."},
+            {"Descarga completada: ","Download complete: "},
+            {"Descarga fallida: ","Download failed: "},
+            {"Eliminar paquete · ","Delete package · "},
+            {"¿Eliminar este paquete descargado?","Delete this downloaded package?"},
+            {"Paquete eliminado.","Package deleted."},
+            {"No se pudo eliminar el paquete.","Could not delete the package."},
+            {"Descargado y verificado; pendiente de integración del cargador nativo.","Downloaded and verified; native loader integration is still pending."},
             {"Actualizar detección","Refresh detection"},
             {"Opciones de desarrollador de Android","Android developer options"},
             {"GPU / RENDERER","GPU / RENDERER"},
@@ -2052,15 +2068,19 @@ public class LauncherActivity extends Activity {
     /** Device-specific graphics diagnostics and safe entry points for Android driver settings. */
     private void showDriversMenu() {
         FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Descargar MaliSX2 (Mali)", true);
+        addMenuOption(currentMenuColumn, "Descargar Turnip estable (Adreno)", true);
+        addMenuOption(currentMenuColumn, "Descargar Turnip AIO experimental (Adreno)", true);
+        addMenuOption(currentMenuColumn, "Paquetes descargados", true);
         addMenuOption(currentMenuColumn, "Actualizar detección", true);
         addMenuOption(currentMenuColumn, "Opciones de desarrollador de Android", true);
-        TextView report = createPanelText(launcherText("Detectando GPU y controladores..."), 11, Color.LTGRAY);
+        TextView report = createPanelText(launcherText("Detectando GPU y controladores..."), 10, Color.LTGRAY);
         report.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         report.setGravity(Gravity.TOP);
         LinearLayout.LayoutParams reportParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        reportParams.topMargin = dp(8);
-        reportParams.bottomMargin = dp(10);
+        reportParams.topMargin = dp(5);
+        reportParams.bottomMargin = dp(6);
         currentMenuColumn.addView(report, reportParams);
         currentMenuRoot = root;
         menuScreen = 13;
@@ -2075,6 +2095,60 @@ public class LauncherActivity extends Activity {
             });
         }, "dragonlr-gpu-driver-probe");
         probe.start();
+    }
+
+    private void downloadGraphicsDriver(String packageId) {
+        Toast.makeText(this, launcherText("Descarga iniciada. Puedes seguir usando el launcher."),
+                Toast.LENGTH_LONG).show();
+        DriverPackageManager.downloadLatest(this, packageId, (file, message) -> runOnUiThread(() -> {
+            if (file != null) {
+                Toast.makeText(this, launcherText("Descarga completada: ") + file.getName(),
+                        Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, launcherText("Descarga fallida: ") + launcherText(message),
+                        Toast.LENGTH_LONG).show();
+            }
+            if (menuScreen == 13) showDriversMenu();
+            else if (menuScreen == 14) showDownloadedDriversMenu();
+        }));
+    }
+
+    private void showDownloadedDriversMenu() {
+        FrameLayout root = createMenuRoot(true);
+        List<File> packages = DriverPackageManager.listDownloaded(this);
+        if (packages.isEmpty()) {
+            addSettingNote(currentMenuColumn, launcherText("No hay paquetes de drivers descargados."));
+        } else {
+            for (File file : packages) {
+                addMenuOption(currentMenuColumn, "Eliminar paquete · " + file.getName(), true);
+                addSettingNote(currentMenuColumn, DriverPackageManager.getPackageDetails(file));
+            }
+        }
+        addSettingNote(currentMenuColumn,
+                launcherText("Los ZIP se guardan en el almacenamiento privado de la aplicación y se verifican con SHA-256. Aún no están activados."));
+        currentMenuRoot = root;
+        menuScreen = 14;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void confirmDeleteDriverPackage(String fileName) {
+        for (File file : DriverPackageManager.listDownloaded(this)) {
+            if (!file.getName().equals(fileName)) continue;
+            new AlertDialog.Builder(this)
+                    .setTitle(launcherText("Eliminar paquete"))
+                    .setMessage(launcherText("¿Eliminar este paquete descargado?") + "\n" + fileName)
+                    .setPositiveButton(launcherText("Eliminar"), (dialog, which) -> {
+                        boolean deleted = DriverPackageManager.deleteDownloaded(file);
+                        Toast.makeText(this, launcherText(deleted
+                                ? "Paquete eliminado." : "No se pudo eliminar el paquete."),
+                                Toast.LENGTH_LONG).show();
+                        showDownloadedDriversMenu();
+                    })
+                    .setNegativeButton(launcherText("Cancelar"), null)
+                    .show();
+            return;
+        }
     }
 
     private void openAndroidDriverSettings() {
@@ -4895,6 +4969,16 @@ public class LauncherActivity extends Activity {
             showLauncherPersonalizationMenu();
         } else if (menuScreen == 1 && "Drivers".contentEquals(selectedText)) {
             showDriversMenu();
+        } else if (menuScreen == 13 && "Descargar MaliSX2 (Mali)".contentEquals(selectedText)) {
+            downloadGraphicsDriver("malisx2");
+        } else if (menuScreen == 13 && "Descargar Turnip estable (Adreno)".contentEquals(selectedText)) {
+            downloadGraphicsDriver("turnip-stable");
+        } else if (menuScreen == 13 && "Descargar Turnip AIO experimental (Adreno)".contentEquals(selectedText)) {
+            downloadGraphicsDriver("turnip-aio");
+        } else if (menuScreen == 13 && "Paquetes descargados".contentEquals(selectedText)) {
+            showDownloadedDriversMenu();
+        } else if (menuScreen == 14 && selectedText.toString().startsWith("Eliminar paquete · ")) {
+            confirmDeleteDriverPackage(selectedText.toString().substring("Eliminar paquete · ".length()));
         } else if (menuScreen == 13 && "Actualizar detección".contentEquals(selectedText)) {
             showDriversMenu();
         } else if (menuScreen == 13
@@ -5016,7 +5100,7 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 13) {
+        } else if (menuScreen == 13 || menuScreen == 14) {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen >= 9 && menuScreen <= 12) {
             showTenkaichiTagTeamBetaMenu();
