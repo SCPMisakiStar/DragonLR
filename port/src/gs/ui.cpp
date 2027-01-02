@@ -2518,9 +2518,20 @@ static bool frame_build(void) {
     if (bars) {
         bars_draw();
     }
+    auto bg_vertex_checkpoint = [](const char *stage) {
+        ImDrawList *dl = ImGui::GetBackgroundDrawList();
+        if (dl->VtxBuffer.Size >= 50000) {
+            fprintf(stderr, "bt3: imgui bg-stage=%s vtx=%d idx=%d cmd=%d\\n",
+                    stage, dl->VtxBuffer.Size, dl->IdxBuffer.Size, dl->CmdBuffer.Size);
+        }
+    };
+    bg_vertex_checkpoint("after-bars");
     ModernHud_Draw(); // native HUD, before the skill panel and mods
+    bg_vertex_checkpoint("after-modern-hud");
     SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
+    bg_vertex_checkpoint("after-skill-panel");
     ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
+    bg_vertex_checkpoint("after-script-mods");
     if (sOpen) {
         build();
     }
@@ -2596,6 +2607,7 @@ static bool frame_build(void) {
             }
         }
     }
+    bg_vertex_checkpoint("before-render");
     ImGui::Render();
     return true;
 }
