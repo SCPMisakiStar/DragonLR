@@ -2077,7 +2077,7 @@ public class LauncherActivity extends Activity {
         addSettingNote(currentMenuColumn, launcherText("El perfil del sistema es la opción segura y de recuperación. MaliSX2 sustituye únicamente el HAL Vulkan para este proceso; OpenGL ES sigue usando el controlador del sistema."));
         if (activeDriver != null) {
             addSettingNote(currentMenuColumn, launcherText("Driver Vulkan activo: ") + activeDriver.id +
-                    "\\n" + activeDriver.libraryName);
+                    "\n" + activeDriver.libraryName);
         }
         addMenuOption(currentMenuColumn, "Descargar MaliSX2 (Mali)", true);
         addSettingNote(currentMenuColumn, launcherText("Adreno/Turnip queda pospuesto hasta disponer de un dispositivo Adreno para validar su carga."));
