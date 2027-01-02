@@ -1423,32 +1423,44 @@ static void pause_menu_draw(void) {
             };
             const ImTextureRef imageTexture((ImTextureID)(intptr_t)texture);
             dl->PushTexture(imageTexture);
-            dl->PrimReserve(fadeNx * fadeNy * 6, (fadeNx + 1) * (fadeNy + 1));
-            const ImDrawIdx fadeBase = (ImDrawIdx)dl->_VtxCurrentIdx;
-            for (int j = 0; j < fadeNy; ++j) {
-                for (int i = 0; i < fadeNx; ++i) {
-                    const ImDrawIdx q = (ImDrawIdx)(fadeBase + j * (fadeNx + 1) + i);
-                    dl->PrimWriteIdx(q);
-                    dl->PrimWriteIdx((ImDrawIdx)(q + 1));
-                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
-                    dl->PrimWriteIdx(q);
-                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
-                    dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 1));
+            auto drawFadedArtworkBand = [&](int band, float offsetX, float offsetY, ImU32 tint) {
+                dl->PrimReserve(fadeNx * fadeNy * 6, (fadeNx + 1) * (fadeNy + 1));
+                const ImDrawIdx fadeBase = (ImDrawIdx)dl->_VtxCurrentIdx;
+                for (int j = 0; j < fadeNy; ++j) {
+                    for (int i = 0; i < fadeNx; ++i) {
+                        const ImDrawIdx q = (ImDrawIdx)(fadeBase + j * (fadeNx + 1) + i);
+                        dl->PrimWriteIdx(q);
+                        dl->PrimWriteIdx((ImDrawIdx)(q + 1));
+                        dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
+                        dl->PrimWriteIdx(q);
+                        dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 2));
+                        dl->PrimWriteIdx((ImDrawIdx)(q + fadeNx + 1));
+                    }
                 }
-            }
-            for (int j = 0; j <= fadeNy; ++j) {
-                const float ty = (float)j / (float)fadeNy;
-                const float y = imageY + imageH * ty;
-                for (int i = 0; i <= fadeNx; ++i) {
-                    const float tx = (float)i / (float)fadeNx;
-                    const float x = imageX + imageW * tx;
-                    const float alpha = fadeSmooth((x - imageX) / fadeLeft) *
-                                        fadeSmooth((imageX + imageW - x) / fadeRight);
-                    const ImVec2 uv(tx, 0.0003f + (0.3330f - 0.0003f) * ty);
-                    dl->PrimWriteVtx(ImVec2(x, y), uv,
-                                     IM_COL32(255, 255, 255, (int)(238.0f * alpha)));
+                const float vTop = ((float)band + 0.0009f) / 3.0f;
+                const float vBottom = ((float)band + 0.9990f) / 3.0f;
+                const ImVec4 tintColor = ImGui::ColorConvertU32ToFloat4(tint);
+                for (int j = 0; j <= fadeNy; ++j) {
+                    const float ty = (float)j / (float)fadeNy;
+                    const float y = imageY + imageH * ty;
+                    for (int i = 0; i <= fadeNx; ++i) {
+                        const float tx = (float)i / (float)fadeNx;
+                        const float x = imageX + imageW * tx;
+                        const float alpha = fadeSmooth((x - imageX) / fadeLeft) *
+                                            fadeSmooth((imageX + imageW - x) / fadeRight);
+                        const ImVec2 uv(tx, vTop + (vBottom - vTop) * ty);
+                        dl->PrimWriteVtx(ImVec2(x + offsetX, y + offsetY), uv,
+                                         IM_COL32((int)(tintColor.x * 255.0f),
+                                                  (int)(tintColor.y * 255.0f),
+                                                  (int)(tintColor.z * 255.0f),
+                                                  (int)(tintColor.w * 255.0f * alpha)));
+                    }
                 }
-            }
+            };
+            /* Reuse the capsules' solid upper-right drop shadow, using the atlas silhouette
+               and the exact same horizontal fade so the shadow dissolves with the artwork. */
+            drawFadedArtworkBand(2, 4.0f * u, -5.0f * u, IM_COL32(0, 0, 0, 220));
+            drawFadedArtworkBand(0, 0.0f, 0.0f, IM_COL32(255, 255, 255, 238));
             dl->PopTexture();
         }
     }
