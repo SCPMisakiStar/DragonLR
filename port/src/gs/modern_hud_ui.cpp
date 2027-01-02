@@ -1596,6 +1596,12 @@ static void pause_menu_draw(void) {
     sPauseMenuPending.store(true, std::memory_order_release);
 }
 
+extern "C" int ModernHud_PauseBlurActive(void) {
+    /* The native pause snapshot remains published while Options is open; do not blur
+       the settings page, only the battle image behind the custom pause composition. */
+    return Port_GameplayModern() && !Ui_IsOpen() && pause_menu_active() ? 1 : 0;
+}
+
 void ModernHud_Draw(void) {
     load();
     /* The post-battle Duel options are drawn only after the Win composition was actually drawn this frame. */
