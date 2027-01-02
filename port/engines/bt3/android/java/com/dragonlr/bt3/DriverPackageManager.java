@@ -61,8 +61,25 @@ public final class DriverPackageManager {
     private static final String API_TURNIP_AIO =
             "https://api.github.com/repos/The412Banner/Banners-Turnip/releases/latest";
     private static final long MAX_PACKAGE_BYTES = 64L * 1024L * 1024L;
+    private static final String PREFS_DRIVER_SELECTION = "dragonlr_gpu_driver";
+    private static final String PREF_SELECTED_DRIVER = "selected_driver";
 
     private DriverPackageManager() { }
+
+    /** The system driver is the permanent default and recovery path. */
+    public static String getSelectedDriverId(Context context) {
+        String selected = context.getApplicationContext()
+                .getSharedPreferences(PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
+                .getString(PREF_SELECTED_DRIVER, "system");
+        return selected == null || selected.trim().isEmpty() ? "system" : selected;
+    }
+
+    /** Selects Android's own graphics stack; no vendor library is copied or replaced. */
+    public static void selectSystemDriver(Context context) {
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
+                .edit().putString(PREF_SELECTED_DRIVER, "system").apply();
+    }
 
     public static void downloadLatest(Context context, String packageId, Callback callback) {
         final Context app = context.getApplicationContext();
