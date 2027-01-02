@@ -1620,7 +1620,12 @@ static void pause_menu_draw(void) {
                                    centerY + local[point].x * sn + local[point].y * cs);
         }
         const ImU32 accent = sparkleColors[index % (int)(sizeof(sparkleColors) / sizeof(sparkleColors[0]))];
-        dl->AddConvexPolyFilled(points, 8, accent);
+        /* The four-point sparkle is concave; fill it as a triangle fan so all
+           four tips and the four inward notches remain geometrically intact. */
+        const ImVec2 center(centerX, centerY);
+        for (int point = 0; point < 8; ++point) {
+            dl->AddTriangleFilled(center, points[point], points[(point + 1) & 7], accent);
+        }
     };
 
     float selectedRowY = firstY;
