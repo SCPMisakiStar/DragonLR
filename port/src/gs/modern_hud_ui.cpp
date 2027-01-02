@@ -1473,6 +1473,14 @@ static void pause_menu_draw(void) {
         const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(230, 235, 242, 190);
         const ImU32 textColor = disabled ? IM_COL32(145, 150, 158, 255) :
                                 selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(250, 250, 250, 255);
+        /* Solid manga-style drop shadow, offset toward the upper-right corner. */
+        const float shadowX = 4.0f * u;
+        const float shadowY = -5.0f * u;
+        ImVec2 shadow[8];
+        for (int point = 0; point < 8; ++point) {
+            shadow[point] = ImVec2(panel[point].x + shadowX, panel[point].y + shadowY);
+        }
+        dl->AddConvexPolyFilled(shadow, 8, IM_COL32(0, 0, 0, 255));
         dl->AddConvexPolyFilled(panel, 8, fill);
         dl->AddPolyline(panel, 8, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
         const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
