@@ -2172,6 +2172,7 @@ public class LauncherActivity extends Activity {
             }
             if (menuScreen == 13) showDriversMenu();
             else if (menuScreen == 14) showDownloadedDriversMenu();
+            else if (menuScreen == 4 && activePanel == 10) showSettingsPanel(10);
         }));
     }
 
@@ -2229,6 +2230,7 @@ public class LauncherActivity extends Activity {
                 Toast.makeText(this, launcherText(result), Toast.LENGTH_LONG).show();
                 if (menuScreen == 14) showDownloadedDriversMenu();
                 else if (menuScreen == 13) showDriversMenu();
+                else if (menuScreen == 4 && activePanel == 10) showSettingsPanel(10);
             });
         }, "dragonlr-driver-install").start();
     }
