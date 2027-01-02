@@ -69,7 +69,7 @@ extern s32 Bgm_GetCurrentId(void);
 extern void Bgm_Play(s32 id);
 extern int Port_NetSession(void);
 extern int MenuTranslation_Ensure(void);
-extern const char **MenuTranslation_SongNames(void);
+extern const char *MenuTranslation_SongName(int index);
 extern const char *MenuTranslation_Locale(void);
 
 u16 *PauseMenu_GetMusicText(s32 index) {
@@ -101,18 +101,16 @@ static s32 PauseMenu_MusicFunc(BtlMenuEvent *ev) {
     return ev->selected ? 1 : 0;
 }
 static void PauseMenu_BuildMusicMenu(void) {
-    const char **discNames;
     s32 i, current, added;
     if (sPauseMusicCount > 0) return;
     MenuTranslation_Ensure();
     PortSongs_Init();
-    discNames = MenuTranslation_SongNames();
     sPauseMusicCount = 20;
     added = Port_NetSession() ? 0 : PortSongs_Count();
     if (added > 40) added = 40;
     sPauseMusicCount += added;
     for (i = 0; i < 20; i++)
-        PauseMenu_MusicCopyText(sPauseMusicLabels[i], 64, discNames != NULL ? discNames[i] : "Track");
+        PauseMenu_MusicCopyText(sPauseMusicLabels[i], 64, MenuTranslation_SongName(i));
     for (i = 0; i < added; i++)
         PauseMenu_MusicCopyText(sPauseMusicLabels[20 + i], 64, gPortSongNames[i]);
     current = Bgm_GetCurrentId();
