@@ -1,10 +1,10 @@
 #include "common.h"
 #include "menu/menu_i.h"
 #include "sys/bpe.h"
-#include "sys/sprite.h"
 #include <stdio.h>
 
 extern s32 File_GetSize(s32 id);
+extern void *Sprite_UnpackBounded(void *src, u32 srcSize, void *dst, u32 dstSize, s32 *rawSize);
 
 BootCard *gBootCard = NULL; /* 0x3B5908 */
 
