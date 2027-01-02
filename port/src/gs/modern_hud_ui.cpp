@@ -1468,20 +1468,45 @@ static void pause_menu_draw(void) {
     /* Manga-style title plate. */
     const char *title = MenuTranslation_Locale() != NULL &&
                         strncmp(MenuTranslation_Locale(), "es", 2) == 0 ? "Pausa" : "Pause";
-    const float titleSize = 27.0f * u;
+    /* Enlarge the existing title plate while keeping its original manga silhouette. */
+    const float titleSize = 32.4f * u;
     const ImVec2 titleMeasure = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, title);
     const float titleX = left + 7.0f * u;
     const float titleY = screenTop + 24.0f * u;
-    const float titleW = titleMeasure.x + 42.0f * u;
-    const float titleH = 43.0f * u;
+    const float titleW = titleMeasure.x + 50.4f * u;
+    const float titleH = 51.6f * u;
     const ImVec2 titlePoints[5] = {
         ImVec2(titleX, titleY), ImVec2(titleX + titleW, titleY),
-        ImVec2(titleX + titleW - 10.0f * u, titleY + titleH),
-        ImVec2(titleX + 5.0f * u, titleY + titleH), ImVec2(titleX, titleY + titleH - 5.0f * u)
+        ImVec2(titleX + titleW - 12.0f * u, titleY + titleH),
+        ImVec2(titleX + 6.0f * u, titleY + titleH), ImVec2(titleX, titleY + titleH - 6.0f * u)
     };
     dl->AddConvexPolyFilled(titlePoints, 5, IM_COL32(245, 241, 224, 255));
+
+    /* Fine halftone dots, gradually stronger toward the right edge. Keep every dot
+       inside the angled plate so the texture never spills onto the surrounding UI. */
+    const float dotStep = 5.5f * u;
+    const float dotRadius = 0.85f * u;
+    for (float dotY = titleY + 4.0f * u; dotY < titleY + titleH - 3.0f * u; dotY += dotStep) {
+        for (float dotX = titleX + 4.0f * u; dotX < titleX + titleW - 4.0f * u; dotX += dotStep) {
+            bool inside = false;
+            for (int edge = 0, previous = 4; edge < 5; previous = edge++) {
+                const ImVec2 &a = titlePoints[edge];
+                const ImVec2 &b = titlePoints[previous];
+                if (((a.y > dotY) != (b.y > dotY)) &&
+                    (dotX < (b.x - a.x) * (dotY - a.y) / (b.y - a.y) + a.x)) {
+                    inside = !inside;
+                }
+            }
+            if (!inside) continue;
+            const float horizontal = (dotX - titleX) / titleW;
+            const int dotAlpha = (int)(10.0f + 34.0f * horizontal);
+            dl->AddCircleFilled(ImVec2(dotX, dotY), dotRadius,
+                                IM_COL32(12, 14, 20, dotAlpha), 6);
+        }
+    }
+
     dl->AddPolyline(titlePoints, 5, IM_COL32(12, 14, 20, 255), ImDrawFlags_Closed, 2.5f * u);
-    dl->AddText(font, titleSize, ImVec2(titleX + 20.0f * u, titleY + (titleH - titleMeasure.y) * 0.5f),
+    dl->AddText(font, titleSize, ImVec2(titleX + 24.0f * u, titleY + (titleH - titleMeasure.y) * 0.5f),
                 IM_COL32(12, 14, 20, 255), title);
     dl->AddLine(ImVec2(titleX + titleW + 5.0f * u, titleY + titleH - 3.0f * u),
                 ImVec2(leftRight - 8.0f * u, titleY + titleH - 3.0f * u),
