@@ -1,8 +1,9 @@
 #include "common.h"
 #include "menu/menu_i.h"
 #include "sys/bpe.h"
-#include "sys/file.h"
 #include <stdio.h>
+
+extern s32 File_GetSize(s32 id);
 
 BootCard *gBootCard = NULL; /* 0x3B5908 */
 
