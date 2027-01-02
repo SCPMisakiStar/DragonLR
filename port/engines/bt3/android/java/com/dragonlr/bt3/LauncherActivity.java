@@ -195,6 +195,7 @@ public class LauncherActivity extends Activity {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
             {"Drivers","Drivers"},
+            {"Detectando GPU y controladores...","Detecting GPU and graphics drivers..."},
             {"Actualizar detección","Refresh detection"},
             {"Opciones de desarrollador de Android","Android developer options"},
             {"GPU / RENDERER","GPU / RENDERER"},
@@ -2053,12 +2054,27 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Actualizar detección", true);
         addMenuOption(currentMenuColumn, "Opciones de desarrollador de Android", true);
-        addSettingNote(currentMenuColumn,
-                launcherTextLines(GraphicsDriverManager.getReport(this)));
+        TextView report = createPanelText(launcherText("Detectando GPU y controladores..."), 11, Color.LTGRAY);
+        report.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        report.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams reportParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        reportParams.topMargin = dp(8);
+        reportParams.bottomMargin = dp(10);
+        currentMenuColumn.addView(report, reportParams);
         currentMenuRoot = root;
         menuScreen = 13;
         displayMenuRoot(root);
         applyImmersiveMode();
+
+        // EGL probing creates a temporary off-screen context, so keep it off the UI thread.
+        Thread probe = new Thread(() -> {
+            String result = launcherTextLines(GraphicsDriverManager.getReport(this));
+            runOnUiThread(() -> {
+                if (menuScreen == 13 && report.getParent() != null) report.setText(result);
+            });
+        }, "dragonlr-gpu-driver-probe");
+        probe.start();
     }
 
     private void openAndroidDriverSettings() {
