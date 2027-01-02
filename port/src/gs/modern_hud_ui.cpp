@@ -1534,6 +1534,8 @@ static void pause_menu_draw(void) {
     const char firstGlyph[] = { title[0], 0 };
     const float glyphSize = titleSize * 1.42f;
     const ImVec2 glyphMeasure = font->CalcTextSizeA(glyphSize, FLT_MAX, 0.0f, firstGlyph);
+    const float glyphX = titleX + 13.0f * u;
+    const float glyphY = titleY + (titleH - glyphMeasure.y) * 0.5f - 1.0f * u;
     /* Use the measured glyph box: this ImGui version does not expose per-glyph metrics on ImFont. */
     const float pLeft = glyphX;
     const float pTop = glyphY;
