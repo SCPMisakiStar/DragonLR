@@ -721,7 +721,7 @@ void PauseMenu_Init(void) {
 #endif
     BtlMenu_Init();
 #ifdef PORT
-    if (sPauseMenuTraining.count == 3) {
+    if (sPauseMenuTraining.count >= 4) {
         BtlMenu_Reset(&sPauseMenuTraining);
     }
     gPortBtlMenuLive = 1;
