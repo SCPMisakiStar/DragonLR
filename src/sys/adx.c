@@ -229,8 +229,13 @@ void Adx_SetMono(s32 mono) {
     ADXT_SetOutputMono(mono != 0);
 }
 
+/* Last file started on the BGM player; -1 when none is known. */
+static s32 sBgmCurrentId = -1;
+s32 Bgm_GetCurrentId(void) { return sBgmCurrentId; }
+
 /* Plays music file `id` on the BGM player. */
 void Bgm_PlayEx(s32 id, s32 vol, s32 pan) {
+    sBgmCurrentId = id;
     Adx_Play(ADX_CH_BGM, id, vol, pan);
 }
 
@@ -241,6 +246,7 @@ void Bgm_Play(s32 id) {
 
 /* Stops the BGM player. */
 void Bgm_Stop(void) {
+    sBgmCurrentId = -1;
     Adx_Stop(ADX_CH_BGM);
 }
 
