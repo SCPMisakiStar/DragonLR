@@ -60,6 +60,21 @@ public final class DriverPackageManager {
         }
     }
 
+    /** A driver installed under app-private files/, ready for the native Vulkan loader. */
+    public static final class LaunchConfig {
+        public final String id;
+        public final String directory;
+        public final String libraryName;
+        public final String hookLibraryDirectory;
+
+        LaunchConfig(String id, String directory, String libraryName, String hookLibraryDirectory) {
+            this.id = id;
+            this.directory = directory;
+            this.libraryName = libraryName;
+            this.hookLibraryDirectory = hookLibraryDirectory;
+        }
+    }
+
     private static final String API_MALISX2 =
             "https://api.github.com/repos/bmdhacks/malisx2/releases/latest";
     private static final String API_TURNIP_STABLE =
@@ -77,7 +92,9 @@ public final class DriverPackageManager {
         String selected = context.getApplicationContext()
                 .getSharedPreferences(PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
                 .getString(PREF_SELECTED_DRIVER, "system");
-        return selected == null || selected.trim().isEmpty() ? "system" : selected;
+        if (selected == null || selected.trim().isEmpty() || "system".equals(selected)) return "system";
+        return selected.matches("[A-Za-z0-9._-]{1,120}") && !selected.contains("..")
+                ? selected : "system";
     }
 
     /** Selects Android's own graphics stack; no vendor library is copied or replaced. */
@@ -369,6 +386,163 @@ public final class DriverPackageManager {
                 }
             }
         }
+    }
+
+    /** Installs a previously verified MaliSX2 pack transactionally into internal app storage. */
+    public static LaunchConfig installDownloaded(Context context, File archive) throws Exception {
+        if (archive == null || !archive.isFile()) throw new Exception("El ZIP descargado ya no existe.");
+        File sidecar = new File(archive.getAbsolutePath() + ".json");
+        JSONObject packageInfo;
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(sidecar));
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (output.size() + count > 64 * 1024) throw new Exception("Metadatos del paquete demasiado grandes.");
+                output.write(buffer, 0, count);
+            }
+            packageInfo = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+        }
+        String expectedSha = packageInfo.optString("sha256", "");
+        long expectedSize = packageInfo.optLong("size", -1);
+        if (expectedSha.length() != 64 || expectedSize != archive.length() ||
+                !expectedSha.equalsIgnoreCase(sha256(archive))) {
+            throw new Exception("El ZIP ya no coincide con el SHA-256 verificado; instalación cancelada.");
+        }
+        validateAdrenoToolsArchive(archive);
+
+        File temporary = null;
+        try (ZipFile zip = new ZipFile(archive)) {
+            ZipEntry metadataEntry = zip.getEntry("meta.json");
+            if (metadataEntry == null) throw new Exception("Falta meta.json.");
+            JSONObject driverMetadata;
+            try (InputStream input = zip.getInputStream(metadataEntry);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 64 * 1024) throw new Exception("meta.json demasiado grande.");
+                    output.write(buffer, 0, count);
+                }
+                driverMetadata = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            }
+            String libraryName = driverMetadata.optString("libraryName", "");
+            if (!libraryName.toLowerCase(Locale.ROOT).contains("malisx2")) {
+                throw new Exception("Este instalador solo admite paquetes MaliSX2 por ahora.");
+            }
+            String id = safeId(packageInfo.optString("id", "malisx2-" +
+                    packageInfo.optString("version", "unknown")));
+            if (!id.matches("[A-Za-z0-9._-]{1,120}") || id.contains("..")) {
+                throw new Exception("Identificador de paquete no válido.");
+            }
+
+            File root = new File(context.getFilesDir(), "gpu-drivers/installed");
+            if (!root.isDirectory() && !root.mkdirs()) throw new Exception("No se pudo crear el almacenamiento privado.");
+            temporary = new File(root, "." + id + ".installing");
+            deleteRecursively(temporary);
+            if (!temporary.mkdirs()) throw new Exception("No se pudo preparar la instalación temporal.");
+
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory()) throw new Exception("El ZIP contiene una carpeta inesperada.");
+                String name = entry.getName();
+                if (name == null || !name.matches("[A-Za-z0-9._+-]+") ||
+                        name.contains("..") || name.indexOf((char) 92) >= 0) {
+                    throw new Exception("Nombre de archivo interno no seguro.");
+                }
+                File outputFile = new File(temporary, name);
+                if (!outputFile.getCanonicalFile().getParentFile().equals(temporary.getCanonicalFile())) {
+                    throw new Exception("La ruta de extracción sale del directorio privado.");
+                }
+                long written = 0;
+                try (InputStream input = new BufferedInputStream(zip.getInputStream(entry));
+                     FileOutputStream file = new FileOutputStream(outputFile);
+                     BufferedOutputStream output = new BufferedOutputStream(file)) {
+                    byte[] buffer = new byte[32 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        written += count;
+                        if (written > entry.getSize() || written > 128L * 1024L * 1024L) {
+                            throw new Exception("Un archivo excedió el tamaño declarado en el ZIP.");
+                        }
+                        output.write(buffer, 0, count);
+                    }
+                    output.flush();
+                    file.getFD().sync();
+                }
+                if (written != entry.getSize()) throw new Exception("Extracción incompleta de " + name + ".");
+            }
+
+            File library = new File(temporary, libraryName);
+            if (!library.isFile() || library.length() < 64) {
+                throw new Exception("No se extrajo la biblioteca Vulkan principal.");
+            }
+            File packageCopy = new File(temporary, "dragonlr-package.json");
+            try (FileOutputStream output = new FileOutputStream(packageCopy)) {
+                output.write(packageInfo.toString(2).getBytes("UTF-8"));
+                output.getFD().sync();
+            }
+
+            File destination = new File(root, id);
+            deleteRecursively(destination);
+            if (!temporary.renameTo(destination)) throw new Exception("No se pudo finalizar la instalación.");
+            temporary = null;
+            context.getApplicationContext().getSharedPreferences(
+                    PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
+                    .edit().putString(PREF_SELECTED_DRIVER, id).commit();
+            return new LaunchConfig(id, destination.getAbsolutePath() + File.separator,
+                    libraryName, context.getApplicationInfo().nativeLibraryDir);
+        } finally {
+            if (temporary != null) deleteRecursively(temporary);
+        }
+    }
+
+    /** Returns null for the system profile or when the saved custom package is unavailable. */
+    public static LaunchConfig getSelectedLaunchConfig(Context context) {
+        String id = getSelectedDriverId(context);
+        if ("system".equals(id)) return null;
+        try {
+            File root = new File(context.getFilesDir(), "gpu-drivers/installed");
+            File directory = new File(root, id);
+            if (!directory.getCanonicalPath().startsWith(root.getCanonicalPath() + File.separator)) return null;
+            File metadataFile = new File(directory, "meta.json");
+            if (!metadataFile.isFile() || metadataFile.length() <= 0 || metadataFile.length() > 64 * 1024) return null;
+            JSONObject metadata;
+            try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(metadataFile));
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 64 * 1024) return null;
+                    output.write(buffer, 0, count);
+                }
+                metadata = new JSONObject(new String(output.toByteArray(), "UTF-8"));
+            }
+            String libraryName = metadata.optString("libraryName", "");
+            if (!libraryName.matches("[A-Za-z0-9._+-]+\\.so") ||
+                    !libraryName.toLowerCase(Locale.ROOT).contains("malisx2") ||
+                    libraryName.contains("..")) return null;
+            File library = new File(directory, libraryName);
+            if (!library.isFile() || library.length() < 64) return null;
+            return new LaunchConfig(id, directory.getAbsolutePath() + File.separator,
+                    libraryName, context.getApplicationInfo().nativeLibraryDir);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public static void selectSystemDriver(Context context) {
+        context.getApplicationContext()
+                .getSharedPreferences(PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
+                .edit().putString(PREF_SELECTED_DRIVER, "system").apply();
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteRecursively(child);
+        file.delete();
     }
 
     public static List<File> listDownloaded(Context context) {
