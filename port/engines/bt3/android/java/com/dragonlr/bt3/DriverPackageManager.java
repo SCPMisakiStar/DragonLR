@@ -532,12 +532,6 @@ public final class DriverPackageManager {
         }
     }
 
-    public static void selectSystemDriver(Context context) {
-        context.getApplicationContext()
-                .getSharedPreferences(PREFS_DRIVER_SELECTION, Context.MODE_PRIVATE)
-                .edit().putString(PREF_SELECTED_DRIVER, "system").apply();
-    }
-
     private static void deleteRecursively(File file) {
         if (file == null || !file.exists()) return;
         File[] children = file.listFiles();
