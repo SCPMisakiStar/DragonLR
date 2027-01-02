@@ -18,7 +18,7 @@ target_compile_options(linkernsbypass PRIVATE -Wall -Wextra)
 target_link_libraries(linkernsbypass PUBLIC android dl)
 
 add_library(adrenotools STATIC src/driver.cpp)
-target_include_directories(adrenotools PUBLIC include PRIVATE src/hook lib/linkernsbypass)
+target_include_directories(adrenotools PUBLIC include PRIVATE src src/hook lib/linkernsbypass)
 target_compile_options(adrenotools PRIVATE -Wall -Wextra)
 target_link_libraries(adrenotools PUBLIC linkernsbypass android dl log)
 
