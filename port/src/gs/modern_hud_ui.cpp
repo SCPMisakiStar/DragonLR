@@ -1335,6 +1335,10 @@ static void pause_menu_draw(void) {
     static char sArtworkPath[FP_PATH] = {};
     static int sArtworkChara = 0;
     static int sArtworkCostume = 0;
+    static int sSparkleCursor = -1;
+    static int sSubSparkleCursor = -1;
+    static double sSparkleStart = 0.0;
+    static double sSubSparkleStart = 0.0;
 
     sPauseMenuPending.store(false, std::memory_order_release);
     {
@@ -1346,6 +1350,7 @@ static void pause_menu_draw(void) {
         sPauseMenuDrawn.store(false, std::memory_order_release);
         sArtworkChosen = false;
         sArtworkPath[0] = '\0';
+        sSparkleCursor = sSubSparkleCursor = -1;
         return;
     }
     if (!Port_GameplayModern()) {
@@ -1586,14 +1591,35 @@ static void pause_menu_draw(void) {
         IM_COL32(80, 220, 155, 255), IM_COL32(255, 125, 55, 255),
         IM_COL32(255, 105, 205, 255), IM_COL32(120, 220, 245, 255)
     };
-    auto drawSelectedSparkle = [&](float centerX, float centerY, float radius, int index) {
-        const float inner = radius * 0.30f;
-        const ImVec2 points[8] = {
-            ImVec2(centerX, centerY - radius), ImVec2(centerX + inner, centerY - inner),
-            ImVec2(centerX + radius, centerY), ImVec2(centerX + inner, centerY + inner),
-            ImVec2(centerX, centerY + radius), ImVec2(centerX - inner, centerY + inner),
-            ImVec2(centerX - radius, centerY), ImVec2(centerX - inner, centerY - inner)
+    const double sparkleNow = ImGui::GetTime();
+    if (sSparkleCursor != snapshot.cursor) {
+        sSparkleCursor = snapshot.cursor;
+        sSparkleStart = sparkleNow;
+    }
+    if (sSubSparkleCursor != snapshot.subCursor || snapshot.subCount <= 0) {
+        sSubSparkleCursor = snapshot.subCursor;
+        sSubSparkleStart = sparkleNow;
+    }
+    auto drawSelectedSparkle = [&](float centerX, float centerY, float radius, int index, double startedAt) {
+        const float elapsed = (float)fmax(0.0, sparkleNow - startedAt);
+        const float entrance = fminf(1.0f, elapsed / 0.24f);
+        const float eased = 1.0f - (1.0f - entrance) * (1.0f - entrance);
+        const float animatedRadius = radius * (0.35f + 0.65f * eased);
+        /* Hold the initial orientation during the pop-in, then rotate continuously and slowly. */
+        const float angle = elapsed <= 0.24f ? 0.0f : (elapsed - 0.24f) * 0.72f;
+        const float inner = animatedRadius * 0.30f;
+        const ImVec2 local[8] = {
+            ImVec2(0.0f, -animatedRadius), ImVec2(inner, -inner),
+            ImVec2(animatedRadius, 0.0f), ImVec2(inner, inner),
+            ImVec2(0.0f, animatedRadius), ImVec2(-inner, inner),
+            ImVec2(-animatedRadius, 0.0f), ImVec2(-inner, -inner)
         };
+        const float cs = cosf(angle), sn = sinf(angle);
+        ImVec2 points[8];
+        for (int point = 0; point < 8; ++point) {
+            points[point] = ImVec2(centerX + local[point].x * cs - local[point].y * sn,
+                                   centerY + local[point].x * sn + local[point].y * cs);
+        }
         const ImU32 accent = sparkleColors[index % (int)(sizeof(sparkleColors) / sizeof(sparkleColors[0]))];
         dl->AddConvexPolyFilled(points, 8, accent);
     };
@@ -1631,7 +1657,7 @@ static void pause_menu_draw(void) {
         const ImVec2 textAt(left + 22.5f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
         if (selected) {
-            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(9.0f * u, rowHeight * 0.23f), i);
+            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(9.0f * u, rowHeight * 0.23f), i, sSparkleStart);
             selectedRowY = y;
             selectedRowWidth = capsuleWidth;
         }
@@ -1671,7 +1697,7 @@ static void pause_menu_draw(void) {
             dl->AddText(font, subTextSize, ImVec2(subX + 20.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
             if (selected)
                 drawSelectedSparkle(subX + subWidth - 18.0f * u, y + subRowHeight * 0.5f,
-                                    fminf(8.0f * u, subRowHeight * 0.22f), i + 3);
+                                    fminf(8.0f * u, subRowHeight * 0.22f), i + 3, sSubSparkleStart);
         }
     }
 
