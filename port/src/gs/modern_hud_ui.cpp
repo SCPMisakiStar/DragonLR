@@ -1661,7 +1661,12 @@ static void pause_menu_draw(void) {
         const ImVec2 textAt(left + 22.5f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
         if (selected) {
-            drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f, fminf(11.25f * u, rowHeight * 0.29f), i, sSparkleStart);
+            /* When a child menu is open, its selected entry owns the sparkle;
+               keep the parent entry highlighted without a competing sparkle. */
+            if (snapshot.subCount <= 0) {
+                drawSelectedSparkle(b.x - 20.0f * u, y + rowHeight * 0.5f,
+                                    fminf(11.25f * u, rowHeight * 0.29f), i, sSparkleStart);
+            }
             selectedRowY = y;
             selectedRowWidth = capsuleWidth;
         }
