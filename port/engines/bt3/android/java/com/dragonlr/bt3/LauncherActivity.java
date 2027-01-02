@@ -2073,10 +2073,14 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         String selectedDriver = DriverPackageManager.getSelectedDriverId(this);
         addMenuOption(currentMenuColumn, ("system".equals(selectedDriver) ? "✓  " : "") + "Predeterminado del sistema", true);
-        addSettingNote(currentMenuColumn, launcherText("Usa el controlador Vulkan/OpenGL ES que Android proporciona al dispositivo. Es la opción segura y permanece disponible como recuperación. Los paquetes externos descargados todavía no se pueden activar."));
+        DriverPackageManager.LaunchConfig activeDriver = DriverPackageManager.getSelectedLaunchConfig(this);
+        addSettingNote(currentMenuColumn, launcherText("El perfil del sistema es la opción segura y de recuperación. MaliSX2 sustituye únicamente el HAL Vulkan para este proceso; OpenGL ES sigue usando el controlador del sistema."));
+        if (activeDriver != null) {
+            addSettingNote(currentMenuColumn, launcherText("Driver Vulkan activo: ") + activeDriver.id +
+                    "\\n" + activeDriver.libraryName);
+        }
         addMenuOption(currentMenuColumn, "Descargar MaliSX2 (Mali)", true);
-        addMenuOption(currentMenuColumn, "Descargar Turnip estable (Adreno)", true);
-        addMenuOption(currentMenuColumn, "Descargar Turnip AIO experimental (Adreno)", true);
+        addSettingNote(currentMenuColumn, launcherText("Adreno/Turnip queda pospuesto hasta disponer de un dispositivo Adreno para validar su carga."));
         addMenuOption(currentMenuColumn, "Paquetes descargados", true);
         addMenuOption(currentMenuColumn, "Actualizar detección", true);
         addMenuOption(currentMenuColumn, "Opciones de desarrollador de Android", true);
@@ -2126,16 +2130,55 @@ public class LauncherActivity extends Activity {
             addSettingNote(currentMenuColumn, launcherText("No hay paquetes de drivers descargados."));
         } else {
             for (File file : packages) {
+                addMenuOption(currentMenuColumn, "Instalar y activar · " + file.getName(), true);
                 addMenuOption(currentMenuColumn, "Eliminar paquete · " + file.getName(), true);
                 addSettingNote(currentMenuColumn, launcherTextLines(DriverPackageManager.getPackageDetails(file)));
             }
         }
+        DriverPackageManager.LaunchConfig active = DriverPackageManager.getSelectedLaunchConfig(this);
+        addSettingNote(currentMenuColumn, launcherText(active == null
+                ? "No hay un driver personalizado instalado y seleccionado."
+                : "Driver seleccionado: " + active.id + " · " + active.libraryName));
         addSettingNote(currentMenuColumn,
-                launcherText("Los ZIP se guardan en el almacenamiento privado de la aplicación y se verifican con SHA-256. Aún no están activados."));
+                launcherText("Instalar verifica otra vez el SHA-256 y extrae el paquete en files/ privado. La selección se aplica al siguiente inicio del juego; Predeterminado del sistema permite volver atrás."));
         currentMenuRoot = root;
         menuScreen = 14;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+    private void installDownloadedDriver(String fileName) {
+        File selected = null;
+        for (File file : DriverPackageManager.listDownloaded(this)) {
+            if (file.getName().equals(fileName)) { selected = file; break; }
+        }
+        if (selected == null) {
+            Toast.makeText(this, launcherText("El paquete ya no está disponible."), Toast.LENGTH_LONG).show();
+            showDownloadedDriversMenu();
+            return;
+        }
+        final File archive = selected;
+        Toast.makeText(this, launcherText("Verificando e instalando MaliSX2..."), Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            String message;
+            boolean success = false;
+            try {
+                DriverPackageManager.LaunchConfig installed =
+                        DriverPackageManager.installDownloaded(getApplicationContext(), archive);
+                message = "MaliSX2 instalado y seleccionado: " + installed.id;
+                success = true;
+            } catch (Exception error) {
+                message = "No se pudo instalar MaliSX2: " +
+                        (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+            }
+            final String result = message;
+            final boolean installed = success;
+            runOnUiThread(() -> {
+                Toast.makeText(this, launcherText(result), Toast.LENGTH_LONG).show();
+                if (menuScreen == 14) showDownloadedDriversMenu();
+                else if (menuScreen == 13) showDriversMenu();
+            });
+        }, "dragonlr-driver-install").start();
     }
 
     private void confirmDeleteDriverPackage(String fileName) {
@@ -4987,6 +5030,8 @@ public class LauncherActivity extends Activity {
             downloadGraphicsDriver("turnip-aio");
         } else if (menuScreen == 13 && "Paquetes descargados".contentEquals(selectedText)) {
             showDownloadedDriversMenu();
+        } else if (menuScreen == 14 && selectedText.toString().startsWith("Instalar y activar · ")) {
+            installDownloadedDriver(selectedText.toString().substring("Instalar y activar · ".length()));
         } else if (menuScreen == 14 && selectedText.toString().startsWith("Eliminar paquete · ")) {
             confirmDeleteDriverPackage(selectedText.toString().substring("Eliminar paquete · ".length()));
         } else if (menuScreen == 13 && "Actualizar detección".contentEquals(selectedText)) {
@@ -5428,6 +5473,21 @@ public class LauncherActivity extends Activity {
         game.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
         // Used only for TLOT-gated native startup diagnostics.
         game.putExtra("dragonlr.tlot.enabled", isTlotIsoIdentificationEnabled());
+        DriverPackageManager.LaunchConfig gpuDriver = DriverPackageManager.getSelectedLaunchConfig(this);
+        if (gpuDriver != null) {
+            game.putExtra("dragonlr.gpu.driver", gpuDriver.id);
+            game.putExtra("dragonlr.gpu.driver_dir", gpuDriver.directory);
+            game.putExtra("dragonlr.gpu.driver_library", gpuDriver.libraryName);
+            game.putExtra("dragonlr.gpu.hook_dir", gpuDriver.hookLibraryDirectory);
+            DiagnosticsManager.record("Vulkan driver requested: " + gpuDriver.id +
+                    " library=" + gpuDriver.libraryName);
+        } else {
+            if (!"system".equals(DriverPackageManager.getSelectedDriverId(this))) {
+                DriverPackageManager.selectSystemDriver(this);
+                DiagnosticsManager.record("Selected custom Vulkan driver is unavailable; reverting to system profile.");
+            }
+            game.putExtra("dragonlr.gpu.driver", "system");
+        }
         DiagnosticsManager.record("Lanzando motor nativo. Instalacion: " + folder);
         startActivity(game);
     }
