@@ -2121,7 +2121,7 @@ public class LauncherActivity extends Activity {
         } else {
             for (File file : packages) {
                 addMenuOption(currentMenuColumn, "Eliminar paquete · " + file.getName(), true);
-                addSettingNote(currentMenuColumn, DriverPackageManager.getPackageDetails(file));
+                addSettingNote(currentMenuColumn, launcherTextLines(DriverPackageManager.getPackageDetails(file)));
             }
         }
         addSettingNote(currentMenuColumn,
