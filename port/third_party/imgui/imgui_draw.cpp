@@ -2316,7 +2316,7 @@ void ImGui::AddDrawListToDrawDataEx(ImDrawData* draw_data, ImVector<ImDrawList*>
     const uintptr_t idx_expected = idx_data + (uintptr_t)draw_list->IdxBuffer.Size * sizeof(ImDrawIdx);
     if (draw_list->VtxBuffer.Size != 0 && vtx_write != vtx_expected) {
         fprintf(stderr,
-                "bt3: imgui draw-list VTX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\\n",
+                "bt3: imgui draw-list VTX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\n",
                 draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
                 draw_list->CmdBuffer.Size, draw_list->VtxBuffer.Size, draw_list->VtxBuffer.Capacity,
                 draw_list->IdxBuffer.Size, draw_list->IdxBuffer.Capacity, (void *)draw_list->_VtxWritePtr,
@@ -2324,7 +2324,7 @@ void ImGui::AddDrawListToDrawDataEx(ImDrawData* draw_data, ImVector<ImDrawList*>
     }
     if (draw_list->IdxBuffer.Size != 0 && idx_write != idx_expected) {
         fprintf(stderr,
-                "bt3: imgui draw-list IDX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\\n",
+                "bt3: imgui draw-list IDX mismatch owner=%s list=%p cmd=%d vtx=%d/%d idx=%d/%d write=%p expected=%p current_idx=%u flags=%x\n",
                 draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
                 draw_list->CmdBuffer.Size, draw_list->VtxBuffer.Size, draw_list->VtxBuffer.Capacity,
                 draw_list->IdxBuffer.Size, draw_list->IdxBuffer.Capacity, (void *)draw_list->_IdxWritePtr,
@@ -2333,7 +2333,7 @@ void ImGui::AddDrawListToDrawDataEx(ImDrawData* draw_data, ImVector<ImDrawList*>
     if (!(draw_list->Flags & ImDrawListFlags_AllowVtxOffset) &&
         (int)draw_list->_VtxCurrentIdx != draw_list->VtxBuffer.Size) {
         fprintf(stderr,
-                "bt3: imgui draw-list INDEX-COUNT mismatch owner=%s list=%p current_idx=%u vtx=%d flags=%x\\n",
+                "bt3: imgui draw-list INDEX-COUNT mismatch owner=%s list=%p current_idx=%u vtx=%d flags=%x\n",
                 draw_list->_OwnerName != NULL ? draw_list->_OwnerName : "(null)", (void *)draw_list,
                 draw_list->_VtxCurrentIdx, draw_list->VtxBuffer.Size, (unsigned)draw_list->Flags);
     }
