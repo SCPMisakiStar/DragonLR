@@ -1315,14 +1315,21 @@ static bool result_draw(void) {
    Its contents and selection come from the native BtlMenu tree; no actions are handled here. */
 static void pause_menu_draw(void) {
     PauseMenuSnapshot snapshot;
+    static bool sArtworkChosen = false;
+    static char sArtworkPath[FP_PATH] = {};
+    static int sArtworkChara = 0;
+    static int sArtworkCostume = 0;
+
     sPauseMenuPending.store(false, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(sPauseMenuMutex);
         snapshot = sPauseMenu;
     }
-    if (!snapshot.visible) {
+    if (!snapshot.visible || snapshot.count <= 0) {
         pause_menu_diag("draw", 1, 0, snapshot.count);
         sPauseMenuDrawn.store(false, std::memory_order_release);
+        sArtworkChosen = false;
+        sArtworkPath[0] = '\0';
         return;
     }
     if (!Port_GameplayModern()) {
@@ -1342,11 +1349,17 @@ static void pause_menu_draw(void) {
     }
 
     const float u = (float)gUiPresentH / 448.0f;
-    const float left = (float)gUiPresentX;
-    const float rowHeight = fminf(28.0f * u, ((float)gUiPresentH - 96.0f * u) / (float)snapshot.count);
-    const float fontSize = 21.0f * u * fminf(1.0f, rowHeight / (28.0f * u));
-    const float bottom = (float)(gUiPresentY + gUiPresentH) - 68.0f * u;
-    const float base = bottom - (float)snapshot.count * rowHeight;
+    const float screenLeft = (float)gUiPresentX;
+    const float screenTop = (float)gUiPresentY;
+    const float screenRight = screenLeft + (float)gUiPresentW;
+    const float screenBottom = screenTop + (float)gUiPresentH;
+    const float margin = 24.0f * u;
+    const float leftWidth = (float)gUiPresentW * 0.49f;
+    const float left = screenLeft + margin;
+    const float leftRight = screenLeft + leftWidth;
+    const float artLeft = leftRight + 4.0f * u;
+    const float artRight = screenRight - margin;
+    const float fontSize = fmaxf(12.0f * u, fminf(21.0f * u, 25.0f * u));
     ImFont *font = game_font();
     if (font == NULL) font = ImGui::GetFont();
     if (font == NULL) {
@@ -1356,40 +1369,111 @@ static void pause_menu_draw(void) {
     }
     ImDrawList *dl = ImGui::GetForegroundDrawList();
 
-    float widestLabel = 0.0f;
-    for (int i = 0; i < snapshot.count; ++i) {
-        const char *label = duel_result_visible_label(font, snapshot.labels[i]);
-        const float measured = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label).x;
-        if (measured > widestLabel) widestLabel = measured;
+    /* Choose once per opening, from every occupied slot on both teams. */
+    if (!sArtworkChosen) {
+        FpState state;
+        struct ArtworkCandidate {
+            const FpMember *member;
+        } candidates[FP_MEMBERS * 2];
+        int candidateCount = 0;
+        if (PortPanels_Read(&state) && state.battle) {
+            for (int side = 0; side < 2; ++side) {
+                for (int member = 0; member < FP_MEMBERS; ++member) {
+                    const FpMember &fighter = state.side[side].m[member];
+                    if (fighter.present && fighter.path[0] != '\0' && candidateCount < FP_MEMBERS * 2) {
+                        candidates[candidateCount++].member = &fighter;
+                    }
+                }
+            }
+        }
+        if (candidateCount > 0) {
+            const FpMember &chosen = *candidates[(unsigned)rand() % (unsigned)candidateCount].member;
+            snprintf(sArtworkPath, sizeof(sArtworkPath), "%s", chosen.path);
+            sArtworkChara = chosen.chara;
+            sArtworkCostume = chosen.costume;
+        } else {
+            sArtworkPath[0] = '\0';
+        }
+        sArtworkChosen = true;
     }
-    const float capsuleWidth = fminf((float)gUiPresentW - 48.0f * u,
-                                     fmaxf(142.0f * u, widestLabel + 42.0f * u));
 
-    dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
-                     ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
-    for (int i = 0; i < snapshot.count; ++i) {
+    dl->PushClipRect(ImVec2(screenLeft, screenTop), ImVec2(screenRight, screenBottom), true);
+
+    /* The selected character's full select-screen artwork, not the 3D fighter or the face crop. */
+    if (sArtworkPath[0] != '\0' && artRight > artLeft) {
+        SDL_GPUTexture *texture = NULL;
+        float hx = 0.0f, hy = 0.0f, hs = 0.0f, fx = 0.0f, fy = 0.0f;
+        if (FightPanels_Art(sArtworkPath, sArtworkChara, sArtworkCostume, &texture, &hx, &hy, &hs, &fx, &fy) &&
+            texture != NULL) {
+            const float availableW = artRight - artLeft;
+            const float availableH = (float)gUiPresentH - 28.0f * u;
+            const float scale = fminf(availableW / 256.0f, availableH / 512.0f) * 0.96f;
+            const float imageW = 256.0f * scale;
+            const float imageH = 512.0f * scale;
+            const float imageX = artLeft + (availableW - imageW) * 0.5f;
+            const float imageY = screenTop + ((float)gUiPresentH - imageH) * 0.5f;
+            const ImTextureRef imageTexture((ImTextureID)(intptr_t)texture);
+            dl->AddImage(imageTexture, ImVec2(imageX, imageY), ImVec2(imageX + imageW, imageY + imageH),
+                         ImVec2(0.0f, 0.0003f), ImVec2(1.0f, 0.3330f),
+                         IM_COL32(255, 255, 255, 238));
+        }
+    }
+
+    /* Manga-style title plate. */
+    const char *title = MenuTranslation_Locale() != NULL &&
+                        strncmp(MenuTranslation_Locale(), "es", 2) == 0 ? "Pausa" : "Pause";
+    const float titleSize = 27.0f * u;
+    const ImVec2 titleMeasure = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, title);
+    const float titleX = left + 7.0f * u;
+    const float titleY = screenTop + 24.0f * u;
+    const float titleW = titleMeasure.x + 42.0f * u;
+    const float titleH = 43.0f * u;
+    const ImVec2 titlePoints[5] = {
+        ImVec2(titleX, titleY), ImVec2(titleX + titleW, titleY),
+        ImVec2(titleX + titleW - 10.0f * u, titleY + titleH),
+        ImVec2(titleX + 5.0f * u, titleY + titleH), ImVec2(titleX, titleY + titleH - 5.0f * u)
+    };
+    dl->AddConvexPolyFilled(titlePoints, 5, IM_COL32(245, 241, 224, 255));
+    dl->AddPolyline(titlePoints, 5, IM_COL32(12, 14, 20, 255), ImDrawFlags_Closed, 2.5f * u);
+    dl->AddText(font, titleSize, ImVec2(titleX + 20.0f * u, titleY + (titleH - titleMeasure.y) * 0.5f),
+                IM_COL32(12, 14, 20, 255), title);
+    dl->AddLine(ImVec2(titleX + titleW + 5.0f * u, titleY + titleH - 3.0f * u),
+                ImVec2(leftRight - 8.0f * u, titleY + titleH - 3.0f * u),
+                IM_COL32(235, 55, 48, 230), 3.0f * u);
+
+    /* Each capsule follows its own label width; the rows share the available vertical space. */
+    const float rowsTop = titleY + titleH + 20.0f * u;
+    const float rowsBottom = screenBottom - 26.0f * u;
+    const float rowsHeight = fmaxf(1.0f, rowsBottom - rowsTop);
+    const float rowGap = fminf(10.0f * u, rowsHeight / (float)(snapshot.count * 4));
+    const float rowHeight = fminf(35.0f * u,
+                                  (rowsHeight - rowGap * (float)(snapshot.count - 1)) / (float)snapshot.count);
+    const float totalHeight = rowHeight * (float)snapshot.count + rowGap * (float)(snapshot.count - 1);
+    const float firstY = rowsTop + (rowsHeight - totalHeight) * 0.5f;
+    const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
+    const float textSize = fminf(fontSize, rowHeight * 0.68f);
+
+    for (int i = 0; i < snapshot.count && i < 32; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
-        const float y = base + (float)i * rowHeight;
-        const ImVec2 a(left, y), b(left + capsuleWidth, y + rowHeight);
+        const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
+        const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 38.0f * u);
+        const float y = firstY + (float)i * (rowHeight + rowGap);
+        const ImVec2 a(left, y);
+        const ImVec2 b(left + capsuleWidth, y + rowHeight);
         const bool selected = i == snapshot.cursor;
         const bool disabled = (snapshot.flags[i] & 1u) != 0;
-        const ImU32 fill = selected ? IM_COL32(244, 255, 63, 128) : IM_COL32(0, 0, 0, 128);
-        const ImU32 textColor = disabled ? IM_COL32(145, 145, 145, 255) :
-                                selected ? IM_COL32(244, 255, 63, 255) : IM_COL32(255, 255, 255, 255);
-        dl->AddRectFilled(a, b, disabled ? IM_COL32(0, 0, 0, 96) : fill, 11.0f * u,
-                          ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight);
-
-        const ImVec2 measuredSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label);
-        const ImVec2 textAt(left + 15.0f * u, y + (rowHeight - measuredSize.y) * 0.5f);
-        const ImU32 outlineColor = IM_COL32(0, 0, 0, 255);
-        const float outline = 1.0f * u;
-        dl->AddText(font, fontSize, ImVec2(textAt.x - outline, textAt.y), outlineColor, label);
-        dl->AddText(font, fontSize, ImVec2(textAt.x + outline, textAt.y), outlineColor, label);
-        dl->AddText(font, fontSize, ImVec2(textAt.x, textAt.y - outline), outlineColor, label);
-        dl->AddText(font, fontSize, ImVec2(textAt.x, textAt.y + outline), outlineColor, label);
-        dl->AddText(font, fontSize, textAt, textColor, label);
-
+        const float radius = rowHeight * 0.48f;
+        const ImU32 fill = disabled ? IM_COL32(13, 16, 23, 165) :
+                           selected ? IM_COL32(245, 190, 48, 238) : IM_COL32(10, 14, 22, 205);
+        const ImU32 outline = selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(230, 235, 242, 190);
+        const ImU32 textColor = disabled ? IM_COL32(145, 150, 158, 255) :
+                                selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(250, 250, 250, 255);
+        dl->AddRectFilled(a, b, fill, radius);
+        dl->AddRect(a, b, outline, radius, 0, selected ? 2.2f * u : 1.2f * u);
+        const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
+        dl->AddText(font, textSize, textAt, textColor, label);
     }
+
     dl->PopClipRect();
     pause_menu_diag("draw", 0, 1, snapshot.count);
     sPauseMenuPending.store(true, std::memory_order_release);
