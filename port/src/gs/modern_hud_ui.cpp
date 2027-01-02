@@ -1469,12 +1469,12 @@ static void pause_menu_draw(void) {
     const char *title = MenuTranslation_Locale() != NULL &&
                         strncmp(MenuTranslation_Locale(), "es", 2) == 0 ? "Pausa" : "Pause";
     /* Enlarge the existing title plate while keeping its original manga silhouette. */
-    const float titleSize = 32.4f * u;
+    const float titleSize = 40.5f * u;
     const ImVec2 titleMeasure = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, title);
     const float titleX = left + 7.0f * u;
     const float titleY = screenTop + 24.0f * u;
-    const float titleW = titleMeasure.x + 50.4f * u;
-    const float titleH = 51.6f * u;
+    const float titleW = titleMeasure.x + 63.0f * u;
+    const float titleH = 64.5f * u;
     const ImVec2 titlePoints[5] = {
         ImVec2(titleX, titleY), ImVec2(titleX + titleW, titleY),
         ImVec2(titleX + titleW - 12.0f * u, titleY + titleH),
@@ -1484,8 +1484,8 @@ static void pause_menu_draw(void) {
 
     /* Fine halftone dots, gradually stronger toward the right edge. Keep every dot
        inside the angled plate so the texture never spills onto the surrounding UI. */
-    const float dotStep = 5.5f * u;
-    const float dotRadius = 0.85f * u;
+    const float dotStep = 4.6f * u;
+    const float dotRadius = 1.15f * u;
     for (float dotY = titleY + 4.0f * u; dotY < titleY + titleH - 3.0f * u; dotY += dotStep) {
         for (float dotX = titleX + 4.0f * u; dotX < titleX + titleW - 4.0f * u; dotX += dotStep) {
             bool inside = false;
@@ -1499,7 +1499,7 @@ static void pause_menu_draw(void) {
             }
             if (!inside) continue;
             const float horizontal = (dotX - titleX) / titleW;
-            const int dotAlpha = (int)(10.0f + 34.0f * horizontal);
+            const int dotAlpha = (int)(34.0f + 92.0f * horizontal);
             dl->AddCircleFilled(ImVec2(dotX, dotY), dotRadius,
                                 IM_COL32(12, 14, 20, dotAlpha), 6);
         }
@@ -1512,7 +1512,7 @@ static void pause_menu_draw(void) {
     const char firstGlyph[] = { title[0], 0 };
     const float glyphSize = titleSize * 1.42f;
     const ImVec2 glyphMeasure = font->CalcTextSizeA(glyphSize, FLT_MAX, 0.0f, firstGlyph);
-    const float glyphX = titleX + 13.0f * u;
+    const float glyphX = titleX + 16.25f * u;
     const float glyphY = titleY + (titleH - glyphMeasure.y) * 0.5f - 1.0f * u;
     const float stemW = glyphMeasure.x * 0.34f;
     const float bowlH = glyphMeasure.y * 0.58f;
@@ -1527,7 +1527,7 @@ static void pause_menu_draw(void) {
         ImVec2(glyphX, glyphY)
     };
     dl->AddText(font, glyphSize, ImVec2(glyphX, glyphY), IM_COL32(255, 255, 255, 255), firstGlyph);
-    const float pDotStep = 4.8f * u;
+    const float pDotStep = 4.2f * u;
     for (float py = glyphY + 3.0f * u; py < glyphY + bowlH - 2.0f * u; py += pDotStep) {
         for (float px = glyphX + 3.0f * u; px < glyphX + bowlW - 2.0f * u; px += pDotStep) {
             bool insideP = false;
@@ -1538,7 +1538,7 @@ static void pause_menu_draw(void) {
                     (px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x)) insideP = !insideP;
             }
             if (insideP)
-                dl->AddCircleFilled(ImVec2(px, py), 0.72f * u, IM_COL32(35, 25, 18, 125), 6);
+                dl->AddCircleFilled(ImVec2(px, py), 0.95f * u, IM_COL32(35, 25, 18, 175), 6);
         }
     }
     const float restX = glyphX + glyphMeasure.x + 2.0f * u;
