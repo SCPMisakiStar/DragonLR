@@ -25,7 +25,11 @@ The stable Turnip source currently publishes Mesa release packages for Adreno 6x
 
 Do not replace the Android system driver. Load an optional user-selected Vulkan driver only inside the BT3 process, and preserve the system driver as the default and recovery path.
 
-The most promising loader is [libadrenotools](https://github.com/bylaws/libadrenotools). Its `adrenotools_open_libvulkan` API creates a private Vulkan loader and can load a custom driver from the app's internal files directory. Its hook libraries must be packaged in the APK's native library directory; the API specifically requires legacy JNI library packaging. The driver directory must not be on shared storage.
+The first loader candidate is [libadrenotools](https://github.com/bylaws/libadrenotools), whose `adrenotools_open_libvulkan` API loads a custom Vulkan driver from an app-private directory. The library's documented support target is Android 9+ ARM64 and its hook libraries must be packaged in the APK's native library directory; its API specifically requires legacy JNI library packaging. The driver directory must never be on shared storage.
+
+Both current sources publish the AdrenoTools driver-pack layout: a root-level `meta.json` (schemaVersion 1), a root-level main Vulkan shared library named by `libraryName`, and optional license/dependency files. The Turnip source explicitly documents this layout; MaliSX2's Android README explicitly says its Android HAL is distributed as a library plus `meta.json` in an AdrenoTools ZIP and loaded by ARMSX2 as such. This establishes package-format compatibility, not proof that DragonLR's native loader works on every Mali device. The actual Mali kbase compatibility and runtime initialization still require device tests.
+
+The downloader now checks the ZIP structure before accepting it: bounded entry count and uncompressed size, root-only paths, no duplicate/traversal entries, schema and Android minimum API, a declared library present in the archive, and an ELF64 little-endian AArch64 header. This is validation only; it does not extract or activate the driver.
 
 ### SDL integration point
 
