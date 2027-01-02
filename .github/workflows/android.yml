@@ -5,7 +5,7 @@ name: Android APK (BT3)
 on:
   workflow_dispatch:
   push:
-    branches: [integration/android-reconstruction, solucion-a-vulkan, FILTROS-ALESUS, decompilacion-de-ISOs-de-Alesus]
+    branches: [integration/android-reconstruction, solucion-a-vulkan, FILTROS-ALESUS, decompilacion-de-ISOs-de-Alesus, diagnostico-sigabrt-opengl-3412]
 
 permissions:
   contents: read
