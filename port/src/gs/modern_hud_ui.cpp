@@ -887,6 +887,10 @@ struct PauseMenuSnapshot {
     int cursor;
     char labels[32][128];
     uint32_t flags[32];
+    int subCount;
+    int subCursor;
+    char subLabels[8][128];
+    uint32_t subFlags[8];
 };
 static std::mutex sPauseMenuMutex;
 static PauseMenuSnapshot sPauseMenu = {};
@@ -974,7 +978,8 @@ extern "C" void ModernHud_PauseMenuNotPresented(void) {
 }
 
 extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const uint32_t *labels,
-                                               const uint32_t *flags) {
+                                               const uint32_t *flags, int subCount, int subCursor,
+                                               const uint32_t *subLabels, const uint32_t *subFlags) {
     std::lock_guard<std::mutex> lock(sPauseMenuMutex);
     sPauseMenu.visible = visible != 0 && labels != NULL && flags != NULL && count > 0 && count <= 32;
     if (!sPauseMenu.visible) {
@@ -983,6 +988,8 @@ extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const
     }
     sPauseMenu.count = sPauseMenu.visible ? count : 0;
     sPauseMenu.cursor = cursor;
+    sPauseMenu.subCount = sPauseMenu.visible && subLabels != NULL && subFlags != NULL && subCount > 0 && subCount <= 8 ? subCount : 0;
+    sPauseMenu.subCursor = subCursor;
     for (int i = 0; i < 32; ++i) {
         sPauseMenu.labels[i][0] = '\\0';
         sPauseMenu.flags[i] = 0;
@@ -990,6 +997,15 @@ extern "C" void ModernHud_SetPauseMenu(int visible, int count, int cursor, const
             const unsigned short *text = (const unsigned short *)Port_Ptr(labels[i]);
             duel_result_utf8(sPauseMenu.labels[i], sizeof(sPauseMenu.labels[i]), text);
             sPauseMenu.flags[i] = flags[i];
+        }
+    }
+    for (int i = 0; i < 8; ++i) {
+        sPauseMenu.subLabels[i][0] = '\\0';
+        sPauseMenu.subFlags[i] = 0;
+        if (i < sPauseMenu.subCount) {
+            const unsigned short *text = (const unsigned short *)Port_Ptr(subLabels[i]);
+            duel_result_utf8(sPauseMenu.subLabels[i], sizeof(sPauseMenu.subLabels[i]), text);
+            sPauseMenu.subFlags[i] = subFlags[i];
         }
     }
 }
@@ -1563,6 +1579,8 @@ static void pause_menu_draw(void) {
     const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
 
+    float selectedRowY = firstY;
+    float selectedRowWidth = 0.0f;
     for (int i = 0; i < snapshot.count && i < 32; ++i) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
@@ -1593,6 +1611,45 @@ static void pause_menu_draw(void) {
         dl->AddPolyline(panel, 4, outline, ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
         const ImVec2 textAt(left + 18.0f * u, y + (rowHeight - measured.y) * 0.5f);
         dl->AddText(font, textSize, textAt, textColor, label);
+        if (selected) {
+            selectedRowY = y;
+            selectedRowWidth = capsuleWidth;
+        }
+    }
+
+    /* Keep the root list visible and place an open Yes/No child beside its selected entry. */
+    if (snapshot.subCount > 0 && selectedRowWidth > 0.0f) {
+        float subWidth = 0.0f;
+        const float subTextSize = fminf(textSize, rowHeight * 0.68f);
+        const float subRowHeight = fminf(rowHeight, 32.0f * u);
+        const float subGap = 8.0f * u;
+        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
+            const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
+            const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
+            subWidth = fmaxf(subWidth, measured.x + 34.0f * u);
+        }
+        const float subX = left + selectedRowWidth + subGap;
+        const float subTop = selectedRowY + rowHeight * 0.5f - (float)snapshot.subCount * subRowHeight * 0.5f;
+        for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
+            const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
+            const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
+            const float y = subTop + (float)i * subRowHeight;
+            const bool selected = i == snapshot.subCursor;
+            const float cut = fminf(subRowHeight * 0.30f, subWidth * 0.16f);
+            const ImVec2 panel[4] = {
+                ImVec2(subX + cut, y), ImVec2(subX + subWidth, y),
+                ImVec2(subX + subWidth - cut, y + subRowHeight), ImVec2(subX, y + subRowHeight)
+            };
+            ImVec2 shadow[4];
+            for (int point = 0; point < 4; ++point)
+                shadow[point] = ImVec2(panel[point].x + 4.0f * u, panel[point].y - 5.0f * u);
+            dl->AddConvexPolyFilled(shadow, 4, IM_COL32(0, 0, 0, 255));
+            dl->AddConvexPolyFilled(panel, 4, selected ? IM_COL32(245, 190, 48, 245) : IM_COL32(255, 255, 255, 245));
+            dl->AddPolyline(panel, 4, selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255),
+                            ImDrawFlags_Closed, selected ? 2.2f * u : 1.2f * u);
+            const ImU32 color = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
+            dl->AddText(font, subTextSize, ImVec2(subX + 16.0f * u, y + (subRowHeight - measured.y) * 0.5f), color, label);
+        }
     }
 
     dl->PopClipRect();
