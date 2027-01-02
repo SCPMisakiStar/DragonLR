@@ -64,6 +64,7 @@ void Adx_SetMono(s32 mono);
 
 void Bgm_PlayEx(s32 id, s32 vol, s32 pan);
 void Bgm_Play(s32 id);
+s32 Bgm_GetCurrentId(void);
 void Bgm_Stop(void);
 void Bgm_SetVolume(s32 vol);
 s32 Bgm_GetStat(void);
