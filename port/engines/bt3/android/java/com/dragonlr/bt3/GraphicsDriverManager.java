@@ -87,7 +87,7 @@ public final class GraphicsDriverManager {
 
         report.append("\nCONTROLADOR ACTIVO\n");
         report.append("Se utiliza el controlador gráfico proporcionado por Android/el fabricante.\n");
-        report.append("Los paquetes externos todavía no se instalan ni activan desde el launcher.");
+        report.append("Los paquetes externos pueden descargarse y verificarse; su activación nativa está pendiente.");
         return report.toString();
     }
 
