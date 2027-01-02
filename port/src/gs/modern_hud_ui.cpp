@@ -1480,7 +1480,7 @@ static void pause_menu_draw(void) {
         ImVec2(titleX + titleW - 12.0f * u, titleY + titleH),
         ImVec2(titleX + 6.0f * u, titleY + titleH), ImVec2(titleX, titleY + titleH - 6.0f * u)
     };
-    dl->AddConvexPolyFilled(titlePoints, 5, IM_COL32(245, 241, 224, 255));
+    dl->AddConvexPolyFilled(titlePoints, 5, IM_COL32(242, 145, 45, 255));
 
     /* Fine halftone dots, gradually stronger toward the right edge. Keep every dot
        inside the angled plate so the texture never spills onto the surrounding UI. */
