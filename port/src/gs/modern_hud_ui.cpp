@@ -1506,8 +1506,45 @@ static void pause_menu_draw(void) {
     }
 
     dl->AddPolyline(titlePoints, 5, IM_COL32(12, 14, 20, 255), ImDrawFlags_Closed, 2.5f * u);
-    dl->AddText(font, titleSize, ImVec2(titleX + 24.0f * u, titleY + (titleH - titleMeasure.y) * 0.5f),
-                IM_COL32(12, 14, 20, 255), title);
+
+    /* Set the initial P apart: oversized white lettering with a restrained manga
+       halftone clipped to the letter silhouette. The remaining title stays solid white. */
+    const char firstGlyph[] = { title[0], '\\0' };
+    const float glyphSize = titleSize * 1.42f;
+    const ImVec2 glyphMeasure = font->CalcTextSizeA(glyphSize, FLT_MAX, 0.0f, firstGlyph);
+    const float glyphX = titleX + 13.0f * u;
+    const float glyphY = titleY + (titleH - glyphMeasure.y) * 0.5f - 1.0f * u;
+    const float stemW = glyphMeasure.x * 0.34f;
+    const float bowlH = glyphMeasure.y * 0.58f;
+    const float bowlW = glyphMeasure.x * 0.96f;
+    const ImVec2 pShape[8] = {
+        ImVec2(glyphX, glyphY), ImVec2(glyphX + bowlW, glyphY),
+        ImVec2(glyphX + bowlW, glyphY + bowlH * 0.72f),
+        ImVec2(glyphX + stemW, glyphY + bowlH * 0.72f),
+        ImVec2(glyphX + stemW, glyphY + glyphMeasure.y),
+        ImVec2(glyphX, glyphY + glyphMeasure.y),
+        ImVec2(glyphX, glyphY + glyphMeasure.y * 0.82f),
+        ImVec2(glyphX, glyphY)
+    };
+    dl->AddText(font, glyphSize, ImVec2(glyphX, glyphY), IM_COL32(255, 255, 255, 255), firstGlyph);
+    const float pDotStep = 4.8f * u;
+    for (float py = glyphY + 3.0f * u; py < glyphY + bowlH - 2.0f * u; py += pDotStep) {
+        for (float px = glyphX + 3.0f * u; px < glyphX + bowlW - 2.0f * u; px += pDotStep) {
+            bool insideP = false;
+            for (int edge = 0, previous = 7; edge < 8; previous = edge++) {
+                const ImVec2 &a = pShape[edge];
+                const ImVec2 &b = pShape[previous];
+                if (((a.y > py) != (b.y > py)) &&
+                    (px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x)) insideP = !insideP;
+            }
+            if (insideP)
+                dl->AddCircleFilled(ImVec2(px, py), 0.72f * u, IM_COL32(35, 25, 18, 125), 6);
+        }
+    }
+    const float restX = glyphX + glyphMeasure.x + 2.0f * u;
+    const char *rest = title + 1;
+    dl->AddText(font, titleSize, ImVec2(restX, titleY + (titleH - titleMeasure.y) * 0.5f),
+                IM_COL32(255, 255, 255, 255), rest);
     dl->AddLine(ImVec2(titleX + titleW + 5.0f * u, titleY + titleH - 3.0f * u),
                 ImVec2(leftRight - 8.0f * u, titleY + titleH - 3.0f * u),
                 IM_COL32(235, 55, 48, 230), 3.0f * u);
