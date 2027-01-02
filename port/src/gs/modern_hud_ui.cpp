@@ -1577,9 +1577,15 @@ static void pause_menu_draw(void) {
     const float rowsTop = titleY + titleH + 20.0f * u;
     const float rowsBottom = screenBottom - 26.0f * u;
     const float rowsHeight = fmaxf(1.0f, rowsBottom - rowsTop);
-    const float rowStep = rowsHeight / (float)(snapshot.count + 1);
-    const float rowHeight = fminf(45.0f * u, rowStep * 0.90f);
+    const int visibleRootCount = snapshot.count > 0 ? (snapshot.count > 32 ? 32 : snapshot.count) : 1;
+    const float rowStep = rowsHeight / (float)(visibleRootCount + 1);
+    /* Keep a generous gap for short menus, then reduce it smoothly as more entries
+       need the same fixed vertical area. The shadow offset follows that gap so it
+       cannot intrude into the capsule immediately above. */
+    const float rowGap = fminf(14.0f * u, fmaxf(2.5f * u, rowStep * 0.24f));
+    const float rowHeight = fminf(45.0f * u, fmaxf(1.0f * u, rowStep - rowGap));
     const float firstY = rowsTop + rowStep - rowHeight * 0.5f;
+    const float shadowY = -fminf(6.25f * u, rowGap * 0.45f);
     const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
 
@@ -1650,7 +1656,6 @@ static void pause_menu_draw(void) {
         const ImU32 textColor = selected ? IM_COL32(20, 18, 14, 255) : IM_COL32(0, 0, 0, 255);
         /* Solid manga-style drop shadow, offset toward the upper-right corner. */
         const float shadowX = 5.0f * u;
-        const float shadowY = -6.25f * u;
         ImVec2 shadow[4];
         for (int point = 0; point < 4; ++point) {
             shadow[point] = ImVec2(panel[point].x + shadowX, panel[point].y + shadowY);
@@ -1675,20 +1680,26 @@ static void pause_menu_draw(void) {
     /* Keep the root list visible and place an open Yes/No child beside its selected entry. */
     if (snapshot.subCount > 0 && selectedRowWidth > 0.0f) {
         float subWidth = 0.0f;
-        const float subTextSize = fminf(textSize, rowHeight * 0.68f);
-        const float subRowHeight = fminf(rowHeight, 40.0f * u);
-        const float subGap = 8.0f * u;
+        const float subGap = fminf(10.0f * u, fmaxf(3.0f * u, rowHeight * 0.20f));
+        const float subAvailableHeight = fmaxf(1.0f * u, rowsHeight - (float)(snapshot.subCount - 1) * subGap);
+        const float subRowHeight = fminf(fminf(rowHeight, 40.0f * u),
+                                         subAvailableHeight / (float)snapshot.subCount);
+        const float subTextSize = fminf(fontSize, subRowHeight * 0.68f);
+        const float subStep = subRowHeight + subGap;
         for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
             const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
             const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
             subWidth = fmaxf(subWidth, measured.x + 42.5f * u);
         }
         const float subX = left + selectedRowWidth + subGap;
-        const float subTop = selectedRowY + rowHeight * 0.5f - (float)snapshot.subCount * subRowHeight * 0.5f;
+        const float subBlockHeight = (float)snapshot.subCount * subRowHeight +
+                                     (float)(snapshot.subCount - 1) * subGap;
+        const float desiredSubTop = selectedRowY + rowHeight * 0.5f - subBlockHeight * 0.5f;
+        const float subTop = fmaxf(rowsTop, fminf(rowsBottom - subBlockHeight, desiredSubTop));
         for (int i = 0; i < snapshot.subCount && i < 8; ++i) {
             const char *label = duel_result_visible_label(font, snapshot.subLabels[i]);
             const ImVec2 measured = font->CalcTextSizeA(subTextSize, FLT_MAX, 0.0f, label);
-            const float y = subTop + (float)i * subRowHeight;
+            const float y = subTop + (float)i * subStep;
             const bool selected = i == snapshot.subCursor;
             const float cut = fminf(subRowHeight * 0.30f, subWidth * 0.16f);
             const ImVec2 panel[4] = {
@@ -1696,8 +1707,9 @@ static void pause_menu_draw(void) {
                 ImVec2(subX + subWidth - cut, y + subRowHeight), ImVec2(subX, y + subRowHeight)
             };
             ImVec2 shadow[4];
+            const float subShadowY = -fminf(6.25f * u, subGap * 0.45f);
             for (int point = 0; point < 4; ++point)
-                shadow[point] = ImVec2(panel[point].x + 5.0f * u, panel[point].y - 6.25f * u);
+                shadow[point] = ImVec2(panel[point].x + 5.0f * u, panel[point].y + subShadowY);
             dl->AddConvexPolyFilled(shadow, 4, IM_COL32(0, 0, 0, 255));
             dl->AddConvexPolyFilled(panel, 4, selected ? IM_COL32(245, 190, 48, 245) : IM_COL32(255, 255, 255, 245));
             dl->AddPolyline(panel, 4, selected ? IM_COL32(255, 245, 190, 255) : IM_COL32(0, 0, 0, 255),
