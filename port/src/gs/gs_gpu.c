@@ -3972,8 +3972,8 @@ static void vk_frame_end(void) {
                 tci.type = SDL_GPU_TEXTURETYPE_2D;
                 tci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
                 tci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-                tci.width = (512 * SCALE + 1) / 2;
-                tci.height = (448 * SCALE + 1) / 2;
+                tci.width = (512 * SCALE * 3 + 4) / 8;
+                tci.height = (448 * SCALE * 3 + 4) / 8;
                 tci.layer_count_or_depth = 1;
                 tci.num_levels = 1;
                 sPauseBlurCopy = SDL_CreateGPUTexture(sDev, &tci);
@@ -3985,14 +3985,14 @@ static void vk_frame_end(void) {
                 down.source.w = 512 * SCALE;
                 down.source.h = 448 * SCALE;
                 down.destination.texture = sPauseBlurCopy;
-                down.destination.w = (512 * SCALE + 1) / 2;
-                down.destination.h = (448 * SCALE + 1) / 2;
+                down.destination.w = (512 * SCALE * 3 + 4) / 8;
+                down.destination.h = (448 * SCALE * 3 + 4) / 8;
                 down.load_op = SDL_GPU_LOADOP_DONT_CARE;
                 down.filter = SDL_GPU_FILTER_LINEAR;
                 SDL_BlitGPUTexture(cmd, &down);
                 bl.source.texture = sPauseBlurCopy;
-                bl.source.w = (512 * SCALE + 1) / 2;
-                bl.source.h = (448 * SCALE + 1) / 2;
+                bl.source.w = (512 * SCALE * 3 + 4) / 8;
+                bl.source.h = (448 * SCALE * 3 + 4) / 8;
             }
         }
         bl.destination.texture = swap;
