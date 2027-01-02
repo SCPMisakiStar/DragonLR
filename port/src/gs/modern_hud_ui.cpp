@@ -1376,7 +1376,8 @@ static void pause_menu_draw(void) {
             const FpMember *member;
         } candidates[FP_MEMBERS * 2];
         int candidateCount = 0;
-        if (PortPanels_Read(&state) && state.battle) {
+        const bool stateReady = PortPanels_Read(&state) && state.battle;
+        if (stateReady) {
             for (int side = 0; side < 2; ++side) {
                 for (int member = 0; member < FP_MEMBERS; ++member) {
                     const FpMember &fighter = state.side[side].m[member];
@@ -1385,16 +1386,16 @@ static void pause_menu_draw(void) {
                     }
                 }
             }
+            if (candidateCount > 0) {
+                const FpMember &chosen = *candidates[(unsigned)rand() % (unsigned)candidateCount].member;
+                snprintf(sArtworkPath, sizeof(sArtworkPath), "%s", chosen.path);
+                sArtworkChara = chosen.chara;
+                sArtworkCostume = chosen.costume;
+            } else {
+                sArtworkPath[0] = '\0';
+            }
+            sArtworkChosen = true;
         }
-        if (candidateCount > 0) {
-            const FpMember &chosen = *candidates[(unsigned)rand() % (unsigned)candidateCount].member;
-            snprintf(sArtworkPath, sizeof(sArtworkPath), "%s", chosen.path);
-            sArtworkChara = chosen.chara;
-            sArtworkCostume = chosen.costume;
-        } else {
-            sArtworkPath[0] = '\0';
-        }
-        sArtworkChosen = true;
     }
 
     dl->PushClipRect(ImVec2(screenLeft, screenTop), ImVec2(screenRight, screenBottom), true);
@@ -1445,11 +1446,9 @@ static void pause_menu_draw(void) {
     const float rowsTop = titleY + titleH + 20.0f * u;
     const float rowsBottom = screenBottom - 26.0f * u;
     const float rowsHeight = fmaxf(1.0f, rowsBottom - rowsTop);
-    const float rowGap = fminf(10.0f * u, rowsHeight / (float)(snapshot.count * 4));
-    const float rowHeight = fminf(35.0f * u,
-                                  (rowsHeight - rowGap * (float)(snapshot.count - 1)) / (float)snapshot.count);
-    const float totalHeight = rowHeight * (float)snapshot.count + rowGap * (float)(snapshot.count - 1);
-    const float firstY = rowsTop + (rowsHeight - totalHeight) * 0.5f;
+    const float rowStep = rowsHeight / (float)(snapshot.count + 1);
+    const float rowHeight = fminf(36.0f * u, rowStep * 0.72f);
+    const float firstY = rowsTop + rowStep - rowHeight * 0.5f;
     const float maxCapsuleWidth = fmaxf(72.0f * u, leftRight - left - 12.0f * u);
     const float textSize = fminf(fontSize, rowHeight * 0.68f);
 
@@ -1457,7 +1456,7 @@ static void pause_menu_draw(void) {
         const char *label = duel_result_visible_label(font, snapshot.labels[i]);
         const ImVec2 measured = font->CalcTextSizeA(textSize, FLT_MAX, 0.0f, label);
         const float capsuleWidth = fminf(maxCapsuleWidth, measured.x + 38.0f * u);
-        const float y = firstY + (float)i * (rowHeight + rowGap);
+        const float y = firstY + (float)i * rowStep;
         const ImVec2 a(left, y);
         const ImVec2 b(left + capsuleWidth, y + rowHeight);
         const bool selected = i == snapshot.cursor;
