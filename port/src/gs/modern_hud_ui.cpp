@@ -1509,7 +1509,7 @@ static void pause_menu_draw(void) {
 
     /* Set the initial P apart: oversized white lettering with a restrained manga
        halftone clipped to the letter silhouette. The remaining title stays solid white. */
-    const char firstGlyph[] = { title[0], '\\0' };
+    const char firstGlyph[] = { title[0], 0 };
     const float glyphSize = titleSize * 1.42f;
     const ImVec2 glyphMeasure = font->CalcTextSizeA(glyphSize, FLT_MAX, 0.0f, firstGlyph);
     const float glyphX = titleX + 13.0f * u;
