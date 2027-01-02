@@ -195,6 +195,9 @@ public class LauncherActivity extends Activity {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
             {"Drivers","Drivers"},
+            {"Predeterminado del sistema","System default"},
+            {"Usa el controlador Vulkan/OpenGL ES que Android proporciona al dispositivo. Es la opción segura y permanece disponible como recuperación. Los paquetes externos descargados todavía no se pueden activar.","Uses the Vulkan/OpenGL ES driver supplied by Android for this device. This is the safe option and remains available for recovery. Downloaded external packages cannot be activated yet."},
+            {"Controlador seleccionado: Predeterminado del sistema.","Selected driver: System default."},
             {"Detectando GPU y controladores...","Detecting GPU and graphics drivers..."},
             {"Descargar MaliSX2 (Mali)","Download MaliSX2 (Mali)"},
             {"Descargar Turnip estable (Adreno)","Download stable Turnip (Adreno)"},
@@ -2068,6 +2071,9 @@ public class LauncherActivity extends Activity {
     /** Device-specific graphics diagnostics and safe entry points for Android driver settings. */
     private void showDriversMenu() {
         FrameLayout root = createMenuRoot(true);
+        String selectedDriver = DriverPackageManager.getSelectedDriverId(this);
+        addMenuOption(currentMenuColumn, ("system".equals(selectedDriver) ? "✓  " : "") + "Predeterminado del sistema", true);
+        addSettingNote(currentMenuColumn, launcherText("Usa el controlador Vulkan/OpenGL ES que Android proporciona al dispositivo. Es la opción segura y permanece disponible como recuperación. Los paquetes externos descargados todavía no se pueden activar."));
         addMenuOption(currentMenuColumn, "Descargar MaliSX2 (Mali)", true);
         addMenuOption(currentMenuColumn, "Descargar Turnip estable (Adreno)", true);
         addMenuOption(currentMenuColumn, "Descargar Turnip AIO experimental (Adreno)", true);
@@ -4968,6 +4974,10 @@ public class LauncherActivity extends Activity {
             applyLauncherMusicVolume();
             showLauncherPersonalizationMenu();
         } else if (menuScreen == 1 && "Drivers".contentEquals(selectedText)) {
+            showDriversMenu();
+        } else if (menuScreen == 13 && selectedText.toString().endsWith("Predeterminado del sistema")) {
+            DriverPackageManager.selectSystemDriver(this);
+            Toast.makeText(this, launcherText("Controlador seleccionado: Predeterminado del sistema."), Toast.LENGTH_LONG).show();
             showDriversMenu();
         } else if (menuScreen == 13 && "Descargar MaliSX2 (Mali)".contentEquals(selectedText)) {
             downloadGraphicsDriver("malisx2");
