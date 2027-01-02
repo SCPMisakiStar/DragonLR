@@ -1407,12 +1407,12 @@ static void pause_menu_draw(void) {
         if (FightPanels_Art(sArtworkPath, sArtworkChara, sArtworkCostume, &texture, &hx, &hy, &hs, &fx, &fy) &&
             texture != NULL) {
             const float availableW = artRight - artLeft;
-            const float availableH = (float)gUiPresentH - 28.0f * u;
-            const float scale = fminf(availableW / 256.0f, availableH / 512.0f) * 0.96f;
+            /* Fill the full presentation height: the artwork touches both screen edges. */
+            const float scale = (float)gUiPresentH / 512.0f;
             const float imageW = 256.0f * scale;
-            const float imageH = 512.0f * scale;
+            const float imageH = (float)gUiPresentH;
             const float imageX = artLeft + (availableW - imageW) * 0.5f;
-            const float imageY = screenTop + ((float)gUiPresentH - imageH) * 0.5f;
+            const float imageY = screenTop;
             /* Match the character-panel artwork: a smooth per-vertex alpha fade at the
                horizontal edges, rather than a hard cut where the portrait meets its area. */
             const int fadeNx = 12, fadeNy = 24;
