@@ -1436,9 +1436,13 @@ static void pause_menu_draw(void) {
                               cornerY + direction * span * 0.86f);
         const ImVec2 control2(cornerX + direction * span * 0.88f,
                               cornerY + direction * 0.34f);
-        ImVec2 curve[17];
-        for (int i = 0; i <= 16; ++i) {
-            const float t = (float)i / 16.0f;
+        /* Build the curved triangular panel as one indexed mesh and one draw
+           command. Shared edges are not independently anti-aliased, avoiding
+           the faint seams produced by a sequence of AddTriangleFilled calls. */
+        const int curveSegments = 12;
+        ImVec2 curve[curveSegments + 1];
+        for (int i = 0; i <= curveSegments; ++i) {
+            const float t = (float)i / (float)curveSegments;
             const float inv = 1.0f - t;
             const float a = inv * inv * inv;
             const float b = 3.0f * inv * inv * t;
@@ -1447,11 +1451,18 @@ static void pause_menu_draw(void) {
             curve[i] = ImVec2(a * edgeStart.x + b * control1.x + c * control2.x + d * edgeEnd.x,
                               a * edgeStart.y + b * control1.y + c * control2.y + d * edgeEnd.y);
         }
-        ImVec2 previous = edgeStart;
         const ImU32 red = IM_COL32(218, 38, 48, 242);
-        for (int i = 0; i < 17; ++i) {
-            dl->AddTriangleFilled(corner, previous, curve[i], red);
-            previous = curve[i];
+        const ImVec2 uv = ImGui::GetIO().Fonts->TexUvWhitePixel;
+        dl->PrimReserve(curveSegments * 3, curveSegments + 2);
+        const ImDrawIdx base = (ImDrawIdx)dl->_VtxCurrentIdx;
+        for (int i = 0; i < curveSegments; ++i) {
+            dl->PrimWriteIdx(base);
+            dl->PrimWriteIdx((ImDrawIdx)(base + i + 1));
+            dl->PrimWriteIdx((ImDrawIdx)(base + i + 2));
+        }
+        dl->PrimWriteVtx(corner, uv, red);
+        for (int i = 0; i <= curveSegments; ++i) {
+            dl->PrimWriteVtx(curve[i], uv, red);
         }
     };
     drawPauseCorner(false);
