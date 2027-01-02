@@ -198,7 +198,16 @@ public final class DriverPackageManager {
         File destination = new File(directory, info.fileName);
         if (destination.exists() && destination.length() == info.size &&
                 info.sha256.equalsIgnoreCase(sha256(destination))) {
-            return destination;
+            try {
+                validateAdrenoToolsArchive(destination);
+                return destination;
+            } catch (Exception invalidCachedPackage) {
+                if (!destination.delete()) {
+                    throw new Exception("El paquete guardado no supera la validación y no se pudo retirar.");
+                }
+                File staleMetadata = new File(destination.getAbsolutePath() + ".json");
+                if (staleMetadata.exists()) staleMetadata.delete();
+            }
         }
 
         File temporary = new File(directory, info.fileName + ".part");
