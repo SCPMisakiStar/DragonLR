@@ -53,9 +53,106 @@ extern BtlMenu gPauseMenuMode7;
 static BtlMenuItem sPauseMenuTrainingItems[2];
 static BtlMenu sPauseMenuTraining;
 #define PAUSE_MENU_OPTIONS_TEXT 0x7FFF
+#define PAUSE_MENU_MUSIC_TEXT 0x7FFE
+#define PAUSE_MENU_MUSIC_TEXT_BASE 0x7000
+#define PAUSE_MENU_MUSIC_MAX 60
 #define PAUSE_MENU_OPTIONS_ID   0x7FFF
-static BtlMenuItem sPauseMenuOptionsItems[11][33];
+static BtlMenuItem sPauseMenuOptionsItems[11][34];
 static u16 sPauseMenuOptionsText[9];
+static BtlMenuItem sPauseMusicItems[PAUSE_MENU_MUSIC_MAX];
+static u16 sPauseMusicLabels[PAUSE_MENU_MUSIC_MAX][64];
+static u16 sPauseMusicTitle[16];
+static BtlMenu sPauseMusicMenu;
+static s32 sPauseMusicCount;
+extern s32 Bgm_GetCurrentId(void);
+extern void Bgm_Play(s32 id);
+extern s32 PortSongs_Count(void);
+extern char gPortSongNames[40][64];
+extern int Port_NetSession(void);
+extern int MenuTranslation_Ensure(void);
+extern const char *const *MenuTranslation_SongNames(void);
+
+u16 *PauseMenu_GetMusicText(s32 index) {
+    if (index == PAUSE_MENU_MUSIC_TEXT) return sPauseMusicTitle;
+    index -= PAUSE_MENU_MUSIC_TEXT_BASE;
+    return index >= 0 && index < sPauseMusicCount ? sPauseMusicLabels[index] : sPauseMusicTitle;
+}
+static void PauseMenu_MusicCopyText(u16 *out, s32 capacity, const char *in) {
+    s32 n = 0;
+    const unsigned char *p = (const unsigned char *)(in != NULL ? in : "");
+    while (*p != 0 && n + 1 < capacity) {
+        unsigned cp;
+        if (*p < 0x80) cp = *p++;
+        else if ((*p & 0xE0) == 0xC0 && p[1]) { cp = ((*p & 31u) << 6) | (p[1] & 63u); p += 2; }
+        else if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) { cp = ((*p & 15u) << 12) | ((p[1] & 63u) << 6) | (p[2] & 63u); p += 3; }
+        else if ((*p & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) { cp = '?'; p += 4; }
+        else { cp = '?'; p++; }
+        out[n++] = (u16)(cp > 0xFFFFu ? '?' : cp);
+    }
+    out[n] = 0;
+}
+static s32 PauseMenu_MusicFunc(BtlMenuEvent *ev) {
+    s32 i;
+    if (ev->selected) {
+        for (i = 0; i < ev->menu->count; i++) ev->menu->items[i].value = 0;
+        ev->menu->items[ev->menu->cursor].value = 1;
+        Bgm_Play(ev->arg);
+    }
+    return ev->selected ? 1 : 0;
+}
+static void PauseMenu_BuildMusicMenu(void) {
+    const char *const *discNames;
+    s32 i, current, added;
+    if (sPauseMusicCount > 0) return;
+    MenuTranslation_Ensure();
+    discNames = MenuTranslation_SongNames();
+    sPauseMusicCount = 20;
+    added = Port_NetSession() ? 0 : PortSongs_Count();
+    if (added > 40) added = 40;
+    sPauseMusicCount += added;
+    for (i = 0; i < 20; i++)
+        PauseMenu_MusicCopyText(sPauseMusicLabels[i], 64, discNames != NULL ? discNames[i] : "Track");
+    for (i = 0; i < added; i++)
+        PauseMenu_MusicCopyText(sPauseMusicLabels[20 + i], 64, gPortSongNames[i]);
+    current = Bgm_GetCurrentId();
+    for (i = 0; i < sPauseMusicCount; i++) {
+        s32 fileId = i < 20 ? 0x10B16 + i : 0xD48 + 73000 + (i - 20);
+        memset(&sPauseMusicItems[i], 0, sizeof(sPauseMusicItems[i]));
+        sPauseMusicItems[i].text[0] = sPauseMusicItems[i].text[1] = (s16)(PAUSE_MENU_MUSIC_TEXT_BASE + i);
+        sPauseMusicItems[i].id = PAUSE_MENU_MUSIC_TEXT_BASE + i;
+        sPauseMusicItems[i].arg = fileId;
+        sPauseMusicItems[i].func = PauseMenu_MusicFunc;
+        sPauseMusicItems[i].type = BTL_MENU_ITEM_VALUE;
+        if (fileId == current) sPauseMusicItems[i].value = 1;
+    }
+    memset(&sPauseMusicMenu, 0, sizeof(sPauseMusicMenu));
+    sPauseMusicMenu.items = sPauseMusicItems;
+    sPauseMusicMenu.count = sPauseMusicCount;
+    sPauseMusicMenu.scale = 1.0f;
+    sPauseMusicMenu.padX = 12;
+    sPauseMusicMenu.padY = 12;
+    sPauseMusicMenu.mode = BTL_MENU_MODE_RADIO;
+    sPauseMusicMenu.open = -1;
+    for (i = 0; i < sPauseMusicCount; i++) if (sPauseMusicItems[i].value) { sPauseMusicMenu.cursor = i; break; }
+    {
+        const char *locale = MenuTranslation_Locale();
+        PauseMenu_MusicCopyText(sPauseMusicTitle, 16, locale != NULL && locale[0] == 'e' && locale[1] == 's' ? "Música" : "Music");
+    }
+}
+static void PauseMenu_AddMusic(BtlMenu *menu, s32 slot) {
+    BtlMenuItem *item;
+    s32 i;
+    if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count >= 32 || slot < 0 || slot >= 11) return;
+    for (i = 0; i < menu->count; i++) sPauseMenuOptionsItems[slot][i] = menu->items[i];
+    item = &sPauseMenuOptionsItems[slot][menu->count];
+    memset(item, 0, sizeof(*item));
+    item->text[0] = item->text[1] = PAUSE_MENU_MUSIC_TEXT;
+    item->id = PAUSE_MENU_MUSIC_TEXT;
+    item->sub = &sPauseMusicMenu;
+    item->type = BTL_MENU_ITEM_VALUE;
+    menu->items = sPauseMenuOptionsItems[slot];
+    menu->count++;
+}
 
 extern const char *MenuTranslation_Locale(void);
 extern void Port_UiOpenOptionsFromPause(void);
@@ -77,7 +174,7 @@ static void PauseMenu_AddOptions(BtlMenu *menu, s32 slot) {
     s32 i;
 
     if (menu == NULL || menu->items == NULL || menu->count <= 0 || menu->count >= 32 ||
-        slot < 0 || slot >= 11 || menu->items == sPauseMenuOptionsItems[slot]) {
+        slot < 0 || slot >= 11) {
         return;
     }
     for (i = 0; i < menu->count; i++) {
@@ -328,7 +425,7 @@ BtlMenu *PauseMenu_GetMenu(s32 which) {
             break;
 #ifdef PORT
         case 8:
-            if (sPauseMenuTraining.count == 3) {
+            if (sPauseMenuTraining.count >= 4) {
                 menu = &sPauseMenuTraining;
             }
             break;
@@ -592,6 +689,21 @@ void PauseMenu_Init(void) {
             sPauseMenuOptionsText[8] = 0;
         }
 
+        /* Add the complete music catalogue before the port settings entry. */
+        if (Port_GameplayModern()) {
+            PauseMenu_BuildMusicMenu();
+            PauseMenu_AddMusic(&gPauseMenuVersus, 0);
+            PauseMenu_AddMusic(&gPauseMenuReplayRec, 1);
+            PauseMenu_AddMusic(&gPauseMenuReplayPlay, 2);
+            PauseMenu_AddMusic(&gPauseMenuMode1, 3);
+            PauseMenu_AddMusic(&gPauseMenuMode2, 4);
+            PauseMenu_AddMusic(&gPauseMenuMode3, 5);
+            PauseMenu_AddMusic(&gPauseMenuMode4, 6);
+            PauseMenu_AddMusic(&gPauseMenuMode5, 7);
+            PauseMenu_AddMusic(&gPauseMenuMode6, 8);
+            PauseMenu_AddMusic(&gPauseMenuMode7, 9);
+            PauseMenu_AddMusic(&sPauseMenuTraining, 10);
+        }
         /* Append the port settings entry to every pause-menu root, keeping each
            mode's original items, callbacks and submenus intact. */
         PauseMenu_AddOptions(&gPauseMenuVersus, 0);
